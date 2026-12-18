@@ -30,7 +30,7 @@ from aiogram.types import User as TgUser
 
 from app.bot.container import build_services
 from app.bot.dispatcher import create_dispatcher
-from tests.conftest import RecordingEmailSender
+from tests.conftest import ALLOWED_DOMAIN, RecordingEmailSender
 
 pytestmark = pytest.mark.asyncio
 
@@ -327,6 +327,141 @@ async def test_account_deletion_flow(harness: BotHarness, make_user) -> None:
     _assert_no_internal_error(harness)
     assert await harness.services.auth_service.get_user_by_telegram_id(chat_id) is None
     assert any("dihapus" in m.text for m in harness.messages)
+
+
+async def test_verified_user_returning_does_not_receive_new_otp(
+    harness: BotHarness, make_user, email_sender: RecordingEmailSender
+) -> None:
+    chat_id = 507
+    user = await make_user(chat_id)
+    assert user.email_verified is True
+    assert len(email_sender.sent) == 1
+    email_sender.sent.clear()
+
+    storage = getattr(harness.dispatcher.storage, "storage", None)
+    if isinstance(storage, dict):
+        storage.clear()
+    harness.clear()
+
+    await harness.send_message(chat_id, "/start")
+    assert email_sender.sent == []
+    assert any("Menu Utama" in m.text for m in harness.messages)
+
+    harness.clear()
+    await harness.click(chat_id, "menu:profile")
+    assert email_sender.sent == []
+    returned = await harness.services.auth_service.get_user_by_telegram_id(chat_id)
+    assert returned is not None
+    assert returned.id == user.id
+    assert returned.email_verified is True
+    _assert_no_internal_error(harness)
+
+
+async def test_verified_user_cannot_trigger_otp_via_callbacks(
+    harness: BotHarness, make_user, email_sender: RecordingEmailSender
+) -> None:
+    from aiogram.fsm.storage.base import StorageKey
+
+    from app.bot.states.registration import VerificationStates
+
+    chat_id = 508
+    await make_user(chat_id)
+    assert len(email_sender.sent) == 1
+    email_sender.sent.clear()
+
+    harness.clear()
+    await harness.click(chat_id, "verify:resend")
+    assert email_sender.sent == []
+
+    key = StorageKey(bot_id=harness.bot.id, chat_id=chat_id, user_id=chat_id)
+    await harness.dispatcher.storage.set_state(key, VerificationStates.waiting_otp)
+    await harness.dispatcher.storage.set_data(key, {"pending_email": f"user508@{ALLOWED_DOMAIN}"})
+    harness.clear()
+    await harness.click(chat_id, "verify:resend")
+    assert email_sender.sent == []
+    assert any("sudah terverifikasi" in (a.text or "") for a in harness.callback_answers)
+
+    await harness.click(chat_id, "verify:change_email")
+    harness.clear()
+    await harness.send_message(chat_id, f"other508@{ALLOWED_DOMAIN}")
+    assert email_sender.sent == []
+    assert any("sudah terverifikasi" in m.text for m in harness.messages)
+    _assert_no_internal_error(harness)
+
+
+async def test_unverified_user_cannot_bypass_via_profile_wizard(
+    harness: BotHarness, database
+) -> None:
+    from aiogram.fsm.storage.base import StorageKey
+
+    from app.bot.states.registration import ProfileWizardStates
+
+    chat_id = 510
+    await harness.send_message(chat_id, "/start")
+    user = await harness.services.auth_service.get_user_by_telegram_id(chat_id)
+    assert user is not None
+    assert user.email_verified is False
+
+    key = StorageKey(bot_id=harness.bot.id, chat_id=chat_id, user_id=chat_id)
+    await harness.dispatcher.storage.set_state(key, ProfileWizardStates.waiting_photo)
+    await harness.dispatcher.storage.set_data(
+        key,
+        {
+            "photo_file_id": "photo-id",
+            "gender": "M",
+            "name": "Bypass",
+            "academic_year": 2023,
+            "faculty": "Fakultas A",
+            "description": "Coba bypass",
+            "preference": "dating",
+        },
+    )
+    harness.clear()
+    await harness.click(chat_id, "wz:confirm")
+    assert any("belum terverifikasi" in (a.text or "") for a in harness.callback_answers)
+    assert await harness.services.profile_service.get_profile(user.id) is None
+    refreshed = await harness.services.auth_service.get_user_by_telegram_id(chat_id)
+    assert refreshed is not None
+    assert refreshed.email_verified is False
+    _assert_no_internal_error(harness)
+
+
+async def test_deleted_user_reregistration_requires_new_otp(
+    harness: BotHarness, make_user, email_sender: RecordingEmailSender
+) -> None:
+    chat_id = 509
+    old_user = await make_user(chat_id)
+    assert old_user.email_verified is True
+    email_sender.sent.clear()
+
+    await harness.click(chat_id, "settings:delete_confirm")
+    assert await harness.services.auth_service.get_user_by_telegram_id(chat_id) is None
+
+    storage = getattr(harness.dispatcher.storage, "storage", None)
+    if isinstance(storage, dict):
+        storage.clear()
+    harness.clear()
+
+    await harness.send_message(chat_id, "/start")
+    new_user = await harness.services.auth_service.get_user_by_telegram_id(chat_id)
+    assert new_user is not None
+    assert new_user.id != old_user.id
+    assert new_user.email is None
+    assert new_user.email_verified is False
+    assert email_sender.sent == []
+    assert "email" in harness.messages[-1].text.lower()
+
+    await harness.send_message(chat_id, f"user509@{ALLOWED_DOMAIN}")
+    assert len(email_sender.sent) == 1
+    otp = email_sender.sent[0]["otp"]
+    await harness.send_message(chat_id, otp)
+
+    verified = await harness.services.auth_service.get_user_by_telegram_id(chat_id)
+    assert verified is not None
+    assert verified.id == new_user.id
+    assert verified.email_verified is True
+    assert verified.email == f"user509@{ALLOWED_DOMAIN}"
+    _assert_no_internal_error(harness)
 
 
 async def test_discovery_like_match_notification_and_unmatch(

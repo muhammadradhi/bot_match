@@ -86,8 +86,11 @@ Salin `.env.example` menjadi `.env`, lalu isi minimal variabel berikut:
 | `SECRET_KEY` | Ya | Kunci rahasia untuk hash OTP; minimal 16 karakter. Generate dengan `python -c "import secrets;print(secrets.token_urlsafe(48))"`. |
 | `ALLOWED_EMAIL_DOMAINS` | Ya | Daftar domain dipisahkan koma, misalnya `student.telkomuniversity.ac.id`. |
 | `EMAIL_BACKEND` | Ya | `console` hanya untuk development; `smtp` wajib untuk production. |
-| `SMTP_HOST`, `SMTP_FROM_EMAIL`, dll. | Jika `smtp` | Konfigurasi pengiriman email. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_EMAIL`, `SMTP_FROM_NAME` | Jika `smtp` | Konfigurasi pengiriman email. `SMTP_USERNAME` dan `SMTP_PASSWORD` harus diisi berpasangan. |
+| `SMTP_STARTTLS`, `SMTP_USE_TLS` | Tidak | Mode TLS SMTP. Default `STARTTLS` untuk port 587; gunakan `SMTP_USE_TLS=true` dan `SMTP_STARTTLS=false` untuk implicit TLS port 465. Tidak boleh keduanya aktif. |
+| `SMTP_TIMEOUT_SECONDS` | Tidak | Timeout koneksi SMTP dalam detik (default 15). |
 | `OTP_MAX_REQUESTS_PER_HOUR` | Tidak | Batas permintaan OTP per pengguna per jam (default 10). |
+| `LIKE_MAX_PER_MINUTE`, `REPORT_MAX_PER_HOUR` | Tidak | Batas like per menit (default 30) dan report per jam (default 10). |
 | `ADMIN_TELEGRAM_IDS` | Tidak | Daftar Telegram ID admin dipisahkan koma. |
 | `ACADEMIC_YEARS`, `FACULTIES` | Tidak | Metadata kampus; dapat diubah tanpa mengubah kode. |
 | `POSTGRES_PASSWORD` | Ya (Compose) | Password database untuk Docker Compose; tidak boleh memakai default. |
@@ -98,11 +101,23 @@ Aplikasi memvalidasi konfigurasi saat startup dan gagal dengan jelas jika nilai 
 
 OTP dikirim melalui adapter SMTP (`aiosmtplib`) di belakang antarmuka `EmailSender`. Aplikasi tidak terikat pada penyedia tertentu.
 
-1. Gunakan penyedia SMTP yang diizinkan dan sesuai dengan kebijakan kampus. Jangan memakai kredensial email kampus tanpa otorisasi.
-2. Isi `SMTP_HOST`, `SMTP_PORT` (biasanya 587 untuk STARTTLS), `SMTP_USERNAME`, `SMTP_PASSWORD`, dan `SMTP_FROM_EMAIL`.
-3. Biarkan `SMTP_STARTTLS=true` untuk port 587. Pastikan port dan mode TLS sesuai penyedia.
-4. Untuk development lokal saja, gunakan `EMAIL_BACKEND=console`; OTP akan dicetak ke stdout/log lokal. Konfigurasi ini ditolak saat `APP_ENV=production`.
-5. Perhatikan batas pengiriman dan biaya penyedia; jangan menganggap pengiriman email gratis. Kegagalan pengiriman dilaporkan sebagai error dan tidak menandai akun terverifikasi.
+1. Gunakan penyedia SMTP yang diizinkan dan sesuai dengan kebijakan kampus. Jangan memakai kredensial email kampus pribadi tanpa otorisasi.
+2. Set `EMAIL_BACKEND=smtp`, lalu isi `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_EMAIL`, dan `SMTP_FROM_NAME=TelMatch`.
+3. Pilih mode TLS sesuai penyedia:
+   - Port 587 (STARTTLS): `SMTP_STARTTLS=true`, `SMTP_USE_TLS=false`.
+   - Port 465 (implicit TLS): `SMTP_STARTTLS=false`, `SMTP_USE_TLS=true`.
+   - Keduanya tidak boleh aktif bersamaan. Di production, minimal satu mode TLS wajib aktif.
+4. Untuk development lokal saja, gunakan `EMAIL_BACKEND=console`; OTP akan dicetak ke stdout log lokal. Konfigurasi ini ditolak saat `APP_ENV=production`, sehingga OTP tidak pernah dicetak ke log production.
+5. Kegagalan koneksi, autentikasi, atau pengiriman SMTP dilaporkan sebagai `EmailDeliveryError`; OTP dibatalkan dan pengguna tidak menerima pesan sukses palsu.
+6. Perhatikan batas pengiriman dan biaya penyedia; jangan menganggap pengiriman email gratis.
+
+### Catatan Outlook / Microsoft 365 Kampus
+
+Domain `student.telkomuniversity.ac.id` biasanya dikelola sebagai Microsoft 365/Outlook institusi. Mengirim OTP melalui mailbox mahasiswa tidak selalu mungkin: admin kampus dapat menonaktifkan SMTP AUTH, mewajibkan MFA, atau melarang App Password. Aplikasi ini hanya mendukung SMTP AUTH username/password (termasuk App Password bila provider mengizinkan), belum mendukung OAuth2/XOAUTH2. Jangan meminta atau menyimpan password email pribadi pengguna; gunakan akun pengirim layanan yang diotorisasi.
+
+Rekomendasi untuk produksi: gunakan penyedia email transaksional (misalnya Brevo, Resend, Postmark, Mailgun, atau AWS SES) dengan domain pengirim terverifikasi (SPF/DKIM), atau akun layanan Microsoft 365 kampus hanya jika admin kampus mengizinkan SMTP AUTH dan memberikan kredensial khusus aplikasi. Untuk Microsoft 365 dengan SMTP AUTH aktif, umumnya `smtp.office365.com` port 587 dengan STARTTLS. Jika provider/library mewajibkan OAuth2, implementasi tambahan harus disetujui terlebih dahulu.
+
+Untuk menguji pengiriman sungguhan setelah `.env` diisi dan bot dijalankan ulang: kirim `/start` ke bot, masukkan email mahasiswa yang valid, lalu pastikan OTP masuk ke Inbox/Spam Outlook. Mock test hanya membuktikan alur adapter, bukan deliverability penyedia.
 
 ## Setup PostgreSQL
 

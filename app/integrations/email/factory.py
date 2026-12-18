@@ -11,6 +11,8 @@ from app.integrations.email.smtp import SmtpEmailSender
 
 def build_email_sender(settings: Settings) -> EmailSender:
     if settings.email_backend == "console":
+        if settings.app_env == "production":
+            raise EmailDeliveryError("Console email backend is not allowed in production")
         return ConsoleEmailSender()
     if not settings.smtp_host or not settings.smtp_from_email:
         raise EmailDeliveryError("SMTP settings are incomplete")
@@ -24,6 +26,8 @@ def build_email_sender(settings: Settings) -> EmailSender:
             else None
         ),
         from_email=str(settings.smtp_from_email),
+        from_name=settings.smtp_from_name,
         starttls=settings.smtp_starttls,
+        use_tls=settings.smtp_use_tls,
         timeout_seconds=settings.smtp_timeout_seconds,
     )

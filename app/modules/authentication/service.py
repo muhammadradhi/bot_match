@@ -76,7 +76,7 @@ class AuthenticationService:
         async with self._session_factory() as session:
             async with session.begin():
                 repo = AuthenticationRepository(session)
-                user = await repo.get_user_by_telegram_id(telegram_id)
+                user = await repo.get_user_by_telegram_id(telegram_id, for_update=True)
                 if user is None:
                     raise UserNotFound("Akun tidak ditemukan.")
                 if user.account_status != AccountStatus.ACTIVE:

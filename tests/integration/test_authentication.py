@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 
 from app.core.exceptions import (
     EmailAlreadyRegistered,
@@ -14,7 +14,15 @@ from app.core.exceptions import (
     RateLimitExceeded,
     ValidationError,
 )
-from app.database.models import EmailVerification
+from app.database.models import (
+    Block,
+    EmailVerification,
+    Like,
+    Match,
+    Pass,
+    Profile,
+    Report,
+)
 from tests.conftest import ALLOWED_DOMAIN
 
 
@@ -209,3 +217,86 @@ async def test_delete_account_cascades(auth_service, make_user, database) -> Non
             await session.execute(select(Profile).where(Profile.user_id == user.id))
         ).scalar_one_or_none()
         assert profile is None
+
+
+async def test_verified_user_keeps_status_and_cannot_request_otp_again(
+    auth_service, make_user, email_sender
+) -> None:
+    user = await make_user(1020, create_profile=False)
+    assert user.email_verified is True
+    assert len(email_sender.sent) == 1
+
+    returned = await auth_service.get_or_create_user(1020)
+    assert returned.id == user.id
+    assert returned.email_verified is True
+    assert returned.email == f"user1020@{ALLOWED_DOMAIN}"
+    assert len(email_sender.sent) == 1
+
+    with pytest.raises(ValidationError, match="sudah terverifikasi"):
+        await auth_service.request_email_verification(1020, f"other1020@{ALLOWED_DOMAIN}")
+    assert len(email_sender.sent) == 1
+
+
+async def test_delete_account_removes_verification_and_all_related_data(
+    auth_service, make_user, likes_service, moderation_service, database
+) -> None:
+    alice = await make_user(1021, name="Alice")
+    bob = await make_user(1022, name="Bob")
+    charlie = await make_user(1023, name="Charlie")
+
+    await likes_service.like_user(alice.id, bob.id)
+    await likes_service.like_user(bob.id, alice.id)
+    await likes_service.pass_user(alice.id, charlie.id)
+    await moderation_service.block_user(alice.id, charlie.id)
+    await moderation_service.report_user(alice.id, bob.id, "spam", "test laporan")
+
+    await auth_service.delete_account(alice.telegram_id)
+
+    assert await auth_service.get_user_by_telegram_id(alice.telegram_id) is None
+    assert await auth_service.get_user_by_id(bob.id) is not None
+    assert await auth_service.get_user_by_id(charlie.id) is not None
+
+    checks = [
+        (Profile, Profile.user_id == alice.id),
+        (EmailVerification, EmailVerification.user_id == alice.id),
+        (Like, or_(Like.sender_id == alice.id, Like.receiver_id == alice.id)),
+        (Pass, or_(Pass.sender_id == alice.id, Pass.receiver_id == alice.id)),
+        (Match, or_(Match.user_one_id == alice.id, Match.user_two_id == alice.id)),
+        (Block, or_(Block.blocker_id == alice.id, Block.blocked_id == alice.id)),
+        (Report, or_(Report.reporter_id == alice.id, Report.reported_user_id == alice.id)),
+    ]
+    async with database.session_factory() as session:
+        for model, condition in checks:
+            count = (
+                await session.execute(select(func.count(model.id)).where(condition))
+            ).scalar_one()
+            assert count == 0, f"{model.__name__} rows remained after account deletion"
+
+
+async def test_deleted_user_must_complete_otp_registration_from_scratch(
+    auth_service, make_user, email_sender
+) -> None:
+    old_user = await make_user(1024, create_profile=False)
+    old_email = old_user.email
+    assert old_email is not None
+    old_otp = email_sender.sent[-1]["otp"]
+
+    await auth_service.delete_account(1024)
+    assert await auth_service.get_user_by_telegram_id(1024) is None
+
+    new_user = await auth_service.get_or_create_user(1024)
+    assert new_user.id != old_user.id
+    assert new_user.email is None
+    assert new_user.email_verified is False
+    with pytest.raises(InvalidOtp):
+        await auth_service.verify_email(1024, old_otp)
+
+    sent_before = len(email_sender.sent)
+    await auth_service.request_email_verification(1024, old_email)
+    assert len(email_sender.sent) == sent_before + 1
+    new_otp = email_sender.sent[-1]["otp"]
+
+    verified = await auth_service.verify_email(1024, new_otp)
+    assert verified.id == new_user.id
+    assert verified.email == old_email
+    assert verified.email_verified is True

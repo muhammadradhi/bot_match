@@ -52,7 +52,7 @@ Modular monolith dengan pemisahan tanggung jawab berlapis:
 - `app/core/database.py`: engine async SQLAlchemy dan session factory.
 - `app/database/models/`: model ORM dan constraint database.
 - `app/modules/*/repository.py`: query database terpusat.
-- `app/integrations/email/`: antarmuka `EmailSender`, adapter SMTP, adapter console, dan factory.
+- `app/integrations/email/`: antarmuka `EmailSender`, adapter SMTP (STARTTLS/implicit TLS), adapter console untuk development, dan factory.
 - `app/core/security.py`: pembuatan dan hashing OTP.
 
 ## Modul
@@ -77,7 +77,8 @@ Modular monolith dengan pemisahan tanggung jawab berlapis:
 4. Service memvalidasi format dan domain terhadap allowlist, menerapkan cooldown dan batas permintaan OTP per jam, membuat OTP enam digit acak kriptografis, menyimpan hash HMAC-nya, dan meminta adapter email mengirim OTP.
 5. Jika pengiriman email gagal, OTP dibatalkan dan handler tidak melaporkan pengiriman sukses.
 6. Pengguna mengirim OTP; service memeriksa hash, masa berlaku, batas percobaan, status sekali pakai, lalu menandai email terverifikasi.
-7. Pengguna masuk ke wizard profil tujuh field.
+7. Status `email_verified` tersimpan di baris `users` dan tetap berlaku selama akun ada. Pengguna terverifikasi yang kembali melalui `/start`, sesi baru, atau fitur lain langsung diarahkan ke wizard profil/menu utama tanpa OTP baru; permintaan OTP dari handler/callback ditolak.
+8. Pengguna masuk ke wizard profil tujuh field.
 
 ### 2. Wizard Profil
 
@@ -99,7 +100,7 @@ Urutan langkah: foto (dikirim sebagai foto Telegram), gender, nama, angkatan, fa
 
 ### 5. Penghapusan Akun
 
-Penghapusan akun menghapus baris pengguna; foreign key `ON DELETE CASCADE` menghapus profil, verifikasi email, like, pass, match, block, dan report terkait. Match dan laporan pihak lain yang terkait juga terhapus sesuai kebijakan retensi saat ini.
+Penghapusan akun menghapus baris pengguna beserta status verifikasinya; foreign key `ON DELETE CASCADE` menghapus profil, verifikasi email, like, pass, match, block, dan report terkait. Match dan laporan pihak lain yang terkait juga terhapus sesuai kebijakan retensi saat ini. Jika `telegram_id` yang sama mendaftar kembali setelah penghapusan, middleware membuat baris pengguna baru yang belum terverifikasi dan pengguna wajib menjalani OTP dari awal.
 
 ## Error Handling dan Logging
 

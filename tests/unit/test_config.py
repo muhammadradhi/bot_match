@@ -36,6 +36,20 @@ def test_smtp_backend_requires_host_and_sender() -> None:
         Settings(**{**_base_kwargs(), "email_backend": "smtp"})
 
 
+def test_blank_smtp_fields_allowed_with_console_backend() -> None:
+    settings = Settings(
+        **_base_kwargs(),
+        smtp_host="",
+        smtp_username="",
+        smtp_password="",
+        smtp_from_email="",
+    )
+    assert settings.smtp_host is None
+    assert settings.smtp_username is None
+    assert settings.smtp_password is None
+    assert settings.smtp_from_email is None
+
+
 def test_console_backend_forbidden_in_production() -> None:
     with pytest.raises(ValidationError):
         Settings(**{**_base_kwargs(), "app_env": "production", "email_backend": "console"})
@@ -60,3 +74,61 @@ def test_academic_years_resolution() -> None:
 def test_faculties_must_not_be_empty() -> None:
     with pytest.raises(ValidationError):
         Settings(**_base_kwargs(), faculties="")
+
+
+def _smtp_kwargs(**overrides: object) -> dict[str, object]:
+    values: dict[str, object] = {
+        **_base_kwargs(),
+        "email_backend": "smtp",
+        "smtp_host": "smtp.example.com",
+        "smtp_port": 587,
+        "smtp_username": "smtp-user",
+        "smtp_password": "smtp-password",
+        "smtp_from_email": "no-reply@example.com",
+    }
+    values.update(overrides)
+    return values
+
+
+def test_smtp_defaults_and_sender_name() -> None:
+    settings = Settings(**_smtp_kwargs())
+    assert settings.smtp_from_name == "TelMatch"
+    assert settings.smtp_starttls is True
+    assert settings.smtp_use_tls is False
+    assert settings.smtp_timeout_seconds == 15
+
+    custom = Settings(**_smtp_kwargs(smtp_from_name="  TelMatch Campus  "))
+    assert custom.smtp_from_name == "TelMatch Campus"
+
+    blank = Settings(**_smtp_kwargs(smtp_from_name="   "))
+    assert blank.smtp_from_name == "TelMatch"
+
+
+def test_smtp_rejects_conflicting_tls_modes() -> None:
+    with pytest.raises(ValidationError):
+        Settings(**_smtp_kwargs(smtp_starttls=True, smtp_use_tls=True))
+
+
+def test_smtp_rejects_partial_credentials() -> None:
+    with pytest.raises(ValidationError):
+        Settings(**_smtp_kwargs(smtp_password=None))
+    with pytest.raises(ValidationError):
+        Settings(**_smtp_kwargs(smtp_username=None))
+
+
+def test_smtp_production_requires_tls() -> None:
+    with pytest.raises(ValidationError):
+        Settings(
+            **_smtp_kwargs(
+                app_env="production",
+                smtp_starttls=False,
+                smtp_use_tls=False,
+            )
+        )
+
+
+def test_smtp_rejects_invalid_timeout_and_sender_name() -> None:
+    with pytest.raises(ValidationError):
+        Settings(**_smtp_kwargs(smtp_timeout_seconds=0))
+    with pytest.raises(ValidationError):
+        Settings(**_smtp_kwargs(smtp_from_name="TelMatch\r\nBcc: evil@example.com"))

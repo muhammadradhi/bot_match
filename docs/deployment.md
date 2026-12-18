@@ -59,10 +59,14 @@ Telegram Bot API
    SMTP_USERNAME=<user smtp>
    SMTP_PASSWORD=<password smtp>
    SMTP_FROM_EMAIL=<alamat pengirim>
+   SMTP_FROM_NAME=TelMatch
+   SMTP_STARTTLS=true
+   SMTP_USE_TLS=false
+   SMTP_TIMEOUT_SECONDS=15
    ADMIN_TELEGRAM_IDS=<telegram id admin, dipisahkan koma>
    ```
 
-   Catatan: `APP_ENV=production` menolak `EMAIL_BACKEND=console`.
+   Catatan: `APP_ENV=production` menolak `EMAIL_BACKEND=console` dan mewajibkan minimal satu mode TLS SMTP (`SMTP_STARTTLS` atau `SMTP_USE_TLS`). Gunakan port 587 dengan STARTTLS atau port 465 dengan implicit TLS (`SMTP_STARTTLS=false`, `SMTP_USE_TLS=true`). `SMTP_USERNAME` dan `SMTP_PASSWORD` harus diisi berpasangan. Jangan memakai password email pribadi; gunakan kredensial layanan/penyedia yang diotorisasi. Untuk Outlook/Microsoft 365 kampus, pastikan admin mengizinkan SMTP AUTH atau gunakan penyedia email transaksional dengan domain pengirim terverifikasi.
 
 5. Wajib atur kredensial database Compose melalui `.env`:
 
@@ -190,7 +194,7 @@ Jika database target kosong, `--clean --if-exists` tetap aman. Jika restore gaga
 - Batasi akses SSH dan file `.env` (misalnya permission `600`).
 - Jangan mempublikasikan port PostgreSQL 5432 ke internet.
 - Gunakan password database yang kuat dan kredensial SMTP khusus.
-- Pastikan `APP_ENV=production` dan `EMAIL_BACKEND=smtp` di production.
+- Pastikan `APP_ENV=production` dan `EMAIL_BACKEND=smtp` di production, serta mode TLS SMTP aktif.
 - Ganti `SECRET_KEY` hanya dengan perencanaan; menggantinya membuat OTP lama tidak valid (pengguna dapat meminta OTP baru).
 - Log production tidak boleh memuat OTP plaintext.
 

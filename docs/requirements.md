@@ -9,6 +9,9 @@
 - Sistem mengirim OTP enam digit melalui adapter email; hanya hash aman yang disimpan.
 - OTP berlaku lima menit (dapat dikonfigurasi), memiliki batas percobaan, cooldown kirim ulang, batas permintaan per jam, dan tidak dapat dipakai ulang.
 - Email yang sudah terdaftar ditolak untuk akun lain; pengguna lama dikenali dari `telegram_id`.
+- Verifikasi email OTP hanya diwajibkan saat registrasi pertama. Setelah berhasil, status `email_verified` disimpan permanen selama akun ada sehingga `/start`, sesi baru, atau fitur lain tidak meminta OTP lagi.
+- Pengguna terverifikasi tidak dapat memicu pengiriman OTP baru melalui handler maupun callback.
+- Penghapusan akun menghapus status verifikasi dan seluruh data terkait. Jika `telegram_id` yang sama mendaftar kembali setelah penghapusan, verifikasi OTP dimulai dari awal.
 - Kegagalan pengiriman email dilaporkan jujur dan tidak menandai akun terverifikasi.
 
 ### Profil

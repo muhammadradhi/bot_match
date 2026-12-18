@@ -49,7 +49,7 @@ Verifikasi OTP membuktikan kemampuan mengakses kotak masuk email pada domain yan
 ## Retensi dan Penghapusan
 
 - Data disimpan selama akun aktif dan diperlukan untuk operasional layanan.
-- Pengguna dapat menghapus akun secara permanen melalui menu Pengaturan. Penghapusan menghapus baris pengguna dan, melalui cascade database, profil, verifikasi email, like, pass, match, blokir, dan laporan yang terkait dengan pengguna tersebut.
+- Pengguna dapat menghapus akun secara permanen melalui menu Pengaturan. Penghapusan menghapus baris pengguna beserta status verifikasi emailnya dan, melalui cascade database, profil, verifikasi email, like, pass, match, blokir, dan laporan yang terkait dengan pengguna tersebut. Jika Telegram ID yang sama mendaftar kembali, pengguna harus memverifikasi email OTP dari awal.
 - Laporan yang melibatkan pengguna yang dihapus ikut terhapus sesuai skema saat ini; tidak ada penyimpanan data pribadi tanpa batas waktu.
 - Backup database mengikuti kebijakan retensi backup yang ditetapkan operator. Backup harus dilindungi dan dihapus secara berkala sesuai kebijakan operator.
 
