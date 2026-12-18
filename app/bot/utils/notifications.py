@@ -1,0 +1,102 @@
+"""Telegram delivery helpers, including match notifications."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from aiogram import Bot
+from aiogram.exceptions import TelegramAPIError
+from aiogram.types import InlineKeyboardMarkup, Message
+
+from app.bot.keyboards.discovery import match_notification_keyboard
+from app.bot.utils.formatting import match_caption
+from app.core.logging import get_logger
+from app.modules.matching.service import MatchingService
+from app.modules.profiles.schemas import ProfileInfo
+
+logger = get_logger(__name__)
+
+
+async def safe_delete_message(message: Message) -> None:
+    try:
+        await message.delete()
+    except TelegramAPIError:
+        logger.debug("message_delete_failed", extra={"message_id": message.message_id})
+
+
+async def send_profile_photo(
+    bot: Bot,
+    chat_id: int,
+    profile: ProfileInfo | Any,
+    *,
+    caption: str,
+    reply_markup: InlineKeyboardMarkup | None = None,
+) -> Message | None:
+    """Send a profile photo; fall back to text when Telegram rejects the file."""
+    try:
+        return await bot.send_photo(
+            chat_id=chat_id,
+            photo=profile.photo_file_id,
+            caption=caption,
+            reply_markup=reply_markup,
+        )
+    except TelegramAPIError as exc:
+        logger.warning(
+            "profile_photo_send_failed",
+            extra={"chat_id": chat_id, "error": type(exc).__name__},
+        )
+    try:
+        return await bot.send_message(
+            chat_id=chat_id,
+            text=caption,
+            reply_markup=reply_markup,
+        )
+    except TelegramAPIError:
+        logger.error("profile_message_send_failed", extra={"chat_id": chat_id})
+        return None
+
+
+async def notify_match(bot: Bot, matching_service: MatchingService, match_id: int) -> None:
+    """Notify both matched users. Failures never affect stored match state."""
+    try:
+        data = await matching_service.get_notification_data(match_id)
+    except Exception:  # noqa: BLE001 - notification must not break the handler flow
+        logger.exception("match_notification_lookup_failed", extra={"match_id": match_id})
+        return
+    if data is None:
+        logger.warning("match_notification_missing", extra={"match_id": match_id})
+        return
+
+    deliveries = [
+        (data.user_one_telegram_id, data.user_two_profile),
+        (data.user_two_telegram_id, data.user_one_profile),
+    ]
+    for chat_id, other_profile in deliveries:
+        caption = match_caption(
+            other_profile,
+            heading="<b>It's a Match!</b>\nKamu dan profil ini saling menyukai.",
+        )
+        try:
+            sent = await send_profile_photo(
+                bot,
+                chat_id,
+                other_profile,
+                caption=caption,
+                reply_markup=match_notification_keyboard(data.match_id),
+            )
+        except Exception:  # noqa: BLE001 - notification failure must be isolated
+            logger.exception(
+                "match_notification_failed",
+                extra={"match_id": match_id, "chat_id": chat_id},
+            )
+        else:
+            if sent is None:
+                logger.error(
+                    "match_notification_failed",
+                    extra={"match_id": match_id, "chat_id": chat_id},
+                )
+            else:
+                logger.info(
+                    "match_notification_sent",
+                    extra={"match_id": match_id, "chat_id": chat_id},
+                )
