@@ -28,7 +28,9 @@ async def show_settings(bot: Bot, chat_id: int, user: User, app: AppServices) ->
         f"Visibilitas discovery: <b>{status_text}</b>\n\n"
         "Saat discovery dinonaktifkan, profil kamu tidak muncul di discovery dan "
         "tidak menerima like baru. Profil tetap tersimpan dan bisa diaktifkan kembali.\n\n"
-        "Kontak pribadi (email, Telegram ID) tidak pernah ditampilkan ke pengguna lain.",
+        "Username Telegram ditampilkan otomatis hanya ke pasangan match yang aktif. "
+        "Email, nomor telepon, dan Telegram ID tidak pernah ditampilkan ke pengguna lain. "
+        "Unmatch atau Blokir langsung menyembunyikan kontak tersebut.",
         reply_markup=settings_keyboard(discovery_enabled=user.discovery_enabled),
     )
 
@@ -63,8 +65,8 @@ async def handle_delete_ask(callback: CallbackQuery) -> None:
     await _delete_callback_message(callback)
     await callback.bot.send_message(
         callback.from_user.id,
-        "Hapus akun? Semua data profil, verifikasi email, like, match, blokir, dan "
-        "laporan milik akun ini akan dihapus permanen.",
+        "Hapus akun? Semua data profil, pengajuan verifikasi Campus Outfit, like, match, "
+        "blokir, dan laporan milik akun ini akan dihapus permanen.",
         reply_markup=delete_account_confirm_keyboard(),
     )
 

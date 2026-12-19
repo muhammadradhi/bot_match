@@ -30,10 +30,12 @@ class LikesRepository:
         )
         return result.scalar_one_or_none()
 
-    async def add_like_if_absent(self, sender_id: int, receiver_id: int) -> bool:
+    async def add_like_if_absent(
+        self, sender_id: int, receiver_id: int, note: str | None = None
+    ) -> bool:
         statement = (
             pg_insert(Like)
-            .values(sender_id=sender_id, receiver_id=receiver_id)
+            .values(sender_id=sender_id, receiver_id=receiver_id, note=note)
             .on_conflict_do_nothing(index_elements=["sender_id", "receiver_id"])
             .returning(Like.id)
         )

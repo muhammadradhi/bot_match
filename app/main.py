@@ -24,11 +24,19 @@ async def run() -> None:
         "bot_starting",
         extra={
             "app_env": settings.app_env,
-            "allowed_email_domains": settings.allowed_email_domains,
             "admin_count": len(settings.admin_telegram_ids),
+            "campus_outfit_pending_ttl_hours": settings.campus_outfit_pending_ttl_hours,
         },
     )
     try:
+        try:
+            await services.verification_service.expire_stale_pending()
+        except Exception:  # noqa: BLE001 - expiry failure must not stop the bot
+            logger.exception("campus_outfit_expiry_failed")
+        try:
+            await services.verification_service.cleanup_evidence()
+        except Exception:  # noqa: BLE001 - cleanup failure must not stop the bot
+            logger.exception("campus_outfit_evidence_cleanup_failed")
         await dispatcher.start_polling(
             bot,
             allowed_updates=dispatcher.resolve_used_update_types(),

@@ -8,13 +8,33 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
 from app.bot.container import AppServices
-from app.bot.states.registration import VerificationStates
+from app.bot.handlers.blocks import send_block_list
+from app.bot.handlers.discovery import send_next_candidate
+from app.bot.handlers.filters import send_filters_summary
+from app.bot.handlers.matches import send_matches_list
+from app.bot.handlers.settings import show_settings
+from app.bot.handlers.verification import (
+    send_verification_intro,
+    send_verification_status,
+)
+from app.bot.keyboards.reply import remove_keyboard
+from app.bot.states.registration import MenuStates
 from app.bot.utils.navigation import send_main_menu
 from app.bot.utils.notifications import safe_delete_message
-from app.bot.utils.profile_flow import start_wizard
+from app.bot.utils.profile_flow import send_profile_view, start_wizard
+from app.core.constants import VerificationStatus
 from app.database.models import User
 
 router = Router(name="start")
+
+_MAIN_MENU_ACTIONS: dict[int, str] = {
+    1: "discover",
+    2: "filters",
+    3: "profile",
+    4: "matches",
+    5: "blocks",
+    6: "settings",
+}
 
 
 async def route_onboarding(
@@ -24,23 +44,23 @@ async def route_onboarding(
     user: User,
     app: AppServices,
 ) -> None:
-    if not user.email_verified:
-        current = await state.get_state()
-        if current == VerificationStates.waiting_otp.state:
+    previous_state = await state.get_state()
+    status = await app.verification_service.get_status(user.id)
+    if status is None or status.status is None:
+        await send_verification_intro(bot, chat_id, state, app)
+        return
+    if status.status in {
+        VerificationStatus.PENDING_REVIEW.value,
+        VerificationStatus.REJECTED.value,
+    }:
+        await state.clear()
+        if previous_state is not None:
             await bot.send_message(
-                chat_id,
-                "Kamu sedang menunggu verifikasi email. Masukkan 6 digit kode OTP "
-                "yang sudah dikirim ke email kamu.",
+                chat_id=chat_id,
+                text="Memuat status verifikasi.",
+                reply_markup=remove_keyboard(),
             )
-            return
-        await state.set_state(VerificationStates.waiting_email)
-        await state.set_data({})
-        await bot.send_message(
-            chat_id,
-            "<b>Selamat datang di TelMatch!</b>\n\n"
-            "TelMatch hanya untuk mahasiswa dengan email institusi yang terdaftar.\n"
-            "Silakan kirim alamat email kampus kamu untuk menerima kode verifikasi (OTP).",
-        )
+        await send_verification_status(bot, chat_id, user, app)
         return
 
     profile = await app.profile_service.get_profile(user.id)
@@ -49,7 +69,13 @@ async def route_onboarding(
         return
 
     await state.clear()
-    await send_main_menu(bot, chat_id, app, user)
+    if previous_state is not None:
+        await bot.send_message(
+            chat_id=chat_id,
+            text="Memuat menu utama.",
+            reply_markup=remove_keyboard(),
+        )
+    await send_main_menu(bot, chat_id, app, user, state=state)
 
 
 @router.message(CommandStart())
@@ -76,3 +102,44 @@ async def handle_main_menu(
     if isinstance(callback.message, Message):
         await safe_delete_message(callback.message)
     await route_onboarding(callback.bot, callback.from_user.id, state, user, app)
+
+
+@router.message(MenuStates.main, F.text.regexp(r"^\d+$"))
+async def handle_main_menu_number(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    number = int((message.text or "").strip())
+    action = _MAIN_MENU_ACTIONS.get(number)
+    if action is None:
+        await message.answer("Pilihan tidak dikenal. Ketik angka 1-6 atau tekan tombol menu.")
+        await send_main_menu(message.bot, message.chat.id, app, user, state=state)
+        return
+    await state.clear()
+    if action == "discover":
+        await send_next_candidate(message.bot, message.chat.id, user, app)
+    elif action == "filters":
+        await send_filters_summary(message.bot, message.chat.id, user, app)
+    elif action == "profile":
+        shown = await send_profile_view(message.bot, message.chat.id, user.id, app)
+        if not shown:
+            await start_wizard(message.bot, message.chat.id, state, app)
+    elif action == "matches":
+        await send_matches_list(message.bot, message.chat.id, user, app)
+    elif action == "blocks":
+        await send_block_list(message.bot, message.chat.id, user, app)
+    else:
+        await show_settings(message.bot, message.chat.id, user, app)
+
+
+@router.message(MenuStates.main, ~F.text.startswith("/"))
+async def handle_main_menu_invalid(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    await message.answer("Pilihan tidak dikenal. Ketik angka 1-6 atau tekan tombol menu.")
+    await send_main_menu(message.bot, message.chat.id, app, user, state=state)

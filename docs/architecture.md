@@ -2,7 +2,7 @@
 
 ## Ringkasan
 
-TelMatch adalah modular monolith Python yang melayani pengguna sepenuhnya melalui Telegram Bot API. Semua modul aplikasi berjalan dalam satu proses bot; PostgreSQL adalah satu-satunya penyimpanan data bisnis. Tidak ada frontend web, microservice, message broker, atau cache eksternal.
+TelMatch adalah modular monolith Python yang melayani pengguna sepenuhnya melalui Telegram Bot API. Semua modul aplikasi berjalan dalam satu proses bot; PostgreSQL adalah sumber kebenaran data bisnis. Evidence foto Campus Outfit disimpan sementara di private filesystem dan tidak pernah masuk database atau direktori publik. Tidak ada frontend web, microservice, message broker, atau cache eksternal.
 
 ```text
 Pengguna Telegram
@@ -13,10 +13,10 @@ Telegram Bot API (long polling)
        v
 Proses Bot (aiogram 3 + modular monolith)
        |
-       +--> modul bisnis (authentication, profiles, discovery, likes, matching,
-       |                  moderation, administration)
+       +--> modul bisnis (authentication, verification, profiles, discovery,
+       |                  likes, matching, moderation, administration)
        |
-       +--> adapter email (console untuk development, SMTP untuk production)
+       +--> private file storage (evidence Campus Outfit sementara, 0700/0600)
        |
        v
 PostgreSQL (private network pada deployment Docker)
@@ -24,27 +24,27 @@ PostgreSQL (private network pada deployment Docker)
 
 ## Gaya Arsitektur
 
-Modular monolith dengan pemisahan tanggung jawab berlapis:
-
 ### Presentation Layer (`app/bot/`)
 
 - Handler Telegram: command, callback query, dan state FSM.
-- Inline keyboard dan format pesan HTML yang di-escape.
-- Middleware yang memuat pengguna dari database untuk setiap update.
-- State wizard (`app/bot/states/registration.py`) hanya menyimpan input sementara; database tetap sumber kebenaran untuk data bisnis.
+- ReplyKeyboard untuk pemilihan nilai (wizard/edit profil, filter multi-select, skip/hapus deskripsi, persetujuan Campus Outfit) dan navigasi bernomor context-aware; inline keyboard untuk tiga aksi discovery (`💗 Love`, `👎 Pass`, `💌 Love + Note`), preview Love + Note, konfirmasi Unmatch/Block, report, dan navigasi lanjutan.
+- Format pesan HTML dengan escaping konten pengguna.
+- Middleware memuat atau membuat pengguna berdasarkan `telegram_id`, menyinkronkan username Telegram ternormalisasi, dan memblokir akun nonaktif.
+- State wizard (`app/bot/states/registration.py`, `app/admin_bot/states.py`) hanya menyimpan input sementara (termasuk catatan Love + Note dan state menu bernomor); data bisnis tetap di PostgreSQL.
+- Public Bot tidak mendaftarkan handler admin. Admin Bot terpisah `app/admin_bot/`: middleware `AdminAuthorizationMiddleware` membatasi update ke chat pribadi dan `ADMIN_TELEGRAM_IDS`, login password Argon2id (`ADMIN_BOT_PASSWORD_HASH`) dengan sesi berbatas waktu dan lockout, dispatcher sendiri, handler auth/menu/dashboard/Campus Outfit/laporan/pengguna/aktivitas, FSM, keyboard, dan fallback. Otorisasi tetap diperiksa ulang di service. Token polling admin adalah `ADMIN_BOT_TOKEN`; notifikasi pengguna memakai bot terpisah bertoken `BOT_TOKEN`.
 
 ### Application Layer (`app/modules/*/service.py`)
 
 - Use case dan orkestrasi alur bisnis.
 - Batas transaksi database.
-- Validasi kepemilikan dan otorisasi (misalnya admin, pemilik profil, pasangan match).
-- Mengembalikan hasil/exception domain ke handler.
+- Validasi kepemilikan dan otorisasi (admin, pemilik profil, pasangan match, pemilik filter).
+- Mengembalikan exception domain ke handler.
 
 ### Domain Layer (`app/core/constants.py`, `schemas.py`, aturan di service)
 
-- Enum terkontrol untuk gender, preferensi, status akun, status match, status laporan, kategori laporan.
-- Aturan validasi input (nama, deskripsi, angkatan, fakultas, email, OTP).
-- Aturan matching mutual, idempotensi like/pass, pemblokiran, dan visibilitas discovery.
+- Enum terkontrol untuk gender, preferensi, status akun, status match, status verifikasi Campus Outfit, kategori/status laporan.
+- Validasi input: nama, deskripsi opsional, angkatan, fakultas, preferensi, batas ukuran/format foto Campus Outfit, normalisasi username.
+- Aturan discovery, filter, Love/Pass/Love + Note (panjang catatan maksimal 200 karakter), matching mutual, reveal username otomatis saat match aktif, blokir, dan report.
 - Domain tidak bergantung pada aiogram.
 
 ### Infrastructure Layer
@@ -52,69 +52,79 @@ Modular monolith dengan pemisahan tanggung jawab berlapis:
 - `app/core/database.py`: engine async SQLAlchemy dan session factory.
 - `app/database/models/`: model ORM dan constraint database.
 - `app/modules/*/repository.py`: query database terpusat.
-- `app/integrations/email/`: antarmuka `EmailSender`, adapter SMTP (STARTTLS/implicit TLS), adapter console untuk development, dan factory.
-- `app/core/security.py`: pembuatan dan hashing OTP.
+- `app/integrations/storage/`: antarmuka `PrivateStorage` dan implementasi `PrivateFileStorage` dengan nama file acak, permission ketat, dan operasi delete idempoten.
 
 ## Modul
 
 | Modul | Tanggung Jawab |
 |---|---|
-| `authentication` | Membuat/mengenali pengguna Telegram, OTP email, verifikasi, menghapus akun. |
+| `authentication` | Mengenali/membuat pengguna Telegram, sinkronisasi username, status akun, menghapus akun. |
+| `verification` | Pengajuan Campus Outfit dengan consent, validasi foto, penyimpanan evidence sementara, expiry/cleanup, keputusan admin, pengecekan status approved. |
 | `profiles` | Validasi tujuh field profil, membuat/mengubah profil, toggle visibilitas discovery. |
-| `discovery` | Query kandidat yang memenuhi syarat dan menampilkan profil berikutnya. |
-| `likes` | Like, pass, rate limit, dan deteksi mutual like di dalam transaksi. |
-| `matching` | Daftar/detail match, unmatch, data notifikasi. |
+| `discovery` | Filter partner tersimpan dan query kandidat yang memenuhi syarat. |
+| `likes` | Like, pass, rate limit, deteksi mutual like dalam transaksi. |
+| `matching` | Daftar/detail match dengan catatan masuk dan username/chat URL otomatis untuk match aktif, unmatch, data notifikasi. |
 | `moderation` | Block dan report. |
-| `administration` | Statistik admin, daftar laporan, review laporan, suspend/ban/restore. |
+| `administration` | Statistik admin, pencarian/detail pengguna, daftar laporan, review laporan, suspend/ban/restore, antrean dan keputusan Campus Outfit, audit log (`admin_audit_logs`). |
 
 ## Alur Utama
 
-### 1. Registrasi dan Verifikasi
+### 1. Registrasi dan Verifikasi Campus Outfit
 
-1. Pengguna mengirim `/start`.
-2. Middleware memuat atau membuat baris `users` berdasarkan `telegram_id`.
-3. Jika belum terverifikasi, handler meminta email institusional.
-4. Service memvalidasi format dan domain terhadap allowlist, menerapkan cooldown dan batas permintaan OTP per jam, membuat OTP enam digit acak kriptografis, menyimpan hash HMAC-nya, dan meminta adapter email mengirim OTP.
-5. Jika pengiriman email gagal, OTP dibatalkan dan handler tidak melaporkan pengiriman sukses.
-6. Pengguna mengirim OTP; service memeriksa hash, masa berlaku, batas percobaan, status sekali pakai, lalu menandai email terverifikasi.
-7. Status `email_verified` tersimpan di baris `users` dan tetap berlaku selama akun ada. Pengguna terverifikasi yang kembali melalui `/start`, sesi baru, atau fitur lain langsung diarahkan ke wizard profil/menu utama tanpa OTP baru; permintaan OTP dari handler/callback ditolak.
-8. Pengguna masuk ke wizard profil tujuh field.
+1. Pengguna mengirim `/start` ke Public Bot.
+2. Middleware memuat atau membuat baris `users` berdasarkan `telegram_id` dan menyinkronkan `telegram_username` jika berubah.
+3. Handler routing memeriksa status verifikasi:
+   - Belum ada pengajuan: tampilkan penjelasan pengumpulan foto Campus Outfit dan minta persetujuan eksplisit.
+   - `PENDING_REVIEW`: tampilkan status sedang diperiksa.
+   - `REJECTED`: tampilkan alasan dan tombol ajukan ulang.
+   - `APPROVED`: lanjut ke wizard profil atau menu utama.
+4. Setelah consent, pengguna mengirim foto Campus Outfit. Handler mengunduh file Telegram, service memvalidasi ukuran dan magic bytes gambar, menyimpan evidence ke private storage, lalu membuat baris `campus_outfit_verifications` berstatus `PENDING_REVIEW` berisi `storage_key` (bukan `file_id`).
+5. Pengajuan yang melewati `CAMPUS_OUTFIT_PENDING_TTL_HOURS` ditolak dan evidence dihapus secara event-driven, bukan oleh scheduler berkala. Expiry dipicu saat startup bot, saat pengguna mengecek status (`/status`/tombol status), saat pengguna mengirim pengajuan baru, dan saat admin membuka daftar review. Cleanup evidence yang sudah diputuskan juga dijalankan pada pemicu yang sama.
+6. Admin login ke Admin Bot `@TMADMN_bot` dengan password Argon2id, lalu memutuskan melalui menu Verifikasi Campus Outfit yang memanggil `AdministrationService.list_pending_campus_outfit()` dan `decide_campus_outfit()`. Approval membuka fitur; rejection menyimpan alasan dan pengguna dapat mengajukan ulang.
+7. Keputusan dicatat dengan row lock dan di-commit terlebih dahulu. Setelah commit, evidence dihapus dari private storage; bila berhasil, `storage_key` dikosongkan dalam transaksi kedua. Bila gagal, `storage_key` dipertahankan agar cleanup retry dapat menghapusnya. Expiry mengikuti urutan yang sama: commit status, lalu hapus evidence. Cleanup bersifat event-driven dan dipicu saat startup, pemeriksaan status, pengajuan baru, serta pembukaan daftar review admin; tidak ada scheduler latar belakang.
+8. Pemeriksaan persyaratan foto (seragam merah/putih, pose peace, tulisan Telkom University, wajah boleh terlihat atau ditutup) dilakukan manual oleh admin; tidak ada face recognition atau validasi otomatis.
+9. Semua operasi fitur utama memanggil `VerificationService.require_approved()`; status belum `APPROVED` ditolak di lapisan service.
 
 ### 2. Wizard Profil
 
-Urutan langkah: foto (dikirim sebagai foto Telegram), gender, nama, angkatan, fakultas, deskripsi, preferensi. Pengguna dapat kembali ke langkah sebelumnya. Sebelum disimpan, bot menampilkan preview profil; konfirmasi menyimpan profil dalam satu transaksi. Mengubah profil tidak membuat akun baru.
+Urutan langkah: foto (foto Telegram), gender (`M`/`F`), nama, angkatan, fakultas, deskripsi (opsional; tombol `Lewati`), preferensi (`Dating`/`Just Friend`/`Study Buddy`). Pengguna dapat kembali atau membatalkan. Sebelum disimpan, bot menampilkan preview; konfirmasi menyimpan profil dalam satu transaksi. Mengedit profil tidak membuat akun baru dan deskripsi dapat dihapus (`Hapus Deskripsi`).
 
-### 3. Discovery dan Like
+### 3. Filter Pencarian dan Discovery
 
-1. Handler meminta kandidat berikutnya untuk pengguna yang profilnya lengkap dan akunnya aktif.
-2. Kandidat harus terverifikasi, profil lengkap, aktif, `discovery_enabled=true`, tidak diblokir/diblokir oleh viewer, belum di-like/di-pass oleh viewer, dan memiliki preferensi yang sama. Viewer yang menonaktifkan discovery tetap dapat melihat kandidat dan mengirim like, tetapi tidak muncul ke pengguna lain dan tidak menerima like baru.
-3. Like hanya diterima bila kedua pengguna memiliki preferensi yang sama, lalu disimpan dengan unique constraint pasangan pengirim-penerima. Callback berulang tidak membuat record atau notifikasi ganda.
-4. Di dalam transaksi yang sama, service mengunci kedua baris pengguna dalam urutan ID untuk menserialisasi like timbal balik. Jika like balik sudah ada, dibuat satu match dengan pasangan terkanonisasi (`user_one_id < user_two_id`) dan unique constraint pasangan match.
-5. Setelah transaksi commit, notifikasi dikirim ke kedua pengguna. Kegagalan notifikasi dicatat dan tidak membatalkan match yang sudah tersimpan.
+1. Pengguna mengatur filter per kategori melalui menu Filter Pencarian: Fakultas, Angkatan, Gender, Preferensi.
+2. Filter disimpan di `discovery_filters` per pengguna. Array kosong berarti "Semua" untuk dimensi tersebut. Jika baris belum ada, default efektif adalah semua fakultas/angkatan/gender dan preferensi sama dengan profile viewer.
+3. Discovery menampilkan satu kandidat per tampilan. Kandidat harus terverifikasi `APPROVED`, profil lengkap, akun aktif, discovery aktif, tidak diblokir/diblokir dua arah, belum di-like/di-pass oleh viewer, dan cocok dengan filter efektif viewer.
+4. Pengguna memiliki tiga aksi utama: Love (like), Pass, dan Love + Note (like dengan catatan pengantar singkat maksimal 200 karakter). Catatan dipratinjau, dapat diedit/dibatalkan, lalu disimpan pada like. Pass mencegah profil muncul kembali pada discovery normal. Callback berulang ditangani idempoten dan data callback tidak dipercaya sebagai sumber kebenaran.
 
-### 4. Block, Report, dan Moderasi
+### 4. Like dan Matching
 
-- Block menyimpan relasi unik, menandai match aktif sebagai `unmatched`, dan mencegah discovery/like/pass/match baru di kedua arah.
-- Report menyimpan pelapor, terlapor, kategori, deskripsi opsional, status, dan waktu.
-- Admin memakai Telegram ID dari `ADMIN_TELEGRAM_IDS`. Setiap aksi moderasi memeriksa otorisasi di service, bukan hanya menyembunyikan tombol, dan dicatat melalui structured logging.
+1. Like disimpan dengan unique constraint pasangan pengirim-penerima; self-like dan interaksi dengan akun terblokir ditolak.
+2. Dalam transaksi yang sama, baris kedua pengguna dikunci dalam urutan ID untuk menserialisasi like timbal balik.
+3. Jika like balik ada, dibuat satu match dengan pasangan terkanonisasi (`user_one_id < user_two_id`) dan unique constraint pasangan.
+4. Setelah commit, notifikasi dikirim ke kedua pengguna. Kegagalan notifikasi dicatat dan tidak membatalkan match.
+5. Detail match dan daftar match tidak pernah membocorkan email atau Telegram ID. Saat match aktif, username Telegram lawan otomatis ditampilkan dan tautan `https://t.me/<username>` dibentuk bila username tersimpan. Catatan like masuk ditampilkan pada detail match aktif. Unmatch dan Block menyembunyikan username, tautan, dan catatan.
+6. Unmatch menandai match `unmatched` dan like yang sudah ada tidak dihapus. Block menandai match aktif `unmatched` sekaligus mencegah interaksi baru di kedua arah.
 
-### 5. Penghapusan Akun
+### 5. Block, Report, dan Moderasi
 
-Penghapusan akun menghapus baris pengguna beserta status verifikasinya; foreign key `ON DELETE CASCADE` menghapus profil, verifikasi email, like, pass, match, block, dan report terkait. Match dan laporan pihak lain yang terkait juga terhapus sesuai kebijakan retensi saat ini. Jika `telegram_id` yang sama mendaftar kembali setelah penghapusan, middleware membuat baris pengguna baru yang belum terverifikasi dan pengguna wajib menjalani OTP dari awal.
+- Block menyimpan relasi unik, menandai match aktif sebagai `unmatched`, dan mencegah discovery/like/pass/match baru di kedua arah. Pengguna dapat membedakan Unmatch (hanya mengakhiri match) dan Block (dengan konfirmasi terpisah).
+- Daftar Blokir menampilkan profil aman pengguna yang diblokir aktor dengan pagination, detail, dan konfirmasi Unblock. Unblock hanya menghapus baris `blocks` dengan `blocker_id` aktor dan `blocked_id` target, tidak mengubah arah blokir lain, serta tidak memulihkan match, kontak, atau catatan.
+- Report menyimpan pelapor, terlapor, kategori terkontrol, deskripsi opsional, status, dan waktu.
+- Public Bot tidak menyediakan fitur admin. Admin memakai Telegram ID dari `ADMIN_TELEGRAM_IDS` dan login password Argon2id di Admin Bot `@TMADMN_bot` (`app/admin_bot`) yang menyediakan dashboard, antrean review Campus Outfit, laporan, manajemen pengguna, dan aktivitas. Otorisasi diperiksa di middleware dan service, bukan hanya dengan menyembunyikan tombol. Keputusan dan moderasi dicatat di `admin_audit_logs` dan structured logging.
+
+### 6. Penghapusan Akun
+
+Penghapusan akun menghapus baris pengguna; foreign key `ON DELETE CASCADE` menghapus profil, verifikasi Campus Outfit, filter, like, pass, match, block, dan report terkait. Evidence Campus Outfit di private storage dihapus terlebih dahulu; kegagalan penghapusan file tidak menyisakan akun, tetapi dicatat untuk penanganan operator. Jika `telegram_id` yang sama mendaftar kembali, middleware membuat akun baru dan pengguna harus mengajukan verifikasi Campus Outfit dari awal.
 
 ## Error Handling dan Logging
 
 - Exception domain di `app/core/exceptions.py` diterjemahkan menjadi pesan pengguna yang aman.
-- Handler error global menangkap error tak terduga, mencatat detail tanpa membocorkan token/kredensial/OTP ke pengguna, dan mengirim pesan umum.
+- Handler error global menangkap error tak terduga, mencatat detail tanpa membocorkan token/kredensial/evidence ke pengguna, dan mengirim pesan umum.
 - Logging terstruktur JSON melalui `app/core/logging.py`.
-- Nilai OTP plaintext tidak dicatat pada production; adapter console hanya untuk development.
+- Isi/foto Campus Outfit, `storage_key`, `file_id` evidence, dan data sensitif lain tidak dicatat ke log.
 
-## Deployment
+## Batasan Arsitektur Saat Ini
 
-Deployment Docker Compose terdiri atas service `db` (PostgreSQL dengan volume persisten) dan `bot` (image aplikasi). Database hanya berada di network internal `backend`; portnya tidak dipublikasikan ke host. Service bot menjalankan migrasi Alembic lalu `python -m app.main` dengan restart policy `unless-stopped`. Detail di `docs/deployment.md`.
-
-## Keputusan yang Sengaja Ditunda
-
-- Aturan kompatibilitas gender: belum ditetapkan pemilik produk, sehingga tidak diimplementasikan.
-- Berbagi kontak atau chat anonim: belum diaktifkan.
-- Web admin dashboard: belum ada; administrasi melalui command Telegram.
+- Chat anonim/relay belum diimplementasikan; match aktif membuka username dan tautan Telegram secara otomatis bila tersedia.
+- FSM memakai `MemoryStorage`; restart proses menghapus state percakapan yang belum selesai, tetapi keputusan admin dan data bisnis tetap tersimpan di PostgreSQL.
+- Dua proses bot (Public Bot dan Admin Bot) berbagi PostgreSQL dan private evidence storage. Notifikasi dari Admin Bot dikirim melalui token Public Bot; kegagalan notifikasi tidak membatalkan keputusan yang sudah committed. Sesi login Admin Bot disimpan di memori proses dan hilang saat restart sehingga admin perlu login ulang.

@@ -12,16 +12,17 @@ from app.core.config import Settings
 from app.core.constants import AccountStatus
 from app.core.exceptions import (
     AccountInactive,
-    EmailNotVerified,
     ProfileNotFound,
     UserNotFound,
     ValidationError,
+    VerificationRequired,
 )
 from app.core.logging import get_logger
 from app.database.models import Profile, User
 from app.modules.authentication.repository import AuthenticationRepository
 from app.modules.profiles.repository import ProfileRepository
 from app.modules.profiles.schemas import ProfileInput
+from app.modules.verification.repository import VerificationRepository
 
 logger = get_logger(__name__)
 
@@ -78,8 +79,10 @@ class ProfileService:
                         raise UserNotFound("Akun tidak ditemukan.")
                     if user.account_status != AccountStatus.ACTIVE:
                         raise AccountInactive("Akun kamu sedang tidak aktif.")
-                    if not user.email_verified:
-                        raise EmailNotVerified("Email belum terverifikasi.")
+                    if not await VerificationRepository(session).is_approved(user_id):
+                        raise VerificationRequired(
+                            "Akun kamu belum terverifikasi Campus Outfit."
+                        )
                     profiles_repo = ProfileRepository(session)
                     if await profiles_repo.get_by_user_id(user_id) is not None:
                         raise ValidationError("Profil sudah ada.")
@@ -111,6 +114,10 @@ class ProfileService:
                     raise UserNotFound("Akun tidak ditemukan.")
                 if user.account_status != AccountStatus.ACTIVE:
                     raise AccountInactive("Akun kamu sedang tidak aktif.")
+                if not await VerificationRepository(session).is_approved(user_id):
+                    raise VerificationRequired(
+                        "Akun kamu belum terverifikasi Campus Outfit."
+                    )
                 profiles_repo = ProfileRepository(session)
                 profile = await profiles_repo.get_by_user_id(user_id)
                 if profile is None:
@@ -138,6 +145,10 @@ class ProfileService:
                     raise UserNotFound("Akun tidak ditemukan.")
                 if user.account_status != AccountStatus.ACTIVE:
                     raise AccountInactive("Akun kamu sedang tidak aktif.")
+                if not await VerificationRepository(session).is_approved(user_id):
+                    raise VerificationRequired(
+                        "Akun kamu belum terverifikasi Campus Outfit."
+                    )
                 user.discovery_enabled = enabled
                 await session.flush()
                 logger.info(

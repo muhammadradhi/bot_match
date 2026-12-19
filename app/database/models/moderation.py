@@ -12,6 +12,7 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -52,6 +53,13 @@ class Report(Base):
         ),
         Index("ix_reports_reported_user_id", "reported_user_id"),
         Index("ix_reports_status", "status"),
+        Index(
+            "uq_reports_open_reporter_reported",
+            "reporter_id",
+            "reported_user_id",
+            unique=True,
+            postgresql_where=text("status = 'open'"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)

@@ -91,5 +91,8 @@ class MatchingRepository:
                 Match.user_two_id == two,
                 Match.status == "active",
             )
-            .values(status="unmatched", updated_at=at)
+            .values(
+                status="unmatched",
+                updated_at=at,
+            )
         )

@@ -11,6 +11,7 @@ from app.core.constants import (
     REPORT_DESCRIPTION_MAX_LENGTH,
     ReportCategory,
 )
+from app.modules.profiles.schemas import ProfileInfo
 
 
 class ReportInput(BaseModel):
@@ -49,6 +50,13 @@ class ReportInput(BaseModel):
 
 
 @dataclass(frozen=True)
+class BlockedUserView:
+    user_id: int
+    profile: ProfileInfo
+    blocked_at: datetime
+
+
+@dataclass(frozen=True)
 class ReportView:
     report_id: int
     category: str
@@ -61,3 +69,4 @@ class ReportView:
     reported_telegram_id: int
     reported_name: str | None
     reported_account_status: str
+    reviewed_at: datetime | None = None

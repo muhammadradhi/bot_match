@@ -8,24 +8,26 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
-from app.core.constants import AccountStatus, MatchStatus
+from app.core.constants import LOVE_NOTE_MAX_LENGTH, AccountStatus, MatchStatus
 from app.core.exceptions import (
     AccountInactive,
     DiscoveryDisabled,
-    EmailNotVerified,
     ProfileIncomplete,
     RateLimitExceeded,
     SelfInteraction,
     UserBlocked,
     UserNotFound,
     ValidationError,
+    VerificationRequired,
 )
 from app.core.logging import get_logger
 from app.database.models import Profile, User
 from app.modules.authentication.repository import AuthenticationRepository
+from app.modules.discovery.repository import DiscoveryRepository
 from app.modules.likes.repository import LikesRepository
 from app.modules.matching.repository import MatchingRepository
 from app.modules.profiles.repository import ProfileRepository
+from app.modules.verification.repository import VerificationRepository
 
 logger = get_logger(__name__)
 
@@ -56,8 +58,10 @@ class LikesService:
             raise UserNotFound("Akun tidak ditemukan.")
         if user.account_status != AccountStatus.ACTIVE:
             raise AccountInactive("Akun sedang tidak aktif.")
-        if not user.email_verified:
-            raise EmailNotVerified("Email belum terverifikasi.")
+        if not await VerificationRepository(session).is_approved(user_id):
+            raise VerificationRequired(
+                "Akun kamu belum terverifikasi Campus Outfit."
+            )
         profile = await ProfileRepository(session).get_by_user_id(user_id)
         if profile is None:
             raise ProfileIncomplete("Profil belum lengkap.")
@@ -65,9 +69,24 @@ class LikesService:
             raise DiscoveryDisabled("Akun tujuan sedang tidak menerima discovery.")
         return user, profile
 
-    async def like_user(self, sender_id: int, receiver_id: int) -> LikeResult:
+    def validate_note(self, note: str | None) -> str | None:
+        if note is None:
+            return None
+        cleaned = note.strip()
+        if not cleaned:
+            raise ValidationError("Pesan Love + Note tidak boleh kosong.")
+        if len(cleaned) > LOVE_NOTE_MAX_LENGTH:
+            raise ValidationError(
+                f"Pesan Love + Note maksimal {LOVE_NOTE_MAX_LENGTH} karakter."
+            )
+        return cleaned
+
+    async def like_user(
+        self, sender_id: int, receiver_id: int, *, note: str | None = None
+    ) -> LikeResult:
         if sender_id == receiver_id:
             raise SelfInteraction("Kamu tidak dapat menyukai profil sendiri.")
+        validated_note = self.validate_note(note)
 
         async with self._session_factory() as session:
             async with session.begin():
@@ -77,8 +96,15 @@ class LikesService:
                 _, receiver_profile = await self._validate_active_participant(
                     session, receiver_id, require_discoverable=True
                 )
-                if sender_profile.preference != receiver_profile.preference:
-                    raise ValidationError("Preferensi discovery harus sama untuk saling menyukai.")
+                filter_row = await DiscoveryRepository(session).get_filter(sender_id)
+                if filter_row is None:
+                    allowed_preferences = {sender_profile.preference}
+                else:
+                    allowed_preferences = set(filter_row.preferences or [])
+                if allowed_preferences and receiver_profile.preference not in allowed_preferences:
+                    raise ValidationError(
+                        "Preferensi profil tidak sesuai dengan filter pencarian kamu."
+                    )
 
                 likes_repo = LikesRepository(session)
                 matching_repo = MatchingRepository(session)
@@ -107,7 +133,9 @@ class LikesService:
                 if recent >= self._settings.like_max_per_minute:
                     raise RateLimitExceeded("Terlalu banyak like dalam waktu singkat.")
 
-                inserted = await likes_repo.add_like_if_absent(sender_id, receiver_id)
+                inserted = await likes_repo.add_like_if_absent(
+                    sender_id, receiver_id, validated_note
+                )
                 if not inserted:
                     match = await matching_repo.get_between(sender_id, receiver_id)
                     return LikeResult(
@@ -159,9 +187,9 @@ class LikesService:
                 await self._validate_active_participant(
                     session, sender_id, require_discoverable=False
                 )
-                receiver = await AuthenticationRepository(session).get_user_by_id(receiver_id)
-                if receiver is None:
-                    raise UserNotFound("Akun tidak ditemukan.")
+                await self._validate_active_participant(
+                    session, receiver_id, require_discoverable=False
+                )
 
                 likes_repo = LikesRepository(session)
                 if await likes_repo.has_block_between(sender_id, receiver_id):

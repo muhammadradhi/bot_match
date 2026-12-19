@@ -2,11 +2,11 @@
 
 > Main engineering and product instruction for all AI coding agents working on TelMatch.
 >
-> Version: 1.0.0  
-> Project: TelMatch  
-> Platform: Telegram  
-> Architecture: Modular Monolith  
-> Status: MVP Development
+> Version: 2.0.0
+> Project: TelMatch
+> Platform: Telegram
+> Architecture: Modular Monolith
+> Status: Phase 1 (Public Bot) implemented — Phase 2 (Admin Bot) implemented, pending audit before production
 
 ---
 
@@ -14,15 +14,9 @@
 
 ## 1.1 Overview
 
-TelMatch is a Telegram-based student dating and social discovery platform exclusively designed for Telkom University students.
+TelMatch is a Telegram-based student social discovery platform for Telkom University students.
 
-The product is inspired by LeoMatch:
-
-https://t.me/leomatchbot
-
-TelMatch allows verified students to discover other students, interact through likes, and establish connections through mutual matching.
-
-The product focuses on three interaction preferences:
+The product supports three interaction preferences:
 
 1. Dating
 2. Just Friend
@@ -30,1658 +24,370 @@ The product focuses on three interaction preferences:
 
 Dating is the primary product experience. Just Friend and Study Buddy are alternative discovery modes.
 
+TelMatch uses two Telegram bots that share one backend, one PostgreSQL database, and one modular monolith:
+
+1. Public Bot: `TelMatch_Bot` (Phase 1, implemented)
+2. Admin Bot: `@TMADMN_bot` (Phase 2, implemented; pending audit before production)
+
+Both bots share one backend, database, and private evidence storage. Complete Phase 2 audit and verification before production rollout; do not start Phase 3 work without explicit approval.
+
 ## 1.2 Product Philosophy
 
-TelMatch should be:
-
-- Simple to use.
-- Privacy-conscious.
-- Lightweight.
-- Easy to maintain.
-- Reliable.
-- Affordable to operate.
-- Designed around Telegram interactions.
-
-The application should feel like a straightforward social discovery experience, not a complicated social network.
-
-Do not introduce unnecessary features, onboarding questions, profile attributes, or infrastructure.
+TelMatch should be simple, privacy-conscious, lightweight, maintainable, reliable, affordable to operate, and designed around Telegram interactions. Do not introduce features, profile attributes, or infrastructure that the product does not need.
 
 ## 1.3 Product Priorities
 
-In order of importance:
-
 1. User privacy and safety.
-2. Correct authentication and verification.
-3. Correct profile management.
-4. Reliable discovery.
-5. Correct like and mutual matching behavior.
-6. Good Telegram user experience.
-7. Maintainable architecture.
-8. Low operational cost.
+2. Correct Telegram identity and account lifecycle.
+3. Correct Campus Outfit verification lifecycle.
+4. Correct profile management.
+5. Reliable discovery.
+6. Correct like and mutual matching behavior.
+7. Good Telegram user experience.
+8. Maintainable architecture.
+9. Low operational cost.
 
 ---
 
 # 2. ABSOLUTE PRODUCT RULES
 
-These rules override assumptions made by AI coding agents.
-
 ## 2.1 Platform
 
-- Telegram is the primary and only user-facing platform for the MVP.
-- Do not build a separate website.
-- Do not build a separate mobile application.
-- Do not introduce a frontend framework.
-- Use Telegram Bot API for user interaction.
+- Telegram is the primary and only user-facing platform.
+- Do not build a separate website, mobile app, or frontend framework.
+- Use Telegram Bot API through aiogram 3 with long polling.
+- Public Bot only in Phase 1.
 
-An internal administrative interface may be considered in a later phase, but it is not part of the initial MVP.
+## 2.2 Registration
 
-## 2.2 User Profile — EXACTLY SEVEN FIELDS
+- Users are identified by their Telegram account (`telegram_id`, unique).
+- Registration does NOT use email verification or OTP.
+- Do not reintroduce email verification, OTP flows, or SMTP configuration.
+- One Telegram identity maps to one account.
+- Legacy `users.email` and `users.email_verified` columns may remain for data compatibility, but no active flow may read them for authorization.
+
+## 2.3 User Profile — EXACTLY SEVEN FIELDS
 
 Every user-facing profile must contain exactly these seven fields:
 
 | No. | Field | Description |
 |---|---|---|
-| 1 | Foto | User profile picture |
+| 1 | Foto | Telegram profile photo reference |
 | 2 | Gender | M / F |
 | 3 | Nama | Display name |
 | 4 | Angkatan | Academic entry year |
 | 5 | Fakultas | Faculty |
-| 6 | Deskripsi | Short self-introduction |
+| 6 | Deskripsi | Short self-introduction (optional, may be empty) |
 | 7 | Preferensi | Dating / Just Friend / Study Buddy |
 
-**These seven fields are FINAL.**
+These seven fields are final. Do not add, remove, rename, or replace any field without explicit owner approval.
 
-Do not add, remove, rename, or replace any of these fields without explicit approval from the project owner.
+Field rules:
 
-### Field Details
+- **Foto**: Telegram `file_id`; users can replace it; validate uploaded content.
+- **Gender**: only `M` or `F`; if displaying labels use `Laki-laki` / `Perempuan`.
+- **Nama**: display name, not legal name, length validated.
+- **Angkatan**: academic entry year from configured years/range; not current semester.
+- **Fakultas**: configured Telkom University faculty list.
+- **Deskripsi**: optional, bounded length, escaped before display.
+- **Preferensi**: only `dating`, `just_friend`, `study_buddy`; changeable at any time.
 
-**Foto**
-- Users upload their profile picture through Telegram.
-- Store Telegram `file_id` as the photo reference.
-- Allow users to replace their photo.
-- Validate that the uploaded content is an acceptable image.
-- Handle missing or inaccessible Telegram file references gracefully.
+Forbidden additional profile fields: date of birth, age, relationship status, phone number, email, Telegram username, Telegram ID, height, weight, hobbies, interests, location, social media links, or other personal questions. Authentication and system metadata belong to their own entities, not profile fields.
 
-**Gender**
-- Only two supported values:
-  - `M`
-  - `F`
-- Store normalized values.
-- Display user-friendly labels in Telegram.
+## 2.4 Campus Outfit Verification
 
-**Nama**
-- User-defined display name.
-- Do not require a legal name.
-- Apply reasonable length validation.
+Campus Outfit Verification replaces the legacy KTM verification completely.
 
-**Angkatan**
-- Represents the student's academic entry year.
-- Use a configurable list or validated year range.
-- Do not confuse academic year with current semester.
+Photo requirements:
 
-**Fakultas**
-- Represents the student's faculty.
-- Use configurable Telkom University faculty options.
-- Do not invent faculty names.
-- Keep the faculty list maintainable without changing business logic.
+1. Telkom University uniform in red or white.
+2. Peace pose ✌️.
+3. The text "Telkom University" on the uniform must be visible.
+4. The face may be visible or covered.
+5. The photo is used only for internal manual review.
 
-**Deskripsi**
-- Short user-written introduction.
-- Apply a reasonable maximum character limit.
-- Prevent excessively long descriptions.
-- Escape or safely format user-provided content before displaying it.
+The photo is not definitive proof of active student status. Do not claim stronger verification guarantees.
 
-**Preferensi**
+Mandatory behavior:
 
-Only these three values are allowed:
+- Bot explains purpose, requirements, access, storage, and deletion.
+- User gives explicit consent before uploading.
+- User uploads a Telegram photo; bot validates size, type (JPG/PNG/WEBP magic bytes), and download.
+- Photo is stored in private application-managed storage with restricted permissions, never in the database and never at a public URL.
+- Telegram `file_id` and photo contents are never logged.
+- Status lifecycle: `PENDING_REVIEW`, `APPROVED`, `REJECTED`.
+- Admin review is manual. Do NOT implement face recognition, biometric detection, or automatic pose/uniform/text validation.
+- Both visible and covered faces must be accepted by the system.
+- Rejected users can resubmit according to application rules.
+- Legacy KTM tables, services, config, storage and documentation must be removed. Do not backfill legacy KTM `APPROVED` or legacy `email_verified=true` into Campus Outfit `APPROVED`. Existing users must complete Campus Outfit verification.
+- Non-verification user data (profile, preferences, matches, likes, blocks, reports, interactions) must be preserved.
+- Photo is deleted from application-managed storage after a successful committed decision or expiry. Telegram chat history copies are outside application control; document this plainly.
+- If deletion fails, keep `storage_key` for retry/cleanup.
 
-```python
-DATING = "dating"
-JUST_FRIEND = "just_friend"
-STUDY_BUDDY = "study_buddy"
-```
+Evidence lifecycle ordering (mandatory):
 
-Display labels:
+1. Lock and load the submission row.
+2. Validate status and admin authorization.
+3. Record `APPROVED`/`REJECTED`, reviewer, timestamp, rejection reason.
+4. Commit the database transaction.
+5. After successful commit, delete evidence from private storage.
+6. If deletion succeeds, clear `storage_key` in a second database transaction.
+7. If deletion fails, keep `storage_key` so cleanup retry can delete it later.
 
-- Dating
-- Just Friend
-- Study Buddy
+Never delete evidence before the decision is committed. Expiry (`expire_stale_pending`) follows the same commit-then-delete ordering. `get_status()` must not skip cleanup of submissions that just expired.
 
-Users can change their preference at any time.
+Concurrency requirements:
 
-### Forbidden Additional Profile Fields
+- Use row-level locking for decisions and submissions.
+- Prevent two admins from deciding the same submission concurrently.
+- Decisions must be idempotent/safe for duplicate callbacks.
+- Prevent duplicate pending submissions and duplicate evidence files.
 
-Do not add:
+## 2.5 Discovery Preferences and Filters
 
-- Date of birth.
-- Age.
-- Relationship status.
-- Phone number.
-- Email address.
-- Telegram username.
-- Telegram ID.
-- Height.
-- Weight.
-- Hobbies.
-- Interests.
-- Location.
-- Social media links.
-- Additional personal questions.
+Users can configure partner search filters persisted per user:
 
-Authentication and system metadata are not profile fields. They belong to their respective database entities.
+- Partner faculty.
+- Partner academic year (angkatan).
+- Partner gender: Male / Female / Semua.
+- Relationship intent: Study Buddy / Just Friend / Dating.
 
-## 2.3 No Invented Product Decisions
+Filter rules:
 
-If a feature requires a product decision that has not been specified:
+- Empty filter list means "Semua" for that dimension.
+- A missing filter row defaults to all faculties, all years, all genders, and the viewer's own profile preference.
+- Validate filters against configured campus metadata and constants.
+- Do not invent additional gender compatibility rules beyond the user-selected explicit filter.
+- Discovery must exclude: self, inactive accounts, incomplete profiles, unapproved accounts, discovery-disabled users, blocked/blocking users, already liked/passed candidates, and candidates not matching effective filters.
+- Do not display email, Telegram ID, or Telegram username in discovery.
+- Avoid duplicate candidates and respect pagination/filtering.
+- Repeated callbacks must be idempotent; never trust callback data as source of truth.
 
-1. Inspect existing documentation.
-2. Inspect existing implementation.
-3. Determine whether a safe default is possible.
-4. Ask the project owner if the decision materially affects privacy, matching behavior, or product experience.
+## 2.6 Like, Matching, and Contact Reveal
 
-Never silently introduce new requirements.
+- Discovery provides exactly three primary actions: Love (like), Pass, and Love + Note (like with an optional short intro note persisted on the like, previewed/editable/cancellable before sending, max 200 chars).
+- Pass prevents normal rediscovery.
+- A mutual like creates one unique match transactionally.
+- Prevent duplicate likes, duplicate matches, self-matching, and cross-block interactions.
+- Match canonical pair (`user_one_id < user_two_id`) with unique constraint.
+- Do not create matches across incompatible preferences unless explicitly approved.
+- Notify both users of a new match with revealed usernames/chat links where available and incoming note; notification failure must never roll back a committed match.
+- Users can view matches, open match details, see incoming notes, and unmatch with confirmation.
+- When a match is active, opposite Telegram username is revealed automatically and chat link built if username exists. Unmatch or Block hides username/chat link and notes.
+- Unmatch marks the match unmatched and does not delete existing likes. Block separately marks active matches unmatched and prevents future interactions.
 
----
+## 2.7 Safety, Moderation, and Account Deletion
 
-# 3. MVP FUNCTIONAL REQUIREMENTS
-
-The MVP must provide the following functionality.
-
-## 3.1 Authentication
-
-- Telegram account identification.
-- Institutional email registration.
-- Email OTP verification.
-- Verified account persistence.
-- Registration state management.
-
-## 3.2 Profile
-
-- Create profile.
-- Upload profile photo.
-- Select gender.
-- Enter display name.
-- Select academic entry year.
-- Select faculty.
-- Write description.
-- Select discovery preference.
-- View profile.
-- Edit profile.
-- Replace profile photo.
-
-## 3.3 Discovery
-
-- Discover other verified students.
-- Display student profiles.
-- Like profiles.
-- Pass profiles.
-- Navigate between profiles.
-- Respect discovery visibility.
-- Respect blocking and moderation rules.
-
-## 3.4 Matching
-
-- Detect mutual likes.
-- Create unique matches.
-- Notify both users.
-- View match list.
-- Unmatch.
-
-## 3.5 Safety
-
-- Block users.
-- Report users.
-- Disable discovery.
-- Suspend accounts.
-- Ban accounts.
-
-## 3.6 Administration
-
-- Basic administrative authorization.
-- View basic user statistics.
-- Review reports.
-- Suspend or ban accounts.
-- Manage configurable campus metadata where authorized.
-
-Do not implement advanced administrative dashboards in the MVP.
+- Users can block others. Blocking removes the blocked account from discovery, prevents new likes/matches/interactions, and unmatches active matches.
+- Users can report others with controlled category and optional explanation. Prevent duplicate open reports for the same pair and apply rate limits.
+- Public Bot has no admin commands/callbacks or admin functionality. Admin functionality lives only in the separate Admin Bot (`@TMADMN_bot`), protected by chat-private + `ADMIN_TELEGRAM_IDS` middleware and Argon2id password login (`ADMIN_BOT_PASSWORD_HASH`) with sessions/lockout. Admin authorization is enforced in services, not only by hiding buttons; actions are logged.
+- Users can delete their account via settings. Evidence files are deleted safely, and related DB rows cascade. A failed evidence deletion must not leave the account deleted while leaving orphaned evidence; fail and report clearly.
+- No anonymous relay chat; contact reveal is limited to automatic username/chat link while a match is active.
 
 ---
 
-# 4. USER AUTHENTICATION AND VERIFICATION
-
-## 4.1 Verification Strategy
-
-Use institutional email OTP verification.
-
-The objective is to restrict access to people who can access an authorized Telkom University email address without collecting sensitive identity documents.
-
-Do not request:
-
-- KTM.
-- KTP.
-- NIM.
-- SSO passwords.
-- Academic portal credentials.
-- Screenshots of student identity documents.
-
-Email verification proves access to the mailbox, not necessarily current active student status.
-
-Do not advertise stronger verification guarantees than the system actually provides.
-
-## 4.2 Registration Flow
-
-Expected flow:
-
-1. User opens the bot.
-2. User sends `/start`.
-3. Bot checks whether the Telegram account already exists.
-4. If new, request institutional email.
-5. Validate the email domain against an allowlist.
-6. Generate a six-digit OTP.
-7. Send OTP through the configured email provider.
-8. User submits the OTP.
-9. Validate OTP.
-10. Mark the account as verified.
-11. Continue to profile registration.
-
-Returning users should be recognized through their Telegram account identity.
-
-Do not ask returning users to register again unnecessarily.
-
-## 4.3 OTP Security
-
-Requirements:
-
-- Six-digit numeric OTP.
-- Five-minute expiration.
-- Store only a secure hash of the OTP.
-- Limit verification attempts.
-- Apply resend cooldowns.
-- Apply registration rate limits.
-- Invalidate previous OTPs when issuing a new one.
-- Prevent OTP reuse.
-- Prevent duplicate email registration.
-- Never log plaintext OTP values in production.
-
-Use cryptographically secure random generation.
-
-Do not use ordinary pseudo-random generators for security-sensitive OTP generation.
-
-## 4.4 Email Provider
-
-Implement email delivery behind an adapter interface.
-
-The authentication module must not depend directly on a specific email provider.
-
-Requirements:
-
-- Configurable SMTP credentials.
-- Clear delivery failure handling.
-- Timeout handling.
-- No credential leakage.
-- Testable email service.
-
-Do not use personal campus email credentials without authorization.
-
-Do not assume that email delivery is free. Document provider limitations and costs.
-
-The application must not falsely report successful verification email delivery when sending fails.
-
----
-
-# 5. USER PROFILE MANAGEMENT
-
-## 5.1 Profile Completion
-
-A user cannot enter discovery until:
-
-- Their account is verified.
-- All seven profile fields are completed.
-- Their account is not suspended or banned.
-
-## 5.2 Registration Interaction
-
-Use Telegram-native interaction.
-
-Recommended sequence:
-
-1. Upload photo.
-2. Select gender.
-3. Enter name.
-4. Select academic entry year.
-5. Select faculty.
-6. Enter description.
-7. Select preference.
-8. Show profile preview.
-9. Confirm profile creation.
-
-The user must be able to go back and correct previous answers.
-
-## 5.3 Profile Editing
-
-Users must be able to:
-
-- Change photo.
-- Change gender.
-- Change name.
-- Change academic year.
-- Change faculty.
-- Change description.
-- Change preference.
-
-Changing a profile must not accidentally create another account.
-
-## 5.4 Profile Visibility
-
-Provide a way to disable and re-enable discovery.
-
-When discovery is disabled:
-
-- The profile must not appear in new discovery results.
-- The user must not receive new likes through normal discovery.
-- Existing matches should remain stored unless the user explicitly unmatches or deletes their account.
-
-Do not delete profile information just because visibility is disabled.
-
----
-
-# 6. DISCOVERY SYSTEM
-
-## 6.1 General Behavior
-
-Discovery is the core interaction experience.
-
-The bot displays one candidate profile at a time.
-
-A profile should display:
-
-- Photo.
-- Name.
-- Gender.
-- Academic year.
-- Faculty.
-- Description.
-- Preference.
-
-Do not display institutional email, Telegram ID, or private account information.
-
-## 6.2 Candidate Eligibility
-
-A candidate must:
-
-- Have a verified account.
-- Have a completed profile.
-- Have an active account.
-- Have discovery enabled.
-- Not be blocked by the current user.
-- Not have blocked the current user.
-- Not be excluded by existing discovery rules.
-- Satisfy the configured preference compatibility rules.
-
-## 6.3 Preference Compatibility
-
-The three discovery modes are:
-
-- Dating.
-- Just Friend.
-- Study Buddy.
-
-Keep these modes separate by default.
-
-Do not automatically mix candidates from different modes.
-
-For the initial MVP, only show candidates with the same selected preference unless the project owner explicitly approves cross-mode matching.
-
-## 6.4 Gender Matching Rules
-
-Gender is stored as a profile attribute with values `M` and `F`.
-
-However, the profile specification does not include a separate preferred-gender field.
-
-Therefore:
-
-- Do not invent a new profile field.
-- Do not assume a user's preferred gender based on their own gender.
-- Do not silently implement heterosexual-only or same-gender-only discovery.
-- Keep gender available as profile information.
-- Ask the project owner before implementing gender-based candidate restrictions.
-
-This is a product decision, not something the coding agent should guess.
-
-## 6.5 Like and Pass
-
-Each discovery action must be processed safely.
-
-Requirements:
-
-- A user cannot like themselves.
-- A user cannot interact with blocked accounts.
-- Repeated callbacks must not create duplicate records.
-- Duplicate Telegram callback submissions must be handled safely.
-- A passed profile should not repeatedly reappear under normal discovery behavior.
-
-Use database constraints and service-level validation.
-
-Do not trust Telegram callback data as the source of truth.
-
----
-
-# 7. MATCHING SYSTEM
-
-## 7.1 Mutual Like
-
-A match occurs when:
-
-- User A likes User B.
-- User B likes User A.
-
-The application then creates a match.
-
-## 7.2 Matching Requirements
-
-- Prevent self-matching.
-- Prevent duplicate matches.
-- Prevent duplicate notifications caused by repeated callbacks.
-- Handle concurrent likes.
-- Use database transactions.
-- Maintain a canonical user pair representation.
-- Verify both users are eligible before creating a match.
-
-## 7.3 Match Notification
-
-When a match is created:
-
-- Notify User A.
-- Notify User B.
-- Provide a way to view the match.
-- Do not reveal private information automatically.
-
-If notification delivery fails, preserve the match in the database.
-
-Notification failure must never roll back a successfully created match.
-
-## 7.4 Match Management
-
-Users should be able to:
-
-- View existing matches.
-- Open match details.
-- Unmatch.
-
-Unmatching must be handled safely and consistently.
-
----
-
-# 8. COMMUNICATION AND CONTACT PRIVACY
-
-A successful match does not automatically grant access to personal contact information.
-
-Rules:
-
-- Never reveal institutional email addresses.
-- Never reveal Telegram IDs.
-- Never reveal phone numbers.
-- Never automatically reveal usernames.
-- Do not assume mutual matching means consent to share contact information.
-
-For the initial MVP:
-
-- Notify users about mutual matches.
-- Provide a match details screen.
-- Keep contact sharing disabled unless explicitly approved.
-
-Anonymous bot-mediated chat can be implemented as a later feature.
-
-If anonymous chat is introduced, it must include:
-
-- Sender and receiver identification internally.
-- Abuse reporting.
-- Blocking.
-- Rate limiting.
-- Message delivery handling.
-- Clear user consent.
-
----
-
-# 9. MODERATION AND USER SAFETY
-
-## 9.1 Block
-
-Users must be able to block other users.
-
-Blocking must:
-
-- Remove the blocked account from discovery.
-- Prevent new likes between the two accounts.
-- Prevent new matches between the two accounts.
-- Prevent future interactions.
-- Preserve necessary moderation records.
-
-## 9.2 Report
-
-Users must be able to report another account.
-
-A report should contain:
-
-- Reporter.
-- Reported user.
-- Report category.
-- Optional explanation.
-- Timestamp.
-- Review status.
-
-Do not collect unnecessary information during reporting.
-
-## 9.3 Moderation Actions
-
-Administrators can:
-
-- Review reports.
-- Suspend accounts.
-- Ban accounts.
-- Restore accounts where appropriate.
-
-All administrative moderation actions should be logged.
-
-## 9.4 Account Deletion
-
-Provide a clear account deletion mechanism.
-
-Account deletion must consider:
-
-- Personal profile information.
-- Email verification records.
-- Likes.
-- Matches.
-- Reports.
-- Blocks.
-- Necessary moderation records.
-
-Delete or anonymize personal information according to the documented retention policy.
-
-Do not retain personal data indefinitely without a valid reason.
-
----
-
-# 10. TELEGRAM USER EXPERIENCE
-
-## 10.1 UX Principles
-
-The bot should be:
-
-- Straightforward.
-- Consistent.
-- Easy to navigate.
-- Mobile-friendly.
-- Responsive.
-- Clear in its feedback.
-
-Avoid complicated command structures.
-
-Use inline keyboards where appropriate.
-
-## 10.2 Suggested Main Menu
-
-The initial main menu may contain:
-
-- Discover.
-- My Profile.
-- My Likes.
-- My Matches.
-- Settings.
-
-Do not introduce unnecessary menu items.
-
-## 10.3 Callback Handling
-
-- Validate callback ownership.
-- Validate referenced entities.
-- Handle stale callbacks.
-- Avoid processing duplicate callbacks.
-- Provide clear feedback.
-- Avoid exposing internal errors to users.
-
-## 10.4 Conversation State
-
-Use aiogram FSM for multi-step registration and profile editing.
-
-Requirements:
-
-- Clear state transitions.
-- Handle cancellation.
-- Handle unexpected input.
-- Prevent users from getting stuck.
-- Support returning to previous steps where practical.
-
-Do not store long-lived business data exclusively in in-memory FSM state.
-
-The database is the source of truth.
-
----
-
-# 11. TECHNOLOGY STACK
-
-Use the following technologies unless the project owner explicitly approves a change.
+# 3. TECHNOLOGY STACK
 
 | Layer | Technology |
 |---|---|
 | Language | Python 3.12+ |
 | Telegram framework | aiogram 3 |
 | Database | PostgreSQL |
-| ORM | SQLAlchemy 2 |
+| ORM | SQLAlchemy 2 async |
 | Migrations | Alembic |
-| Validation | Pydantic |
-| Configuration | Pydantic Settings |
-| Testing | Pytest |
-| Containerization | Docker |
-| Orchestration | Docker Compose |
+| Validation | Pydantic / Pydantic Settings |
+| Testing | Pytest, pytest-asyncio |
+| Lint | Ruff |
+| Deployment | Docker, Docker Compose |
 | Version control | Git |
-| Package management | pyproject.toml |
+| Packaging | pyproject.toml |
 
-## 11.1 Restrictions
-
-Do not introduce:
-
-- Microservices.
-- Kubernetes.
-- Redis without a demonstrated requirement.
-- Mandatory paid AI APIs.
-- A separate web frontend.
-- Unnecessary message brokers.
-- Unnecessary analytics platforms.
-- Unnecessary SaaS dependencies.
-- FastAPI for the initial MVP.
-
-Use asynchronous database and Telegram operations appropriately.
+Do not introduce microservices, Kubernetes, Redis, paid AI APIs, web frontend, message brokers, unnecessary SaaS, or FastAPI without explicit owner approval. `SECRET_KEY` is not used by Phase 1; do not add unused secrets.
 
 ---
 
-# 12. SOFTWARE ARCHITECTURE
+# 4. ARCHITECTURE
 
-## 12.1 Architecture Style
+Modular Monolith with layered architecture:
 
-Use a Modular Monolith.
+- **Presentation (`app/bot/`)**: Telegram handlers, commands, callbacks, inline/reply keyboards, FSM states, user-facing messages. No complex business logic or direct SQL.
+- **Application (`app/modules/*/service.py`)**: use cases, orchestration, transaction boundaries, authorization, validation.
+- **Domain (`app/core/constants.py`, schemas, rules)**: enums, validation, business rules. Must not depend on aiogram.
+- **Infrastructure (`app/database/`, `app/integrations/`, repositories)**: SQLAlchemy models/repositories, private file storage, external adapters.
 
-All primary application modules run in one deployable application.
+Rules:
 
-Do not split the application into multiple services prematurely.
+- Repositories contain data access only, no Telegram logic.
+- Database access centralized.
+- Avoid circular imports, dead code, unused dependencies.
+- Use explicit exception handling and structured logging.
+- Async I/O used correctly.
+- Strong typing and small cohesive functions.
+- The database is the source of truth; long-lived business data is never stored only in FSM memory.
 
-## 12.2 Layer Responsibilities
-
-### Presentation Layer
-
-Responsible for:
-
-- Telegram handlers.
-- Commands.
-- Callback queries.
-- Inline keyboards.
-- FSM states.
-- User-facing messages.
-
-### Application Layer
-
-Responsible for:
-
-- Business workflows.
-- Use cases.
-- Service orchestration.
-- Transaction boundaries.
-
-### Domain Layer
-
-Responsible for:
-
-- Business rules.
-- Entities.
-- Enums.
-- Validation rules.
-- Matching behavior.
-
-### Infrastructure Layer
-
-Responsible for:
-
-- Database access.
-- SQLAlchemy repositories.
-- Email delivery.
-- Telegram integrations.
-- External service adapters.
-
-## 12.3 Separation Rules
-
-- Handlers must not contain complex business logic.
-- Repositories must not contain Telegram-specific logic.
-- Domain logic must not depend on aiogram.
-- Database access must be centralized.
-- External services must be accessed through clear interfaces.
-- Avoid circular imports.
-
----
-
-# 13. PROJECT STRUCTURE
-
-Use the following as the intended structure.
+## 4.1 Module Layout (actual)
 
 ```text
-telmatch/
-├── app/
-│   ├── main.py
-│   ├── bot.py
-│   │
-│   ├── core/
-│   │   ├── config.py
-│   │   ├── database.py
-│   │   ├── logging.py
-│   │   ├── security.py
-│   │   ├── exceptions.py
-│   │   └── constants.py
-│   │
-│   ├── bot/
-│   │   ├── dispatcher.py
-│   │   ├── handlers/
-│   │   │   ├── start.py
-│   │   │   ├── registration.py
-│   │   │   ├── verification.py
-│   │   │   ├── profile.py
-│   │   │   ├── discovery.py
-│   │   │   ├── likes.py
-│   │   │   ├── matches.py
-│   │   │   ├── settings.py
-│   │   │   ├── reports.py
-│   │   │   └── admin.py
-│   │   │
-│   │   ├── keyboards/
-│   │   ├── middlewares/
-│   │   └── states/
-│   │
-│   ├── modules/
-│   │   ├── authentication/
-│   │   │   ├── service.py
-│   │   │   ├── repository.py
-│   │   │   └── schemas.py
-│   │   │
-│   │   ├── profiles/
-│   │   │   ├── service.py
-│   │   │   ├── repository.py
-│   │   │   └── schemas.py
-│   │   │
-│   │   ├── discovery/
-│   │   │   ├── service.py
-│   │   │   ├── filters.py
-│   │   │   └── repository.py
-│   │   │
-│   │   ├── likes/
-│   │   │   ├── service.py
-│   │   │   └── repository.py
-│   │   │
-│   │   ├── matching/
-│   │   │   ├── service.py
-│   │   │   └── repository.py
-│   │   │
-│   │   ├── moderation/
-│   │   │   ├── service.py
-│   │   │   └── repository.py
-│   │   │
-│   │   └── administration/
-│   │       ├── service.py
-│   │       └── repository.py
-│   │
-│   ├── database/
-│   │   ├── models/
-│   │   └── migrations/
-│   │
-│   ├── integrations/
-│   │   ├── email/
-│   │   │   ├── base.py
-│   │   │   └── smtp.py
-│   │   └── telegram/
-│   │
-│   └── templates/
-│       ├── messages/
-│       └── emails/
-│
-├── tests/
-│   ├── unit/
-│   ├── integration/
-│   └── functional/
-│
-├── scripts/
-│   ├── create_admin.py
-│   ├── seed_data.py
-│   └── backup_database.sh
-│
-├── deployment/
-│   ├── Dockerfile
-│   └── docker-compose.yml
-│
-├── docs/
-│   ├── architecture.md
-│   ├── database-design.md
-│   ├── requirements.md
-│   ├── privacy-policy.md
-│   └── deployment.md
-│
-├── alembic.ini
-├── pyproject.toml
-├── .env.example
-├── .gitignore
-├── README.md
-└── AGENTS.md
+app/
+  core/            config, database, logging, constants, exceptions
+  database/        base, models
+  integrations/    storage (private filesystem adapter)
+  modules/
+    authentication/  user identity, account lifecycle, deletion
+    verification/    Campus Outfit submissions, review, evidence lifecycle
+    profiles/        seven-field profile management, visibility
+    discovery/       persistent filters and candidate query
+    likes/           like/pass, mutual detection
+    matching/        matches, active-match reveal, notes, unmatch
+    moderation/      block, report
+    administration/  admin stats, search/detail, reports review, moderation, verification decisions, audit logs
+  bot/             Public Bot dispatcher, middlewares, handlers, keyboards, states, utils
+  admin_bot/       @TMADMN_bot dispatcher, auth, admin/private-chat middleware, handlers, keyboards, states
 ```
 
-This is a target structure, not an instruction to create empty files.
+Create modules only when needed; do not create empty abstractions just to match a tree.
 
-Create modules when they are needed.
+## 4.2 Configuration
 
-Do not create unnecessary abstractions simply to match the directory tree.
+Use Pydantic Settings with `.env` (never commit `.env`). `.env.example` contains placeholders only. Relevant variables:
+
+- `APP_ENV`, `APP_NAME`, `LOG_LEVEL`
+- `BOT_TOKEN` (Public Bot; also used by Admin Bot for user notifications)
+- `ADMIN_BOT_TOKEN` (separate Admin Bot `@TMADMN_bot`, required to start Admin Bot)
+- `ADMIN_BOT_PASSWORD_HASH` (Argon2id hash; required to start/login Admin Bot; never plaintext)
+- `ADMIN_BOT_SESSION_TTL_MINUTES`, `ADMIN_BOT_MAX_LOGIN_ATTEMPTS`, `ADMIN_BOT_LOCKOUT_MINUTES`
+- `DATABASE_URL`
+- `ADMIN_TELEGRAM_IDS`
+- `ACADEMIC_YEARS`, `ACADEMIC_YEAR_MIN`, `ACADEMIC_YEAR_MAX`
+- `FACULTIES`
+- `DISCOVERY_PAGE_SIZE`
+- `LIKE_MAX_PER_MINUTE`, `REPORT_MAX_PER_HOUR`
+- `CAMPUS_OUTFIT_PENDING_TTL_HOURS`
+- `CAMPUS_OUTFIT_PRIVATE_DIR`
+- `CAMPUS_OUTFIT_MAX_PHOTO_BYTES`
+- Compose database variables `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`
+
+Validate required configuration at startup and fail clearly when missing.
 
 ---
 
-# 14. DATABASE DESIGN
+# 5. DATABASE
 
-## 14.1 Core Entities
+Core entities:
 
-Expected database entities:
+1. `User`
+2. `Profile`
+3. `CampusOutfitVerification`
+4. `DiscoveryFilter`
+5. `Like`
+6. `Pass`
+7. `Match`
+8. `Block`
+9. `Report`
+10. `AdminAuditLog`
 
-1. User
-2. Profile
-3. EmailVerification
-4. Like
-5. Match
-6. Block
-7. Report
+Security/integrity requirements:
 
-Additional entities may be introduced only when justified by an actual requirement.
+- Use foreign keys, unique constraints, check constraints, indexes, and timezone-aware timestamps.
+- Use transactions and row locking where concurrency matters.
+- Store normalized emails if legacy columns exist; do not build active features on them.
+- Never store evidence photo binary or Telegram file URL in the database. Store only opaque `storage_key`.
+- Migrations only through Alembic. Never edit an already-applied migration or manually alter production schema.
+- Phase 1 migrations: initial schema, legacy KTM/filter/consent migration, and `c1d2e3f4a5b6_campus_outfit_verification.py` which creates `campus_outfit_verifications` and drops `ktm_verifications` without backfill.
+- Migration `f6a7b8c9d0e1_love_note_contact_reveal.py` adds `likes.note` with a 200-character check and drops match consent columns (downgrade restores consent columns and drops `likes.note`).
+- Migration `e5f6a7b8c9d0_admin_audit_logs.py` creates/drops `admin_audit_logs` for verification decisions, report moderation, and user moderation audit trail.
+- Evidence lifecycle: committed decision before deletion; clear `storage_key` in a second transaction after confirmed deletion; retain on failure for retry.
 
-## 14.2 User Entity
+---
 
-The User entity represents authentication and account-level information.
+# 6. SECURITY AND PRIVACY
 
-Suggested attributes:
+- Never hardcode or commit credentials, tokens, SMTP passwords, database passwords, or `.env` contents.
+- Never log plaintext secrets, evidence contents, Telegram file URLs, or unnecessary private data. `storage_key` may only be logged on cleanup failure for operator action.
+- Validate all user-controlled input.
+- Validate ownership and authorization on every sensitive operation.
+- Enforce rate limits on abuse-prone actions (OTP-free registration abuse, likes, reports).
+- Private storage: directory permission `0700`, file permission `0600`, random storage keys, magic-byte validation, size limits, path traversal protection, atomic creation, safe idempotent deletion.
+- No public URL for evidence.
+- Never expose internal identifiers or stack traces to Telegram users.
+- Notification failures must not undo successful DB mutations.
+- Database failures must not be silently swallowed.
 
-```python
-id
-telegram_id
-email
-email_verified
-account_status
-created_at
-updated_at
-```
+---
+
+# 7. TESTING AND QUALITY
+
+Use Pytest with isolated test database. Never run destructive tests against production.
+
+Test categories required:
+
+- **Unit**: config, admin auth/password hash/session/lockout, profile validation, filter validation, username normalization, input validation.
+- **Integration**: registration identity, consent/photo submission, pending/approved/rejected statuses, resubmission, admin authorization, decision-before-delete ordering, deletion failure retention and retry, expiry, concurrent decisions, duplicate submissions, legacy no-backfill, profile, filters, discovery, like/pass, Love + Note persistence, matching, active-match username reveal, unmatch/block reveal revocation, report, moderation, account deletion, cascades.
+- **Functional**: full Public Bot journeys from `/start`, consent/upload, status, approval/rejection, profile wizard/edit, filters, discovery, Love/Pass/Love + Note with preview/edit/cancel, match notification, automatic username reveal, unmatch/block confirmation, report, no admin features, numeric navigation, account deletion; Admin Bot login/logout/wrong password lockout/password deletion, dashboard, numbered navigation, verification review, reports, users, activity.
+- **Migration**: fresh upgrade to head, upgrade/downgrade/upgrade on a separate test database, constraints/indexes, seed idempotency.
 
 Rules:
-
-- `telegram_id` must be unique.
-- `email` must be unique.
-- Store normalized email addresses.
-- Account status must use controlled values.
-- Do not expose internal identifiers to other users.
-
-## 14.3 Profile Entity
-
-The Profile entity must contain exactly these seven user-facing attributes:
-
-```python
-id
-user_id
-photo_file_id
-gender
-name
-academic_year
-faculty
-description
-preference
-created_at
-updated_at
-```
-
-The seven profile attributes are:
-
-- `photo_file_id`
-- `gender`
-- `name`
-- `academic_year`
-- `faculty`
-- `description`
-- `preference`
-
-`id`, `user_id`, `created_at`, and `updated_at` are technical database metadata, not additional profile fields.
-
-## 14.4 Allowed Values
-
-Gender:
-
-```python
-M = "M"
-F = "F"
-```
-
-Preference:
-
-```python
-DATING = "dating"
-JUST_FRIEND = "just_friend"
-STUDY_BUDDY = "study_buddy"
-```
-
-Use application-level validation and database constraints where appropriate.
-
-## 14.5 Like Entity
-
-Suggested attributes:
-
-```python
-id
-sender_id
-receiver_id
-created_at
-```
-
-Rules:
-
-- Sender and receiver must be different.
-- A user pair must not create duplicate active likes.
-- Use appropriate unique constraints.
-- Handle repeated interactions consistently.
-
-## 14.6 Match Entity
-
-Suggested attributes:
-
-```python
-id
-user_one_id
-user_two_id
-status
-matched_at
-updated_at
-```
-
-Rules:
-
-- Normalize the user pair.
-- Enforce pair uniqueness.
-- Prevent self-matches.
-- Maintain consistent match status.
-- Use transactions when creating matches.
-
-## 14.7 Block Entity
-
-Suggested attributes:
-
-```python
-id
-blocker_id
-blocked_id
-created_at
-```
-
-Prevent duplicate blocks and self-blocking.
-
-## 14.8 Report Entity
-
-Suggested attributes:
-
-```python
-id
-reporter_id
-reported_user_id
-category
-description
-status
-created_at
-reviewed_at
-```
-
-Use controlled report categories and review statuses.
-
-## 14.9 Database Integrity
-
-- Use foreign keys.
-- Use appropriate indexes.
-- Use timezone-aware timestamps.
-- Use transactions.
-- Use constraints for important business rules.
-- Avoid unnecessary duplicated information.
-- Use Alembic for all schema changes.
-- Do not manually alter production schemas.
-
----
-
-# 15. SECURITY REQUIREMENTS
-
-Security is mandatory, not optional.
-
-## 15.1 Secrets
-
-- Never hardcode credentials.
-- Never commit `.env`.
-- Never expose bot tokens.
-- Never expose SMTP passwords.
-- Never expose database passwords.
-- Never print secrets in logs.
-- Never include secrets in error messages.
-
-## 15.2 Input Validation
-
-Validate all user-controlled input:
-
-- Email.
-- OTP.
-- Name.
-- Description.
-- Academic year.
-- Faculty.
-- Gender.
-- Preference.
-- Telegram callback data.
-
-Do not trust user input simply because it comes through Telegram.
-
-## 15.3 Authorization
-
-- Verify user identity on every sensitive operation.
-- Restrict administrative handlers.
-- Never rely solely on hidden buttons for authorization.
-- Validate ownership of profile and match records.
-- Prevent unauthorized callback execution.
-
-## 15.4 Rate Limiting
-
-Apply limits to:
-
-- OTP requests.
-- OTP verification attempts.
-- Profile creation.
-- Like actions.
-- Report submissions.
-- Other abuse-prone operations.
-
-## 15.5 Logging
-
-Use structured logging.
-
-Log operational events such as:
-
-- Registration success/failure.
-- Email delivery failure.
-- Matching events.
-- Moderation actions.
-- Unexpected application errors.
-
-Never log:
-
-- Plaintext OTP values.
-- Passwords.
-- SMTP credentials.
-- Bot tokens.
-- Unnecessary private user data.
-
----
-
-# 16. CONFIGURATION MANAGEMENT
-
-Use Pydantic Settings.
-
-Example `.env.example`:
-
-```env
-APP_ENV=development
-APP_NAME=TelMatch
-
-BOT_TOKEN=
-
-DATABASE_URL=
-
-SMTP_HOST=
-SMTP_PORT=587
-SMTP_USERNAME=
-SMTP_PASSWORD=
-SMTP_FROM_EMAIL=
-
-ALLOWED_EMAIL_DOMAINS=
-
-ADMIN_TELEGRAM_IDS=
-
-LOG_LEVEL=INFO
-```
-
-Requirements:
-
-- Validate required settings during startup.
-- Fail clearly when mandatory configuration is missing.
-- Separate development and production settings.
-- Never include real credentials in `.env.example`.
-- Keep configuration centralized.
-
-Do not assume any specific Telkom University email domain before verification.
-
----
-
-# 17. ERROR HANDLING AND RELIABILITY
-
-## 17.1 General Rules
-
-- Handle expected errors explicitly.
-- Do not expose stack traces to Telegram users.
-- Log unexpected errors with sufficient context.
-- Provide understandable error messages.
-- Avoid silent failures.
-
-## 17.2 Telegram API Failures
-
-Handle:
-
-- Network timeouts.
-- Telegram API errors.
-- Invalid file references.
-- Deleted or inaccessible messages.
-- Blocked bot interactions.
-- Rate-limit responses.
-
-## 17.3 Database Failures
-
-Handle:
-
-- Connection failures.
-- Transaction failures.
-- Integrity violations.
-- Query timeouts.
-- Migration failures.
-
-Do not swallow database errors and report successful operations.
-
-## 17.4 Notifications
-
-Notifications must be treated as a separate operation from critical database transactions.
-
-A notification failure must not undo a successful match.
-
-Where necessary, implement retry-safe notification delivery.
-
-Do not introduce a message broker just to support basic notifications.
-
----
-
-# 18. TESTING STRATEGY
-
-Use Pytest.
-
-## 18.1 Unit Tests
-
-Test:
-
-- OTP generation and verification.
-- OTP expiration.
-- OTP attempt limits.
-- Email normalization.
-- Profile validation.
-- Gender validation.
-- Preference validation.
-- Discovery eligibility.
-- Like behavior.
-- Match creation rules.
-- Blocking rules.
-- Report validation.
-
-## 18.2 Integration Tests
-
-Test:
-
-- Database persistence.
-- Unique email enforcement.
-- Unique Telegram ID enforcement.
-- Profile creation and editing.
-- Like persistence.
-- Mutual matching.
-- Duplicate match prevention.
-- Concurrent like handling.
-- Block behavior.
-- Transaction rollback.
-
-## 18.3 Functional Tests
-
-Test complete user journeys:
-
-1. New user registration.
-2. Email verification.
-3. Profile creation.
-4. Profile editing.
-5. Discovery.
-6. Like and pass.
-7. Mutual match.
-8. Match notification.
-9. Blocking.
-10. Reporting.
-
-## 18.4 Testing Rules
 
 - Do not claim tests passed without running them.
-- Do not remove tests just to make the suite pass.
-- Do not weaken assertions to hide bugs.
-- Use isolated test data.
-- Do not run destructive tests against production databases.
+- Do not weaken assertions or delete tests to make the suite pass.
+- Run lint (`ruff check app scripts tests`) and the full test suite after changes.
+- Keep documentation synchronized with actual implementation.
 
 ---
 
-# 19. CODE QUALITY
+# 8. DEPLOYMENT
 
-Follow these standards:
-
-- Use type hints.
-- Use descriptive naming.
-- Prefer small functions.
-- Keep modules cohesive.
-- Avoid duplicated business logic.
-- Avoid circular imports.
-- Use asynchronous patterns correctly.
-- Use dependency injection where appropriate.
-- Handle exceptions explicitly.
-- Keep code readable and maintainable.
-
-Avoid:
-
-- Unnecessary abstractions.
-- Excessive inheritance.
-- Overly complicated generic utilities.
-- Large handlers containing unrelated logic.
-- Global mutable state.
-- Hardcoded business configuration.
-
-Do not optimize prematurely.
-
-Correctness and maintainability are more important than clever implementations.
+- Target: free-tier cloud VM with Docker Compose, subject to provider availability/quotas.
+- Separate `db`, `bot` (Public Bot), and `admin_bot` (`@TMADMN_bot`) services; PostgreSQL private to internal Docker network; no published DB port.
+- Persistent `postgres_data` volume; private `campus_outfit_private` volume for temporary evidence.
+- Health checks, restart policies, environment-based secrets, reproducible builds.
+- `bot` container runs `alembic upgrade head` before `python -m app.main`; `admin_bot` waits for `bot` health and runs `python -m app.admin_bot.main`. Admin Bot requires `ADMIN_BOT_TOKEN`, non-empty `ADMIN_TELEGRAM_IDS`, and valid `ADMIN_BOT_PASSWORD_HASH`; Public Bot token is used only to send user notifications.
+- Structured JSON logging; graceful shutdown.
+- Database backup with integrity verification and tested restore procedure. Evidence volume is not backed up. Never use `docker compose down -v` unless intentionally deleting data and with explicit approval.
+- Production must run independently of the developer laptop.
+- Do not run destructive migrations on production without backup and explicit approval.
 
 ---
 
-# 20. DEPLOYMENT AND INFRASTRUCTURE
+# 9. WORKING RULES FOR AI AGENTS
 
-## 20.1 Deployment Goal
-
-The target operational budget is Rp0.
-
-Design the application to run on a suitable free-tier cloud VM, subject to actual provider availability, eligibility, quotas, and account restrictions.
-
-Do not assume a free-tier service is permanently available.
-
-## 20.2 Production Architecture
-
-Initial deployment:
-
-```text
-Telegram Users
-      |
-      v
-Telegram Bot API
-      |
-      v
-Cloud VM
-      |
-      +----------------------+
-      |                      |
-      v                      v
-Python Bot              PostgreSQL
-Container               Container
-      |                      |
-      +----------------------+
-                 |
-                 v
-          Persistent Storage
-```
-
-The bot uses Telegram Long Polling.
-
-PostgreSQL must only be accessible through the private container network.
-
-Do not expose the database port publicly.
-
-## 20.3 Docker Requirements
-
-Use Docker Compose.
-
-Requirements:
-
-- Separate bot and database services.
-- Persistent PostgreSQL volume.
-- Health checks where appropriate.
-- Automatic restart policies.
-- Environment-based configuration.
-- Secure secret handling.
-- Reproducible builds.
-
-Do not store production secrets inside the Docker image.
-
-## 20.4 Operational Requirements
-
-Document:
-
-- Initial deployment.
-- Environment configuration.
-- Database migration.
-- Service startup.
-- Service restart.
-- Log inspection.
-- Database backup.
-- Database restoration.
-- Application updates.
-
-The production bot must run independently of the developer's laptop.
-
-The developer must be able to shut down their laptop without interrupting the deployed bot.
-
-## 20.5 Backup
-
-Provide a database backup strategy.
-
-Requirements:
-
-- Regular backups.
-- Backup integrity checks.
-- Documented restoration procedures.
-- Separate backup storage where feasible.
-- No backup credentials in source control.
-
-A backup process is not complete until restoration has been tested.
+1. Read this file and inspect the repository before changing anything.
+2. Check `git status`; preserve uncommitted work from previous sessions and unrelated user changes.
+3. Do not run destructive Git commands, reset, clean, or force-push. Do not commit or push unless explicitly asked.
+4. Do not display `.env` contents or credentials.
+5. Maintain Phase 1 and Phase 2 behavior; do not start Phase 3 work or bypass the Phase 2 audit before production.
+6. Do not invent product decisions that affect privacy, gender compatibility, verification, contact sharing, or retention. If ambiguous, choose the safest implementation and document it, or ask the owner when it materially affects the product.
+7. Never silently reintroduce KTM, email OTP verification, or removed features.
+8. Keep changes focused; avoid unrelated refactors and unnecessary abstractions.
+9. Verify with actual tests and lint before reporting completion.
+10. Report remaining limitations honestly.
 
 ---
 
-# 21. DEVELOPMENT WORKFLOW
+# 10. PHASE STATUS
 
-Every coding task must follow this process.
+## Phase 1 — Public Bot (implemented)
 
-## 21.1 Before Implementation
+Implemented scope:
 
-1. Read this AGENTS.md.
-2. Inspect the existing repository.
-3. Read the relevant documentation.
-4. Understand the current architecture.
-5. Identify the affected modules.
-6. Check existing dependencies.
-7. Determine the smallest reasonable implementation.
+- Telegram registration/identity (no email/OTP).
+- Campus Outfit Verification with explicit consent, private evidence storage, manual review lifecycle, expiry/cleanup, admin decision backend.
+- Seven-field profile wizard/view/edit, optional description, discovery visibility toggle.
+- Persistent discovery filters (faculty, angkatan, gender, preference).
+- Discovery with Love/Pass/Love + Note, mutual matching, notifications, match list, automatic active-match username/chat reveal, unmatch.
+- Block, report, account deletion; no admin functionality in Public Bot.
+- Docker deployment files, backup/restore scripts, documentation.
 
-Do not assume the repository is empty.
+## Phase 2 — Admin Bot (implemented, pending audit)
 
-Do not overwrite existing work without understanding it.
+Implemented scope:
 
-## 21.2 During Implementation
+- Separate Admin Bot process (`app.admin_bot.main`) using `ADMIN_BOT_TOKEN`; shared backend, PostgreSQL, and evidence storage.
+- Server-side admin authorization in middleware and services; private-chat-only handling for `ADMIN_TELEGRAM_IDS`; Argon2id password login via `ADMIN_BOT_PASSWORD_HASH`, in-memory session TTL, failed-attempt lockout, and password message deletion.
+- Context-aware numbered navigation with next-action keyboards across Public and Admin Bot; Love/Pass/Love + Note discovery, match reveal, Unmatch/Block distinction.
+- Dashboard statistics; Campus Outfit review queue/detail/evidence, approve/reject with rejection reason, user notifications via Public Bot token, commit-before-delete evidence lifecycle.
+- Report management (status filters, detail, dismiss/suspend/ban), user search/detail (Telegram ID/profile name), suspend/ban/restore, and recent admin audit activity.
+- `admin_audit_logs` persistence for verification decisions, report review, and user moderation, with migration `e5f6a7b8c9d0`.
+- Phase 2 integration, functional, and startup tests; Docker Compose Admin Bot service and documentation updates.
 
-1. Make focused changes.
-2. Preserve existing conventions.
-3. Maintain module boundaries.
-4. Add migrations when database changes are required.
-5. Add tests for new business logic.
-6. Handle expected failures.
-7. Update documentation where relevant.
-
-Do not make unrelated refactors.
-
-Do not introduce dependencies without a clear reason.
-
-## 21.3 After Implementation
-
-1. Run relevant tests.
-2. Run lint and formatting checks if configured.
-3. Inspect modified files.
-4. Review database changes.
-5. Check for secret exposure.
-6. Confirm the implementation matches requirements.
-7. Summarize the changes.
-8. Report test results honestly.
-9. Identify remaining limitations.
-
----
-
-# 22. GIT AND REPOSITORY RULES
-
-- Never run destructive Git commands without explicit permission.
-- Never force-push.
-- Never overwrite unrelated user changes.
-- Never reset or clean the working tree without permission.
-- Never commit secrets.
-- Never modify Git history without permission.
-- Do not create commits unless explicitly requested.
-- Preserve the current branch.
-- Inspect `git status` before making changes.
-
-When resolving merge conflicts, preserve unrelated user work and explain meaningful conflicts.
-
----
-
-# 23. MVP SCOPE CONTROL
-
-## 23.1 Required for MVP
-
-- Telegram bot initialization.
-- Institutional email verification.
-- Seven-field profile registration.
-- Profile editing.
-- Telegram profile photo handling.
-- Gender selection.
-- Academic year selection.
-- Faculty selection.
-- Three discovery preferences.
-- Discovery.
-- Like and pass.
-- Mutual matching.
-- Match notifications.
-- Match list.
-- Unmatch.
-- Block.
-- Report.
-- Basic admin moderation.
-- Production deployment.
-- Database backup and restore.
-
-## 23.2 Explicitly Out of Scope
-
-Unless explicitly requested, do not implement:
-
-- Separate web application.
-- Mobile application.
-- Premium subscriptions.
-- Payment integration.
-- AI-powered matching.
-- AI chatbots.
-- Complex recommendation algorithms.
-- Social media integrations.
-- Location tracking.
-- Phone number verification.
-- KTM verification.
-- SSO integration.
-- Anonymous relay chat.
-- Advanced analytics dashboard.
-- Microservices.
-- Kubernetes.
-
-## 23.3 Scope Discipline
-
-A feature being technically possible does not mean it belongs in the MVP.
-
-Prefer a small, complete, reliable product over a large unfinished application.
-
----
-
-# 24. DOCUMENTATION REQUIREMENTS
-
-Maintain documentation that reflects the actual implementation.
-
-Expected files:
-
-### README.md
-
-Must explain:
-
-- Project overview.
-- Main features.
-- Technology stack.
-- Installation.
-- Local development.
-- Environment setup.
-- Running the bot.
-- Running tests.
-
-### docs/architecture.md
-
-Must explain:
-
-- System architecture.
-- Module responsibilities.
-- Application flow.
-- External integrations.
-- Deployment architecture.
-
-### docs/database-design.md
-
-Must explain:
-
-- Entities.
-- Attributes.
-- Relationships.
-- Constraints.
-- Indexes.
-- Migration strategy.
-
-### docs/requirements.md
-
-Must explain:
-
-- Functional requirements.
-- Non-functional requirements.
-- User journeys.
-- MVP boundaries.
-
-### docs/privacy-policy.md
-
-Must explain:
-
-- Data collected.
-- Purpose of collection.
-- Data visibility.
-- Data retention.
-- Account deletion.
-- Verification limitations.
-
-### docs/deployment.md
-
-Must explain:
-
-- Hosting requirements.
-- Docker deployment.
-- Configuration.
-- Migration.
-- Backups.
-- Restoration.
-- Maintenance.
-
-Do not describe planned functionality as implemented functionality.
-
----
-
-# 25. AI AGENT BEHAVIOR
-
-AI coding agents must act as responsible engineering assistants.
-
-## 25.1 Decision Making
-
-Agents may independently decide:
-
-- Internal function names.
-- Module organization within the established architecture.
-- Implementation details.
-- Test organization.
-- Reasonable refactoring directly related to the task.
-
-Agents must not independently change:
-
-- User-facing profile fields.
-- Product positioning.
-- Verification requirements.
-- Privacy policies.
-- Matching compatibility rules.
-- Data collection policies.
-- MVP scope.
-- Technology stack.
-
-These require explicit approval when a change is necessary.
-
-## 25.2 When Requirements Are Ambiguous
-
-Do not guess when ambiguity affects:
-
-- User privacy.
-- Gender-based discovery.
-- Preference compatibility.
-- Contact sharing.
-- Verification.
-- Data retention.
-- Account deletion.
-
-Ask the project owner for clarification.
-
-For low-impact implementation details, use the simplest reasonable approach and document the decision.
-
-## 25.3 No Fake Completion
-
-Never:
-
-- Claim an implementation is complete when it is not.
-- Claim tests passed without execution.
-- Invent API responses.
-- Invent configuration values.
-- Assume a cloud service is free without verification.
-- Hide known bugs.
-- Silently skip important requirements.
-
-Report actual results.
-
----
-
-# 26. FINAL NON-NEGOTIABLE RULES
-
-Every agent working on TelMatch must obey these rules:
-
-1. Telegram is the main user-facing platform.
-2. Use a Modular Monolith.
-3. Use Python, aiogram 3, and PostgreSQL.
-4. Verify students through institutional email OTP.
-5. Never request sensitive student identity documents.
-6. Every user-facing profile contains exactly seven fields.
-7. The seven fields are Foto, Gender, Nama, Angkatan, Fakultas, Deskripsi, and Preferensi.
-8. Gender only supports M and F.
-9. Preference only supports Dating, Just Friend, and Study Buddy.
-10. Do not invent gender-based discovery restrictions.
-11. Never expose private authentication information.
-12. Matching must be transaction-safe.
-13. Blocking and reporting are required safety features.
-14. Do not overengineer the MVP.
-15. Do not add unapproved features.
-16. Production must run independently of the developer's laptop.
-17. Never commit secrets.
-18. Never overwrite unrelated user work.
-19. Test before claiming completion.
-20. Keep documentation synchronized with the implementation.
-
----
-
-# PROJECT OWNER DIRECTIVE
-
-TelMatch is intentionally designed to be simple.
-
-The objective is to build a reliable student dating and social discovery bot, not another complicated social media platform.
-
-The complete user-facing profile is:
-
-**Foto  
-Gender: M/F  
-Nama  
-Angkatan  
-Fakultas  
-Deskripsi  
-Preferensi: Dating / Just Friend / Study Buddy**
-
-These fields are final and must not be expanded without explicit approval.
-
-When in doubt, prioritize simplicity, privacy, and correctness.
-
-**Build only what TelMatch actually needs.**
+Phase 2 production rollout requires all checks green and audit. Do not create Phase 3 or split phases without a real technical reason.

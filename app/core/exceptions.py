@@ -15,28 +15,32 @@ class ValidationError(TelMatchError):
     """User-provided data failed validation."""
 
 
-class EmailDomainNotAllowed(ValidationError):
-    """Email domain is not in the configured allowlist."""
+class VerificationRequired(TelMatchError):
+    """Operation requires an APPROVED Campus Outfit student verification."""
 
 
-class EmailAlreadyRegistered(ValidationError):
-    """Email is already associated with another account."""
+class VerificationPending(TelMatchError):
+    """A Campus Outfit submission is already waiting for review."""
 
 
-class EmailNotVerified(TelMatchError):
-    """Operation requires a verified institutional email."""
+class VerificationRejected(TelMatchError):
+    """The latest Campus Outfit submission was rejected."""
 
 
-class InvalidOtp(TelMatchError):
-    """Submitted OTP is invalid, expired, or locked."""
+class VerificationConsentRequired(ValidationError):
+    """User has not explicitly consented to Campus Outfit evidence collection."""
 
 
-class OtpRequestTooSoon(TelMatchError):
-    """OTP resend cooldown has not elapsed."""
+class VerificationAlreadyDecided(ValidationError):
+    """The Campus Outfit submission has already been reviewed."""
 
 
-class EmailDeliveryError(TelMatchError):
-    """Email provider failed to deliver the OTP message."""
+class VerificationNotFound(TelMatchError):
+    """User has not submitted a Campus Outfit verification."""
+
+
+class VerificationStorageError(TelMatchError):
+    """Private storage of verification evidence failed."""
 
 
 class ProfileNotFound(TelMatchError):
@@ -85,3 +89,7 @@ class AlreadyReported(TelMatchError):
 
 class AdminRequired(TelMatchError):
     """Administrative authorization is required."""
+
+
+class AdminConflict(AdminRequired):
+    """Admin attempted a moderation action conflicting with their own account."""

@@ -47,4 +47,4 @@ fi
 
 echo "Restore complete. Starting bot..."
 "${COMPOSE[@]}" start bot
-echo "Restore finished. Verify with /admin and a bot flow."
+echo "Restore finished. Verify via Admin Bot dashboard and a bot flow."

@@ -14,7 +14,9 @@ COPY alembic ./alembic
 COPY alembic.ini ./
 COPY scripts ./scripts
 
-RUN pip install --upgrade pip && pip install .
+RUN pip install --upgrade pip && pip install . \
+    && mkdir -p /srv/telmatch/var/private/campus_outfit \
+    && chown -R app:app /srv/telmatch
 
 USER app
 

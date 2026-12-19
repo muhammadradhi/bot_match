@@ -13,5 +13,5 @@ class CandidateView:
     name: str
     academic_year: int
     faculty: str
-    description: str
+    description: str | None
     preference: str

@@ -31,16 +31,52 @@ services:
       - ../.env
     environment:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-telmatch}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}@db:5432/${POSTGRES_DB:-telmatch}
+      CAMPUS_OUTFIT_PRIVATE_DIR: /srv/telmatch/var/private/campus_outfit
+    volumes:
+      - campus_outfit_private:/srv/telmatch/var/private/campus_outfit
     depends_on:
       db:
         condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import pathlib,sys; c=pathlib.Path('/proc/1/comm').read_text().strip(); d=pathlib.Path('/proc/1/cmdline').read_bytes(); sys.exit(0 if c.startswith('python') and b'app.main' in d else 1)",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 12
     command: >
       sh -c "alembic upgrade head && exec python -m app.main"
     networks:
       - backend
 
+  admin_bot:
+    build:
+      context: ..
+      dockerfile: deployment/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - ../.env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-telmatch}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}@db:5432/${POSTGRES_DB:-telmatch}
+      CAMPUS_OUTFIT_PRIVATE_DIR: /srv/telmatch/var/private/campus_outfit
+    volumes:
+      - campus_outfit_private:/srv/telmatch/var/private/campus_outfit
+    depends_on:
+      db:
+        condition: service_healthy
+      bot:
+        condition: service_healthy
+    command: ["python", "-m", "app.admin_bot.main"]
+    networks:
+      - backend
+
 volumes:
   postgres_data:
+  campus_outfit_private:
 
 networks:
   backend:

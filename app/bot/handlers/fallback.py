@@ -7,6 +7,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
 from app.bot.container import AppServices
+from app.bot.keyboards.common import back_to_menu_keyboard
 from app.bot.utils.navigation import send_main_menu
 from app.database.models import User
 
@@ -25,16 +26,20 @@ async def handle_unmatched_message(
     current_state = await state.get_state()
     if current_state is not None:
         await message.answer(
-            "Gunakan tombol pada pesan sebelumnya, atau ketik /start untuk memulai ulang."
+            "Gunakan tombol pada pesan sebelumnya, atau ketik /start untuk memulai ulang.",
+            reply_markup=back_to_menu_keyboard(),
         )
         return
-    if not user.email_verified:
-        await message.answer("Silakan mulai dengan /start untuk verifikasi email.")
+    if not await app.verification_service.is_approved(user.id):
+        await message.answer(
+            "Akun kamu belum terverifikasi Campus Outfit. Ketik /start untuk melihat "
+            "status verifikasi."
+        )
         return
     if await app.profile_service.get_profile(user.id) is None:
         await message.answer("Silakan ketik /start untuk melengkapi profil kamu.")
         return
-    await send_main_menu(message.bot, message.chat.id, app, user)
+    await send_main_menu(message.bot, message.chat.id, app, user, state=state)
 
 
 @router.callback_query()

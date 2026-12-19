@@ -3,11 +3,12 @@ from __future__ import annotations
 import pytest
 
 from app.core.exceptions import (
-    EmailNotVerified,
     ProfileNotFound,
     ValidationError,
+    VerificationRequired,
 )
-from tests.conftest import ALLOWED_DOMAIN
+from app.modules.verification.repository import VerificationRepository
+from tests.conftest import ADMIN_TELEGRAM_ID, VALID_PHOTO_BYTES
 
 
 def payload(**overrides: object) -> dict[str, object]:
@@ -24,16 +25,32 @@ def payload(**overrides: object) -> dict[str, object]:
     return data
 
 
-async def test_profile_requires_verified_email(auth_service, profile_service, email_sender) -> None:
-    user = await auth_service.get_or_create_user(2001)
-    with pytest.raises(EmailNotVerified):
+async def test_profile_requires_approved_campus_outfit(
+    make_user, auth_service, profile_service, verification_service, database
+) -> None:
+    user = await make_user(2001, verify=False, create_profile=False)
+    with pytest.raises(VerificationRequired):
         await profile_service.create_profile(user.id, payload())
 
-    await auth_service.request_email_verification(2001, f"u2001@{ALLOWED_DOMAIN}")
-    otp = email_sender.sent[0]["otp"]
-    verified = await auth_service.verify_email(2001, otp)
-    profile = await profile_service.create_profile(verified.id, payload())
-    assert profile.user_id == verified.id
+    await verification_service.submit_campus_outfit(user.id, VALID_PHOTO_BYTES, consent=True)
+    with pytest.raises(VerificationRequired):
+        await profile_service.create_profile(user.id, payload())
+
+    async with database.session_factory() as session:
+        pending = await VerificationRepository(session).get_pending_for_user(user.id)
+    assert pending is not None
+    await verification_service.decide(pending.id, ADMIN_TELEGRAM_ID, approve=False)
+    with pytest.raises(VerificationRequired):
+        await profile_service.create_profile(user.id, payload())
+
+    await verification_service.submit_campus_outfit(user.id, VALID_PHOTO_BYTES, consent=True)
+    async with database.session_factory() as session:
+        pending = await VerificationRepository(session).get_pending_for_user(user.id)
+    assert pending is not None
+    await verification_service.decide(pending.id, ADMIN_TELEGRAM_ID, approve=True)
+
+    profile = await profile_service.create_profile(user.id, payload())
+    assert profile.user_id == user.id
     assert profile.photo_file_id == "photo-1"
     assert profile.gender == "F"
     assert profile.name == "Siti"
@@ -41,6 +58,17 @@ async def test_profile_requires_verified_email(auth_service, profile_service, em
     assert profile.faculty == "Fakultas A"
     assert profile.description == "Halo semua!"
     assert profile.preference == "study_buddy"
+
+
+async def test_profile_description_can_be_omitted(make_user, profile_service) -> None:
+    user = await make_user(2009, create_profile=False)
+    data = payload()
+    data.pop("description")
+    profile = await profile_service.create_profile(user.id, data)
+    assert profile.description is None
+
+    cleared = await profile_service.update_profile(user.id, {"description": None})
+    assert cleared.description is None
 
 
 async def test_profile_cannot_be_created_twice(make_user, profile_service) -> None:
@@ -63,6 +91,10 @@ async def test_profile_update_changes_only_requested_fields(make_user, profile_s
     assert updated.preference == "just_friend"
     assert updated.name == "Baru"
 
+    cleared = await profile_service.update_profile(user.id, {"description": None})
+    assert cleared.description is None
+    assert cleared.name == "Baru"
+
 
 async def test_profile_update_rejects_unknown_field(make_user, profile_service) -> None:
     user = await make_user(2004)
@@ -82,6 +114,25 @@ async def test_profile_update_missing_profile(auth_service, profile_service, mak
     user = await make_user(2006, create_profile=False)
     with pytest.raises(ProfileNotFound):
         await profile_service.update_profile(user.id, {"name": "Test"})
+
+
+async def test_profile_update_requires_approved_campus_outfit(
+    make_user, profile_service, database
+) -> None:
+    from sqlalchemy import update
+
+    from app.database.models import CampusOutfitVerification
+
+    user = await make_user(2010)
+    async with database.session_factory() as session:
+        async with session.begin():
+            await session.execute(
+                update(CampusOutfitVerification)
+                .where(CampusOutfitVerification.user_id == user.id)
+                .values(status="REJECTED")
+            )
+    with pytest.raises(VerificationRequired):
+        await profile_service.update_profile(user.id, {"name": "Baru"})
 
 
 async def test_discovery_visibility_toggle(make_user, profile_service) -> None:

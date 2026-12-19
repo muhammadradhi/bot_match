@@ -1,158 +1,314 @@
-"""Institutional email OTP verification handlers."""
+"""Manual Campus Outfit verification handlers for the Public Bot."""
 
 from __future__ import annotations
 
-from aiogram import F, Router
+import io
+from datetime import UTC, datetime
+
+from aiogram import Bot, F, Router
+from aiogram.exceptions import TelegramAPIError
+from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
+from aiogram.types import (
+    CallbackQuery,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    Message,
+)
 
 from app.bot.container import AppServices
-from app.bot.states.registration import VerificationStates
-from app.bot.utils.navigation import send_main_menu
-from app.bot.utils.profile_flow import start_wizard
+from app.bot.keyboards.reply import (
+    remove_keyboard,
+    verification_consent_keyboard,
+    verification_photo_keyboard,
+)
+from app.bot.states.registration import CampusOutfitVerificationStates
+from app.core.constants import VERIFICATION_STATUS_LABELS, VerificationStatus
 from app.core.exceptions import (
-    EmailAlreadyRegistered,
-    EmailDeliveryError,
-    EmailDomainNotAllowed,
-    InvalidOtp,
-    OtpRequestTooSoon,
     TelMatchError,
     UserNotFound,
     ValidationError,
+    VerificationPending,
+    VerificationStorageError,
 )
+from app.core.logging import get_logger
 from app.database.models import User
 
+logger = get_logger(__name__)
 router = Router(name="verification")
 
+CONSENT_TEXT = (
+    "<b>Verifikasi Campus Outfit TelMatch</b>\n\n"
+    "TelMatch memverifikasi mahasiswa melalui foto Campus Outfit yang diperiksa "
+    "secara manual oleh admin.\n\n"
+    "<b>Syarat foto:</b>\n"
+    "1. Menggunakan seragam Telkom University berwarna merah atau putih.\n"
+    "2. Melakukan pose peace \u270c\ufe0f.\n"
+    "3. Tulisan \u201cTelkom University\u201d pada seragam terlihat.\n"
+    "4. Wajah boleh terlihat atau ditutup.\n\n"
+    "<b>Tujuan pengumpulan:</b> membantu admin memeriksa bahwa pengajuan berasal "
+    "dari mahasiswa Telkom University. Pemeriksaan dilakukan manual; sistem tidak "
+    "melakukan deteksi wajah, biometrik, atau validasi otomatis pose/seragam.\n\n"
+    "<b>Yang dapat mengakses foto:</b> hanya admin moderasi yang berwenang melalui "
+    "sistem pemeriksaan internal. Foto tidak pernah ditampilkan ke pengguna lain dan "
+    "tidak disimpan di direktori publik.\n\n"
+    "<b>Penyimpanan dan penghapusan:</b> foto disimpan sementara di penyimpanan "
+    "privat hanya selama proses pemeriksaan. Setelah disetujui, ditolak, atau "
+    "kedaluwarsa, salinan yang dikendalikan TelMatch dihapus. Ingat bahwa Telegram "
+    "juga menyimpan riwayat chat; TelMatch tidak dapat menghapus salinan yang berada "
+    "di infrastruktur Telegram.\n\n"
+    "Foto bukan bukti definitif status mahasiswa aktif. Tekan <b>Saya Setuju</b> "
+    "untuk melanjutkan."
+)
 
-def otp_keyboard() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [InlineKeyboardButton(text="Kirim Ulang Kode", callback_data="verify:resend")],
-            [InlineKeyboardButton(text="Ganti Email", callback_data="verify:change_email")],
-        ]
+PHOTO_INSTRUCTIONS = (
+    "Kirim <b>foto Campus Outfit</b> kamu sebagai foto biasa (bukan dokumen).\n\n"
+    "Pastikan seragam merah atau putih Telkom University, pose peace \u270c\ufe0f, "
+    "dan tulisan \u201cTelkom University\u201d terlihat. Wajah boleh terlihat atau "
+    "ditutup.\n\n"
+    "Tekan Batal jika tidak ingin melanjutkan."
+)
+
+
+def _status_keyboard(status: str | None) -> InlineKeyboardMarkup:
+    rows: list[list[InlineKeyboardButton]] = []
+    if status in {None, VerificationStatus.REJECTED.value}:
+        label = "Ajukan Verifikasi" if status is None else "Ajukan Ulang"
+        rows.append([InlineKeyboardButton(text=label, callback_data="verify:start")])
+    if status == VerificationStatus.PENDING_REVIEW.value:
+        rows.append([InlineKeyboardButton(text="Cek Status", callback_data="verify:status")])
+    if status == VerificationStatus.APPROVED.value:
+        rows.append([InlineKeyboardButton(text="Menu Utama", callback_data="menu:home")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def _format_datetime(value: datetime | None) -> str:
+    if value is None:
+        return "-"
+    return value.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC")
+
+
+async def send_verification_intro(
+    bot: Bot, chat_id: int, state: FSMContext, app: AppServices
+) -> None:
+    await state.set_state(CampusOutfitVerificationStates.waiting_consent)
+    await state.set_data({})
+    await bot.send_message(
+        chat_id=chat_id,
+        text=CONSENT_TEXT,
+        reply_markup=verification_consent_keyboard(),
     )
 
 
-def _domain_hint(app: AppServices) -> str:
-    domains = ", ".join(app.settings.allowed_email_domains)
-    return f"Gunakan email dengan domain: {domains}."
-
-
-@router.message(VerificationStates.waiting_email, F.text)
-async def handle_email(
-    message: Message,
-    state: FSMContext,
+async def send_verification_status(
+    bot: Bot,
+    chat_id: int,
     user: User,
     app: AppServices,
+    *,
+    include_menu: bool = True,
 ) -> None:
-    email = message.text.strip()
-    try:
-        await app.auth_service.request_email_verification(user.telegram_id, email)
-    except EmailDomainNotAllowed:
-        await message.answer(_domain_hint(app))
+    status_view = await app.verification_service.get_status(user.id)
+    if status_view is None or status_view.status is None:
+        await bot.send_message(
+            chat_id=chat_id,
+            text=(
+                "<b>Status Verifikasi</b>\n\n"
+                "Kamu belum mengirim pengajuan verifikasi Campus Outfit."
+            ),
+            reply_markup=_status_keyboard(None),
+        )
         return
-    except EmailAlreadyRegistered:
-        await message.answer("Email tersebut sudah terdaftar pada akun lain. Gunakan email lain.")
-        return
-    except OtpRequestTooSoon as exc:
-        await message.answer(str(exc))
-        return
-    except EmailDeliveryError:
-        await message.answer("Gagal mengirim email verifikasi. Coba lagi beberapa saat lagi.")
-        return
-    except (ValidationError, UserNotFound) as exc:
-        await message.answer(str(exc))
-        return
-    except TelMatchError as exc:
-        await message.answer(str(exc))
-        return
+    label = VERIFICATION_STATUS_LABELS.get(status_view.status, status_view.status)
+    lines = [
+        "<b>Status Verifikasi</b>",
+        "",
+        f"Status: <b>{label}</b>",
+        f"Waktu pengajuan: {_format_datetime(status_view.submitted_at)}",
+    ]
+    if status_view.decided_at is not None:
+        lines.append(f"Waktu keputusan: {_format_datetime(status_view.decided_at)}")
+    if status_view.status == VerificationStatus.PENDING_REVIEW.value:
+        lines.extend(
+            [
+                "",
+                "Pengajuan Campus Outfit kamu sedang diperiksa oleh admin. Kamu akan "
+                "dapat melanjutkan setelah pengajuan disetujui. Tekan Cek Status untuk "
+                "memperbarui.",
+            ]
+        )
+    elif status_view.status == VerificationStatus.REJECTED.value:
+        lines.extend(
+            [
+                "",
+                "Alasan penolakan: "
+                + (status_view.rejection_reason or "Pengajuan tidak memenuhi ketentuan."),
+                "",
+                "Kamu dapat mengajukan ulang dengan mengirim foto Campus Outfit yang "
+                "sesuai syarat.",
+            ]
+        )
+    elif status_view.status == VerificationStatus.APPROVED.value:
+        lines.extend(
+            [
+                "",
+                "Verifikasi kamu telah disetujui. Kamu dapat melengkapi profil dan "
+                "menggunakan fitur TelMatch.",
+            ]
+        )
+    keyboard = _status_keyboard(status_view.status) if include_menu else None
+    await bot.send_message(chat_id=chat_id, text="\n".join(lines), reply_markup=keyboard)
 
-    await state.set_state(VerificationStates.waiting_otp)
-    await state.set_data({"pending_email": email.lower()})
+
+@router.message(CampusOutfitVerificationStates.waiting_consent)
+async def handle_consent(
+    message: Message, state: FSMContext, app: AppServices
+) -> None:
+    text = (message.text or "").strip().lower()
+    if text == "saya setuju" or text == "setuju":
+        await state.set_state(CampusOutfitVerificationStates.waiting_photo)
+        await state.set_data({"campus_outfit_consent": True})
+        await message.answer(PHOTO_INSTRUCTIONS, reply_markup=verification_photo_keyboard())
+        return
+    if text == "batal":
+        await state.clear()
+        await message.answer(
+            "Verifikasi dibatalkan. Ketik /start untuk memulai lagi.",
+            reply_markup=remove_keyboard(),
+        )
+        return
     await message.answer(
-        "Kode verifikasi (6 digit) telah dikirim ke email kamu.\n"
-        "Silakan kirim kode tersebut di sini.",
-        reply_markup=otp_keyboard(),
+        "Tekan tombol Saya Setuju untuk memberikan persetujuan, atau Batal.",
+        reply_markup=verification_consent_keyboard(),
     )
 
 
-@router.message(VerificationStates.waiting_otp, F.text)
-async def handle_otp(
-    message: Message,
-    state: FSMContext,
-    user: User,
-    app: AppServices,
+@router.message(CampusOutfitVerificationStates.waiting_photo)
+async def handle_campus_outfit_photo(
+    message: Message, state: FSMContext, user: User, app: AppServices
 ) -> None:
-    otp = message.text.strip()
-    try:
-        verified = await app.auth_service.verify_email(user.telegram_id, otp)
-    except InvalidOtp as exc:
-        await message.answer(str(exc))
+    text = (message.text or "").strip().lower()
+    if text == "batal":
+        await state.clear()
+        await message.answer(
+            "Pengiriman foto Campus Outfit dibatalkan. Ketik /start untuk memulai lagi.",
+            reply_markup=remove_keyboard(),
+        )
         return
-    except EmailAlreadyRegistered as exc:
-        await message.answer(str(exc))
-        await state.set_state(VerificationStates.waiting_email)
-        await state.set_data({})
+    if not message.photo:
+        await message.answer(
+            "Kirim foto Campus Outfit sebagai foto biasa (bukan dokumen atau teks).",
+            reply_markup=verification_photo_keyboard(),
+        )
+        return
+
+    largest = message.photo[-1]
+    if (
+        largest.file_size is not None
+        and largest.file_size > app.settings.campus_outfit_max_photo_bytes
+    ):
+        await message.answer(
+            "Ukuran foto Campus Outfit terlalu besar. Kirim foto yang lebih kecil.",
+            reply_markup=verification_photo_keyboard(),
+        )
+        return
+
+    data = await state.get_data()
+    consent = bool(data.get("campus_outfit_consent"))
+    if not consent:
+        await state.clear()
+        await message.answer(
+            "Persetujuan diperlukan sebelum mengirim foto Campus Outfit. Ketik /start "
+            "untuk memulai lagi.",
+            reply_markup=remove_keyboard(),
+        )
+        return
+
+    buffer = io.BytesIO()
+    try:
+        await message.bot.download(largest.file_id, destination=buffer)
+    except TelegramAPIError:
+        logger.warning(
+            "campus_outfit_photo_download_failed", extra={"user_id": user.id}
+        )
+        await message.answer(
+            "Foto Campus Outfit gagal diunduh oleh bot. Coba kirim ulang.",
+            reply_markup=verification_photo_keyboard(),
+        )
+        return
+    except Exception:  # noqa: BLE001 - never log evidence details
+        logger.warning(
+            "campus_outfit_photo_download_failed", extra={"user_id": user.id}
+        )
+        await message.answer(
+            "Foto Campus Outfit gagal diproses. Coba kirim ulang.",
+            reply_markup=verification_photo_keyboard(),
+        )
+        return
+
+    try:
+        await app.verification_service.submit_campus_outfit(
+            user.id,
+            buffer.getvalue(),
+            consent=consent,
+            now=datetime.now(UTC),
+        )
+    except VerificationPending as exc:
+        await state.clear()
+        await message.answer(str(exc), reply_markup=remove_keyboard())
+        await send_verification_status(message.bot, message.chat.id, user, app)
+        return
+    except VerificationStorageError as exc:
+        await message.answer(str(exc), reply_markup=verification_photo_keyboard())
         return
     except (ValidationError, UserNotFound, TelMatchError) as exc:
-        await message.answer(str(exc))
+        await message.answer(str(exc), reply_markup=verification_photo_keyboard())
         return
 
     await state.clear()
-    profile = await app.profile_service.get_profile(verified.id)
-    if profile is None:
-        await message.answer("Email berhasil diverifikasi. Sekarang lengkapi profil kamu.")
-        await start_wizard(message.bot, message.chat.id, state, app)
+    await message.answer(
+        "Ringkasan: persetujuan diberikan, foto Campus Outfit diterima.",
+        reply_markup=remove_keyboard(),
+    )
+    await message.answer(
+        "<b>Pengajuan Campus Outfit sedang diperiksa</b>\n\n"
+        "Status pengajuan kamu: <b>Sedang diperiksa</b>.\n"
+        "Kamu akan mendapat notifikasi setelah admin memutuskan. Kamu juga dapat "
+        "memeriksa status melalui menu /status.",
+        reply_markup=_status_keyboard(VerificationStatus.PENDING_REVIEW.value),
+    )
+
+
+@router.message(Command("status"))
+async def handle_status_command(
+    message: Message, state: FSMContext, user: User, app: AppServices
+) -> None:
+    if message.chat.type != "private":
+        await message.answer("Gunakan bot ini melalui chat pribadi.")
         return
-    await message.answer("Email berhasil diverifikasi.")
-    await send_main_menu(message.bot, message.chat.id, app, verified)
+    await state.clear()
+    await send_verification_status(message.bot, message.chat.id, user, app)
 
 
-@router.callback_query(F.data == "verify:resend")
-async def handle_resend(
+@router.callback_query(F.data == "verify:status")
+async def handle_status_callback(
+    callback: CallbackQuery, user: User, app: AppServices
+) -> None:
+    await callback.answer()
+    await send_verification_status(callback.bot, callback.from_user.id, user, app)
+
+
+@router.callback_query(F.data.in_({"verify:start", "verify:restart"}))
+async def handle_start_verification(
     callback: CallbackQuery, state: FSMContext, user: User, app: AppServices
 ) -> None:
-    data = await state.get_data()
-    email = data.get("pending_email")
-    if not email:
-        await callback.answer("Mulai ulang dengan /start.", show_alert=True)
+    status = await app.verification_service.get_status(user.id)
+    if status is not None and status.status == VerificationStatus.PENDING_REVIEW.value:
+        await callback.answer("Pengajuan kamu masih diperiksa.", show_alert=True)
+        await send_verification_status(callback.bot, callback.from_user.id, user, app)
         return
-    try:
-        await app.auth_service.request_email_verification(user.telegram_id, str(email))
-    except OtpRequestTooSoon as exc:
-        await callback.answer(str(exc), show_alert=True)
+    if status is not None and status.status == VerificationStatus.APPROVED.value:
+        await callback.answer("Akun kamu sudah terverifikasi.", show_alert=True)
         return
-    except EmailDomainNotAllowed:
-        await callback.answer(_domain_hint(app), show_alert=True)
-        return
-    except EmailDeliveryError:
-        await callback.answer("Gagal mengirim email. Coba lagi nanti.", show_alert=True)
-        return
-    except TelMatchError as exc:
-        await callback.answer(str(exc), show_alert=True)
-        return
-    await callback.answer("Kode verifikasi baru telah dikirim.")
-
-
-@router.callback_query(F.data == "verify:change_email")
-async def handle_change_email(callback: CallbackQuery, state: FSMContext, app: AppServices) -> None:
-    await state.set_state(VerificationStates.waiting_email)
-    await state.set_data({})
-    if isinstance(callback.message, Message):
-        await callback.message.answer("Kirim alamat email kampus kamu yang baru.")
-    else:
-        await callback.bot.send_message(
-            callback.from_user.id, "Kirim alamat email kampus kamu yang baru."
-        )
     await callback.answer()
-
-
-@router.message(VerificationStates.waiting_email)
-async def handle_email_non_text(message: Message) -> None:
-    await message.answer("Kirim alamat email dalam bentuk teks.")
-
-
-@router.message(VerificationStates.waiting_otp)
-async def handle_otp_non_text(message: Message) -> None:
-    await message.answer("Kirim kode OTP berupa 6 digit angka dalam bentuk teks.")
+    await send_verification_intro(callback.bot, callback.from_user.id, state, app)

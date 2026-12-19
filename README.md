@@ -1,21 +1,26 @@
 # TelMatch
 
-TelMatch adalah bot Telegram untuk student dating dan social discovery khusus mahasiswa Telkom University. Pengguna memverifikasi akses ke email institusional melalui OTP, membuat profil dengan tepat tujuh field, lalu menemukan kandidat dengan preferensi yang sama.
+TelMatch adalah bot Telegram untuk student dating dan social discovery khusus mahasiswa Telkom University. Pengguna memverifikasi diri melalui pengajuan foto Campus Outfit untuk ditinjau manual, membuat profil dengan tepat tujuh field, lalu menemukan kandidat berdasarkan filter pencarian yang tersimpan.
 
 ## Fitur Utama
 
-- Verifikasi akun melalui OTP email enam digit (hash HMAC, TTL, batas percobaan, cooldown kirim ulang, dan batas permintaan per jam).
-- Profil dengan tepat tujuh field: Foto, Gender (`M`/`F`), Nama, Angkatan, Fakultas, Deskripsi, Preferensi (`dating`, `just_friend`, `study_buddy`).
-- Wizard pembuatan profil, edit profil, dan preview sebelum konfirmasi.
-- Discovery satu profil per tampilan dengan aksi Like, Pass, Block, dan Report.
-- Mode discovery dipisahkan: hanya menampilkan kandidat dengan preferensi yang sama. Tidak ada filter kompatibilitas gender karena belum ada keputusan produk untuk itu.
-- Mutual like membuat satu match unik dan mengirim notifikasi ke kedua pengguna.
-- Daftar match, detail match, dan unmatch.
-- Pengaturan visibilitas discovery dan penghapusan akun permanen.
-- Block mencegah discovery, like, pass, dan match baru di antara kedua akun.
-- Report dengan kategori terkontrol dan penjelasan opsional.
-- Panel admin dasar: statistik, daftar laporan terbuka, suspend, ban, tolak laporan, dan restore akun.
-- Kontak pribadi tidak dibagikan otomatis saat match; email, Telegram ID, dan username tidak pernah ditampilkan ke pengguna lain.
+- Verifikasi manual melalui persetujuan eksplisit dan foto Campus Outfit (seragam merah/putih Telkom University, pose peace, tulisan Telkom University terlihat; wajah boleh terlihat atau ditutup); evidence disimpan sementara di private filesystem, bukan di database, dan dihapus setelah keputusan atau kedaluwarsa.
+- Status verifikasi `PENDING_REVIEW`, `APPROVED`, dan `REJECTED`; hanya akun `APPROVED` yang dapat membuat profil, melakukan discovery, atau memakai fitur utama lain.
+- Profil dengan tepat tujuh field: Foto, Gender (`M`/`F`), Nama, Angkatan, Fakultas, Deskripsi (opsional), Preferensi (`dating`, `just_friend`, `study_buddy`).
+- Wizard profil dan edit profil memakai ReplyKeyboard untuk pilihan nilai, termasuk melewati atau menghapus deskripsi.
+- Discovery satu profil per tampilan dengan tiga aksi utama: `💗 Love`, `👎 Pass`, dan `💌 Love + Note`; block dan report tersedia sebagai aksi keselamatan.
+- Love + Note menyertakan pesan singkat (maksimal 200 karakter) yang dipratinjau dan dapat diedit/dibatalkan sebelum dikirim; catatan tersimpan pada like dan baru ditampilkan ke penerima setelah match aktif.
+- Filter pencarian per pengguna yang tersimpan di PostgreSQL: Fakultas, Angkatan, Gender, dan Preferensi. Multi-select; pilihan kosong berarti semua; tanpa baris filter, default-nya preferensi sama dengan profil viewer.
+- Mutual like membuat satu match unik dan mengirim notifikasi ke kedua pengguna; notifikasi gagal tidak membatalkan match.
+- Username Telegram pengguna disinkronkan dari profil Telegram dan otomatis ditampilkan kepada kedua pihak saat match aktif, termasuk tautan `https://t.me/<username>` bila tersedia, tanpa alur consent terpisah.
+- Daftar match, detail match dengan catatan masuk, konfirmasi Unmatch, serta Block dengan konfirmasi terpisah; Unmatch mengakhiri match, sedangkan Block mengakhiri match dan mencegah interaksi baru.
+- Daftar Blokir berhalaman dengan detail profil aman dan konfirmasi Unblock; Unblock hanya dapat dilakukan oleh pihak yang memblokir dan tidak mengembalikan match, kontak, atau catatan lama.
+- Navigasi bernomor yang context-aware pada menu utama dan layar utama lain, dengan aksi lanjutan pada setiap pesan.
+- Pengaturan visibilitas discovery dan penghapusan akun permanen beserta evidence Campus Outfit terkait.
+- Block dan report tersedia bagi pengguna melalui Public Bot; fitur admin tidak tersedia di Public Bot.
+- Admin Bot terpisah `@TMADMN_bot` (`python -m app.admin_bot.main`): hanya chat pribadi `ADMIN_TELEGRAM_IDS`, login password Argon2id (`ADMIN_BOT_PASSWORD_HASH`) dengan sesi dan lockout, dashboard statistik, antrean review Campus Outfit dengan foto evidence, approve/reject beralasan, notifikasi pengguna lewat Public Bot, manajemen laporan, pencarian/detail pengguna, suspend/ban/restore, serta riwayat audit admin.
+- Audit admin disimpan di tabel `admin_audit_logs` untuk keputusan Campus Outfit, review laporan, dan moderasi pengguna.
+- Tidak ada registrasi email atau OTP. Kolom email lama dipertahankan di database untuk kompatibilitas data, tetapi tidak dipakai alur registrasi.
 
 ## Teknologi
 
@@ -27,7 +32,7 @@ TelMatch adalah bot Telegram untuk student dating dan social discovery khusus ma
 | ORM | SQLAlchemy 2 (async) |
 | Migrasi | Alembic |
 | Validasi | Pydantic / Pydantic Settings |
-| Email | `aiosmtplib` (SMTP) atau console backend untuk development |
+| Penyimpanan evidence | Private filesystem dengan permission ketat |
 | Testing | Pytest, pytest-asyncio |
 | Lint/format | Ruff |
 | Deployment | Docker, Docker Compose |
@@ -36,13 +41,15 @@ TelMatch adalah bot Telegram untuk student dating dan social discovery khusus ma
 
 ```text
 app/
-  core/                 konfigurasi, database, logging, security, constants
-  database/models/      model SQLAlchemy
-  integrations/email/   adapter email (base, SMTP, console, factory)
-  modules/              authentication, profiles, discovery, likes, matching,
-                        moderation, administration
-  bot/                  dispatcher, middlewares, states, keyboards, utils, handlers
-  main.py               entry point bot
+  core/                 konfigurasi, database, logging, constants, exceptions
+  database/models/      model SQLAlchemy (users, profiles, campus_outfit_verifications, discovery_filters, likes, passes, matches, blocks, reports)
+  integrations/storage/ private file storage untuk evidence Campus Outfit
+  modules/              authentication, verification, profiles, discovery, likes,
+                        matching, moderation, administration
+  bot/                  presentation layer Public Bot: dispatcher, middlewares, states, keyboards, utils, handlers
+  admin_bot/            presentation layer Admin Bot @TMADMN_bot: auth, middleware admin, keyboards, FSM, handlers
+  main.py               entry point Public Bot
+  admin_bot/main.py     entry point Admin Bot
 alembic/                lingkungan dan versi migrasi
 tests/                  unit, integration, functional
 scripts/                seed data demo, backup, dan restore database
@@ -54,76 +61,77 @@ docs/                   arsitektur, desain database, requirement, privasi, deplo
 
 - Python 3.12 atau lebih baru, atau Docker + Docker Compose.
 - PostgreSQL.
-- Bot token Telegram dari `@BotFather`.
-- Domain email institusional yang diizinkan (diisi melalui environment, tidak di-hardcode).
-- Untuk production: kredensial SMTP yang sah.
+- Dua bot token Telegram dari `@BotFather`: Public Bot (`BOT_TOKEN`) dan Admin Bot `@TMADMN_bot` (`ADMIN_BOT_TOKEN`).
+- `ADMIN_TELEGRAM_IDS` berisi Telegram ID admin yang berwenang atas Admin Bot.
+- `ADMIN_BOT_PASSWORD_HASH` berisi hash Argon2id password login Admin Bot; tidak pernah berupa password plaintext.
+- Penyimpanan lokal yang persisten dan hanya dapat diakses proses bot untuk evidence Campus Outfit sementara (di Docker Compose memakai volume `campus_outfit_private`).
 
 ## Setup Telegram Bot melalui BotFather
 
 1. Buka `@BotFather` di Telegram.
 2. Jalankan `/newbot`, lalu ikuti instruksi untuk menentukan nama tampilan dan username bot.
-3. Username bot belum ditentukan oleh proyek ini dan harus dipilih serta dipastikan ketersediaannya melalui BotFather; jangan menganggap username tertentu sudah tersedia.
-4. Salin token yang diberikan BotFather ke variabel `BOT_TOKEN` di `.env`.
-5. Opsional, atur daftar perintah dengan `/setcommands` di BotFather:
+3. Username bot belum ditentukan oleh proyek ini dan harus dipilih serta dipastikan ketersediaannya melalui BotFather.
+4. Salin token bot publik dari BotFather ke variabel `BOT_TOKEN` di `.env`.
+5. Buat bot kedua khusus admin melalui `/newbot` dengan username `@TMADMN_bot`, lalu salin tokennya ke `ADMIN_BOT_TOKEN` di `.env`.
+6. Opsional, atur daftar perintah Public Bot dengan `/setcommands`:
 
    ```text
    start - Mulai atau lanjutkan pendaftaran
-   admin - Panel admin (khusus admin)
-   reports - Daftar laporan terbuka (khusus admin)
-   restore - Pulihkan akun (khusus admin)
+   status - Cek status verifikasi Campus Outfit
    ```
 
-6. Jalankan bot dengan long polling; tidak diperlukan webhook publik.
+7. Opsional, atur daftar perintah Admin Bot `@TMADMN_bot` dengan `/setcommands`:
+
+   ```text
+   menu - Buka panel admin
+   admin - Buka panel admin
+   login - Login admin
+   logout - Akhiri sesi admin
+   cancel - Batalkan input yang sedang berjalan
+   ```
+
+8. Jalankan kedua bot dengan long polling; tidak diperlukan webhook publik.
 
 ## Konfigurasi Environment
 
-Salin `.env.example` menjadi `.env`, lalu isi minimal variabel berikut:
+Salin `.env.example` menjadi `.env`, lalu isi variabel berikut:
 
 | Variabel | Wajib | Keterangan |
 |---|---|---|
-| `BOT_TOKEN` | Ya | Token bot Telegram dari `@BotFather`. |
+| `BOT_TOKEN` | Ya | Token Public Bot Telegram dari `@BotFather`; dipakai juga untuk notifikasi pengguna dari Admin Bot. |
+| `ADMIN_BOT_TOKEN` | Ya untuk Admin Bot | Token bot terpisah `@TMADMN_bot` dari `@BotFather`. Public Bot tetap dapat berjalan tanpa ini. |
+| `ADMIN_BOT_PASSWORD_HASH` | Ya untuk Admin Bot | Hash Argon2id password admin. Buat interaktif dengan `python -m app.admin_bot.password_hash`; jangan simpan password plaintext. Admin Bot menolak start jika kosong atau bukan hash Argon2. |
+| `ADMIN_BOT_SESSION_TTL_MINUTES`, `ADMIN_BOT_MAX_LOGIN_ATTEMPTS`, `ADMIN_BOT_LOCKOUT_MINUTES` | Tidak | Masa berlaku sesi login (default 15 menit), batas percobaan gagal (default 5), dan durasi lockout (default 15 menit). |
 | `DATABASE_URL` | Ya | Connection string async SQLAlchemy, contoh `postgresql+asyncpg://user:pass@host:5432/telmatch`. |
-| `SECRET_KEY` | Ya | Kunci rahasia untuk hash OTP; minimal 16 karakter. Generate dengan `python -c "import secrets;print(secrets.token_urlsafe(48))"`. |
-| `ALLOWED_EMAIL_DOMAINS` | Ya | Daftar domain dipisahkan koma, misalnya `student.telkomuniversity.ac.id`. |
-| `EMAIL_BACKEND` | Ya | `console` hanya untuk development; `smtp` wajib untuk production. |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_EMAIL`, `SMTP_FROM_NAME` | Jika `smtp` | Konfigurasi pengiriman email. `SMTP_USERNAME` dan `SMTP_PASSWORD` harus diisi berpasangan. |
-| `SMTP_STARTTLS`, `SMTP_USE_TLS` | Tidak | Mode TLS SMTP. Default `STARTTLS` untuk port 587; gunakan `SMTP_USE_TLS=true` dan `SMTP_STARTTLS=false` untuk implicit TLS port 465. Tidak boleh keduanya aktif. |
-| `SMTP_TIMEOUT_SECONDS` | Tidak | Timeout koneksi SMTP dalam detik (default 15). |
-| `OTP_MAX_REQUESTS_PER_HOUR` | Tidak | Batas permintaan OTP per pengguna per jam (default 10). |
-| `LIKE_MAX_PER_MINUTE`, `REPORT_MAX_PER_HOUR` | Tidak | Batas like per menit (default 30) dan report per jam (default 10). |
-| `ADMIN_TELEGRAM_IDS` | Tidak | Daftar Telegram ID admin dipisahkan koma. |
-| `ACADEMIC_YEARS`, `FACULTIES` | Tidak | Metadata kampus; dapat diubah tanpa mengubah kode. |
+| `ADMIN_TELEGRAM_IDS` | Ya untuk Admin Bot | Daftar Telegram ID admin dipisahkan koma; Admin Bot menolak start jika kosong. |
+| `CAMPUS_OUTFIT_PENDING_TTL_HOURS` | Tidak | Batas waktu pengajuan Campus Outfit menunggu review (default 72 jam); lewat batas otomatis ditolak dan evidence dihapus. |
+| `CAMPUS_OUTFIT_PRIVATE_DIR` | Tidak | Direktori evidence Campus Outfit sementara (default `var/private/campus_outfit`). Jangan taruh di web root atau backup publik. |
+| `CAMPUS_OUTFIT_MAX_PHOTO_BYTES` | Tidak | Ukuran maksimum foto Campus Outfit yang diterima (default 5 MiB). |
+| `ACADEMIC_YEARS`, `ACADEMIC_YEAR_MIN`, `ACADEMIC_YEAR_MAX` | Tidak | Metadata angkatan; daftar eksplisit atau rentang tahun. |
+| `FACULTIES` | Tidak | Daftar fakultas dipisahkan koma. Tidak boleh kosong. |
+| `DISCOVERY_PAGE_SIZE` | Tidak | Jumlah kandidat per tampilan (MVP default 1). |
+| `LIKE_MAX_PER_MINUTE`, `REPORT_MAX_PER_HOUR` | Tidak | Rate limit like per menit (default 30) dan report per jam (default 10). |
 | `POSTGRES_PASSWORD` | Ya (Compose) | Password database untuk Docker Compose; tidak boleh memakai default. |
 
-Aplikasi memvalidasi konfigurasi saat startup dan gagal dengan jelas jika nilai wajib kosong. Jangan pernah meng-commit file `.env` atau kredensial asli. Untuk production, gunakan `APP_ENV=production` dan `EMAIL_BACKEND=smtp`.
+Aplikasi memvalidasi konfigurasi saat startup dan gagal dengan jelas jika nilai wajib kosong. Jangan pernah meng-commit file `.env` atau kredensial asli.
 
-## Setup Email Provider
+## Verifikasi Campus Outfit
 
-OTP dikirim melalui adapter SMTP (`aiosmtplib`) di belakang antarmuka `EmailSender`. Aplikasi tidak terikat pada penyedia tertentu.
-
-1. Gunakan penyedia SMTP yang diizinkan dan sesuai dengan kebijakan kampus. Jangan memakai kredensial email kampus pribadi tanpa otorisasi.
-2. Set `EMAIL_BACKEND=smtp`, lalu isi `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_EMAIL`, dan `SMTP_FROM_NAME=TelMatch`.
-3. Pilih mode TLS sesuai penyedia:
-   - Port 587 (STARTTLS): `SMTP_STARTTLS=true`, `SMTP_USE_TLS=false`.
-   - Port 465 (implicit TLS): `SMTP_STARTTLS=false`, `SMTP_USE_TLS=true`.
-   - Keduanya tidak boleh aktif bersamaan. Di production, minimal satu mode TLS wajib aktif.
-4. Untuk development lokal saja, gunakan `EMAIL_BACKEND=console`; OTP akan dicetak ke stdout log lokal. Konfigurasi ini ditolak saat `APP_ENV=production`, sehingga OTP tidak pernah dicetak ke log production.
-5. Kegagalan koneksi, autentikasi, atau pengiriman SMTP dilaporkan sebagai `EmailDeliveryError`; OTP dibatalkan dan pengguna tidak menerima pesan sukses palsu.
-6. Perhatikan batas pengiriman dan biaya penyedia; jangan menganggap pengiriman email gratis.
-
-### Catatan Outlook / Microsoft 365 Kampus
-
-Domain `student.telkomuniversity.ac.id` biasanya dikelola sebagai Microsoft 365/Outlook institusi. Mengirim OTP melalui mailbox mahasiswa tidak selalu mungkin: admin kampus dapat menonaktifkan SMTP AUTH, mewajibkan MFA, atau melarang App Password. Aplikasi ini hanya mendukung SMTP AUTH username/password (termasuk App Password bila provider mengizinkan), belum mendukung OAuth2/XOAUTH2. Jangan meminta atau menyimpan password email pribadi pengguna; gunakan akun pengirim layanan yang diotorisasi.
-
-Rekomendasi untuk produksi: gunakan penyedia email transaksional (misalnya Brevo, Resend, Postmark, Mailgun, atau AWS SES) dengan domain pengirim terverifikasi (SPF/DKIM), atau akun layanan Microsoft 365 kampus hanya jika admin kampus mengizinkan SMTP AUTH dan memberikan kredensial khusus aplikasi. Untuk Microsoft 365 dengan SMTP AUTH aktif, umumnya `smtp.office365.com` port 587 dengan STARTTLS. Jika provider/library mewajibkan OAuth2, implementasi tambahan harus disetujui terlebih dahulu.
-
-Untuk menguji pengiriman sungguhan setelah `.env` diisi dan bot dijalankan ulang: kirim `/start` ke bot, masukkan email mahasiswa yang valid, lalu pastikan OTP masuk ke Inbox/Spam Outlook. Mock test hanya membuktikan alur adapter, bukan deliverability penyedia.
+1. Pengguna baru mengirim `/start`, membaca penjelasan tujuan, syarat foto, akses, penyimpanan, dan penghapusan, lalu memilih **Saya Setuju**.
+2. Persyaratan foto: seragam Telkom University berwarna merah atau putih, pose peace ✌️, tulisan "Telkom University" pada seragam terlihat, dan wajah boleh terlihat atau ditutup. Pemeriksaan dilakukan manual oleh admin; tidak ada face recognition atau validasi otomatis pose/seragam/tulisan.
+3. Pengguna mengirim foto Campus Outfit sebagai foto Telegram. Bot memvalidasi ukuran/tipe, mengunduh file, dan menyimpannya sementara di private storage; `file_id` dan isi foto tidak disimpan di database dan tidak dicatat ke log.
+4. Status menjadi `PENDING_REVIEW`. Pengguna dapat mengecek melalui `/status` atau tombol **Cek Status**.
+5. Review manual dilakukan admin melalui Admin Bot `@TMADMN_bot` (menu **Verifikasi Campus Outfit**): daftar pengajuan menunggu, detail dengan foto evidence, lalu **Setujui** atau **Tolak** dengan alasan. Keputusan memakai `AdministrationService` yang sama dengan backend; pengguna menerima notifikasi hasil melalui token Public Bot, dan kegagalan notifikasi tidak membatalkan keputusan.
+6. Keputusan `APPROVED` membuka wizard profil. `REJECTED` menyimpan alasan singkat dan pengguna dapat mengajukan ulang.
+7. Keputusan di-commit sebelum evidence dihapus; setelah berhasil dihapus, `storage_key` dikosongkan dalam transaksi kedua. Jika penghapusan gagal, referensi tetap disimpan agar cleanup retry dapat mencoba lagi. Pengajuan kedaluwarsa mengikuti urutan yang sama. Expiry dan cleanup evidence bersifat event-driven (startup bot, cek status, pengajuan baru, pembukaan daftar review admin), bukan scheduler berkala.
+8. Akun lama wajib melakukan verifikasi Campus Outfit baru; status KTM lama atau `email_verified=true` tidak di-backfill menjadi `APPROVED`.
+9. Admin Bot hanya merespons chat pribadi dari `ADMIN_TELEGRAM_IDS`; otorisasi juga diperiksa di service. Semua keputusan dan moderasi tercatat di `admin_audit_logs`.
 
 ## Setup PostgreSQL
 
 ### Opsi A: Docker Compose
 
-Compose menyediakan service `db` dengan volume persisten `postgres_data` dan network internal `backend`. Port PostgreSQL tidak dipublikasikan ke host. Isi `POSTGRES_PASSWORD` yang kuat di `.env` sebelum menjalankan Compose.
+Compose menyediakan service `db` dengan volume persisten `postgres_data`, serta volume `campus_outfit_private` untuk evidence Campus Outfit sementara. Database dan evidence tidak dipublikasikan ke host; bot terhubung melalui network internal `backend`. Isi `POSTGRES_PASSWORD` yang kuat di `.env` sebelum menjalankan Compose.
 
 ### Opsi B: PostgreSQL lokal
 
@@ -139,18 +147,15 @@ Compose menyediakan service `db` dengan volume persisten `postgres_data` dan net
 
 ## Menjalankan dengan Docker Compose
 
-Prasyarat: Docker Engine dan Docker Compose plugin. Port PostgreSQL tidak dipublikasikan ke host; bot terhubung melalui network internal Compose.
-
 ```bash
 cp .env.example .env
-# Edit .env: isi BOT_TOKEN, SECRET_KEY, ALLOWED_EMAIL_DOMAINS,
-# POSTGRES_PASSWORD, dan admin jika perlu.
+# Edit .env: isi BOT_TOKEN, ADMIN_BOT_TOKEN, ADMIN_BOT_PASSWORD_HASH,
+# DATABASE_URL, POSTGRES_PASSWORD, ADMIN_TELEGRAM_IDS, serta nilai
+# Campus Outfit/fakultas jika perlu.
 docker compose --env-file .env -f deployment/docker-compose.yml up --build -d
 ```
 
-Catatan: Compose menolak start jika `POSTGRES_PASSWORD` kosong. Untuk production, gunakan juga `APP_ENV=production`, `EMAIL_BACKEND=smtp`, dan kredensial SMTP yang sah.
-
-Bot menjalankan `alembic upgrade head` sebelum start. Untuk migrasi manual:
+Catatan: Compose menjalankan dua service bot, `bot` (Public Bot) dan `admin_bot` (`@TMADMN_bot`), yang berbagi database dan volume evidence. Compose menolak start jika `POSTGRES_PASSWORD` kosong dan memakai `CAMPUS_OUTFIT_PRIVATE_DIR=/srv/telmatch/var/private/campus_outfit` di dalam container yang terpasang ke volume `campus_outfit_private`. Service `bot` menjalankan `alembic upgrade head` sebelum start; `admin_bot` menunggu `bot` sehat agar migrasi selesai lebih dulu. Untuk migrasi manual:
 
 ```bash
 docker compose --env-file .env -f deployment/docker-compose.yml run --rm bot alembic upgrade head
@@ -159,11 +164,11 @@ docker compose --env-file .env -f deployment/docker-compose.yml run --rm bot ale
 Melihat log dan menghentikan layanan:
 
 ```bash
-docker compose --env-file .env -f deployment/docker-compose.yml logs -f bot
+docker compose --env-file .env -f deployment/docker-compose.yml logs -f bot admin_bot
 docker compose --env-file .env -f deployment/docker-compose.yml down
 ```
 
-Gunakan `down` tanpa `-v` agar volume PostgreSQL tidak terhapus. Detail deployment, backup, dan restore ada di [docs/deployment.md](docs/deployment.md).
+Gunakan `down` tanpa `-v` agar volume PostgreSQL dan evidence tidak terhapus. Detail deployment, backup, dan restore ada di [docs/deployment.md](docs/deployment.md).
 
 ## Pengembangan Lokal (Tanpa Docker)
 
@@ -176,7 +181,7 @@ Gunakan `down` tanpa `-v` agar volume PostgreSQL tidak terhapus. Detail deployme
    pip install -e ".[dev]"
    ```
 
-3. Salin `.env.example` menjadi `.env`, lalu isi `BOT_TOKEN`, `DATABASE_URL`, `SECRET_KEY`, dan `ALLOWED_EMAIL_DOMAINS`. Untuk development lokal, `EMAIL_BACKEND=console` mencetak OTP ke log/stdout.
+3. Salin `.env.example` menjadi `.env`, lalu isi minimal `BOT_TOKEN`, `DATABASE_URL`, serta `ADMIN_BOT_TOKEN`, `ADMIN_BOT_PASSWORD_HASH`, dan `ADMIN_TELEGRAM_IDS` bila menjalankan Admin Bot. Buat hash password dengan `python -m app.admin_bot.password_hash` (input interaktif, tanpa argumen shell).
 4. Pastikan database PostgreSQL sudah dibuat dan dapat diakses dengan `DATABASE_URL`.
 5. Jalankan migrasi:
 
@@ -184,13 +189,19 @@ Gunakan `down` tanpa `-v` agar volume PostgreSQL tidak terhapus. Detail deployme
    alembic upgrade head
    ```
 
-6. Jalankan bot:
+6. Jalankan Public Bot:
 
    ```bash
    python -m app.main
    ```
 
-Bot memakai Telegram long polling. Hentikan dengan `Ctrl+C`.
+7. Di terminal terpisah, jalankan Admin Bot:
+
+   ```bash
+   python -m app.admin_bot.main
+   ```
+
+Kedua bot memakai Telegram long polling dan berbagi database serta direktori evidence. Hentikan masing-masing dengan `Ctrl+C`. Pastikan `CAMPUS_OUTFIT_PRIVATE_DIR` dapat ditulis oleh proses bot dan tidak dapat dibaca publik.
 
 ## Menjalankan Tes
 
@@ -202,34 +213,35 @@ export TEST_DATABASE_URL="postgresql+asyncpg://postgres@127.0.0.1:55432/telmatch
 .venv/bin/pytest -q
 ```
 
-Fixture tes akan mereset schema lalu menjalankan `alembic upgrade head` secara otomatis. Cakupan tes meliputi:
+Fixture tes mereset schema lalu menjalankan `alembic upgrade head` secara otomatis. Cakupan tes meliputi:
 
-- Unit: keamanan OTP, konfigurasi, validasi input.
-- Integration: autentikasi, profil, discovery, like/pass, matching mutual dan duplikat, blokir, report, moderasi, administrasi.
-- Functional: alur bot lengkap dari `/start`, verifikasi, wizard profil, edit profil, pengaturan, discovery, like, match, notifikasi, unmatch, block, report, hingga aksi admin.
+- Unit: konfigurasi, password hash Admin Bot, sesi/login/lockout admin, validasi profil, filter discovery, normalisasi username.
+- Integration: pengajuan dan keputusan Campus Outfit, expiry/cleanup evidence, profil, filter discovery, like/pass, catatan Love + Note, matching mutual dan duplikat, reveal username otomatis, unmatch/block, report, moderasi, administrasi, audit log, pencarian/detail pengguna, dan penghapusan akun.
+- Functional: alur Public Bot dari `/start` hingga Love + Note/match/unmatch/block/moderation dan navigasi bernomor tanpa fitur admin, serta alur Admin Bot `@TMADMN_bot`: otorisasi admin/chat pribadi, login/logout/password deletion/lockout, dashboard, antrean review Campus Outfit dengan foto, approve/reject beralasan, notifikasi pengguna, laporan, pencarian/moderasi pengguna, aktivitas audit, dan navigasi bernomor.
 
-Lint dan format:
+Lint:
 
 ```bash
-.venv/bin/ruff check .
-.venv/bin/ruff format --check .
+.venv/bin/ruff check app scripts tests
 ```
 
 ## Data Demo Lokal (Opsional)
 
-Untuk mencoba discovery tanpa mendaftarkan akun lewat OTP:
+Untuk mencoba discovery tanpa mengajukan verifikasi Campus Outfit:
 
 ```bash
 python -m scripts.seed_demo
 ```
 
-Script ini hanya untuk development/testing, memasukkan empat akun demo terverifikasi dengan `photo_file_id` placeholder, dan aman dijalankan ulang. Karena foto placeholder tidak valid di Telegram, bot akan menampilkan profil dalam bentuk teks.
+Script ini hanya untuk development/testing, memasukkan empat akun demo berstatus Campus Outfit `APPROVED` dengan `photo_file_id` placeholder, dan aman dijalankan ulang. Karena foto placeholder tidak valid di Telegram, bot menampilkan profil dalam bentuk teks.
 
 ## Perintah dan Menu Bot
 
-- `/start` memulai atau melanjutkan pendaftaran.
-- Menu utama: Cari Profil, Profil Saya, Match Saya, Pengaturan.
-- Panel admin (hanya untuk `ADMIN_TELEGRAM_IDS`): `/admin`, `/reports`, `/restore <telegram_id>`.
+- `/start` memulai atau melanjutkan onboarding berdasarkan status Campus Outfit/profil.
+- `/status` mengecek status verifikasi Campus Outfit.
+- Menu utama bernomor: 1 Cari Profil, 2 Filter Pencarian, 3 Profil Saya, 4 Match Saya, 5 Daftar Blokir, 6 Pengaturan. Angka hanya diproses saat berada di state menu, bukan di tengah input teks.
+- Public Bot tidak memiliki perintah atau callback admin.
+- Admin Bot `@TMADMN_bot` (hanya chat pribadi `ADMIN_TELEGRAM_IDS`): `/start` atau `/login` meminta password, `/logout` mengakhiri sesi. Mengetik password saat login akan menghapus pesan password setelah diverifikasi. Setelah login: `/menu` atau `/admin` membuka menu bernomor 1 Dashboard, 2 Verifikasi Campus Outfit, 3 Laporan, 4 Manajemen Pengguna, 5 Aktivitas Admin. `/cancel` membatalkan input alasan penolakan atau pencarian pengguna.
 
 ## Backup Database
 
@@ -245,11 +257,11 @@ Script menulis dump custom-format ke `backups/telmatch_<timestamp>.dump`, memver
 ./scripts/restore_database.sh backups/telmatch_<timestamp>.dump --yes
 ```
 
-Script restore menghentikan bot, memverifikasi backup, menjalankan restore dalam satu transaksi, lalu menyalakan bot kembali. Prosedur lengkap dan peringatan keamanan dijelaskan di [docs/deployment.md](docs/deployment.md). Jangan menjalankan restore ke database production tanpa backup terbaru dan verifikasi berkala di environment terpisah.
+Script restore menghentikan bot, memverifikasi backup, menjalankan restore dalam satu transaksi, lalu menyalakan bot kembali. Backup database tidak mencakup evidence Campus Outfit sementara di volume `campus_outfit_private`; evidence memang dirancang berumur pendek dan dihapus setelah keputusan/expiry. Jangan menyalin evidence ke backup publik.
 
 ## Dokumentasi
 
-- [docs/architecture.md](docs/architecture.md) - arsitektur modular monolith, alur data, dan batasan.
+- [docs/architecture.md](docs/architecture.md) - arsitektur modular monolith, modul, dan alur data.
 - [docs/database-design.md](docs/database-design.md) - entity, relasi, constraint, index, dan migrasi.
 - [docs/requirements.md](docs/requirements.md) - requirement fungsional/non-fungsional dan batas MVP.
 - [docs/privacy-policy.md](docs/privacy-policy.md) - data yang dikumpulkan, visibilitas, retensi, dan penghapusan.
@@ -257,10 +269,11 @@ Script restore menghentikan bot, memverifikasi backup, menjalankan restore dalam
 
 ## Troubleshooting
 
-- **Startup gagal karena konfigurasi**: periksa pesan validasi Pydantic. Variabel wajib (`BOT_TOKEN`, `DATABASE_URL`, `SECRET_KEY`, `ALLOWED_EMAIL_DOMAINS`) harus terisi; `EMAIL_BACKEND=console` ditolak di production.
+- **Startup gagal karena konfigurasi**: periksa pesan validasi Pydantic. Variabel wajib (`BOT_TOKEN`, `DATABASE_URL`) harus terisi; `FACULTIES` tidak boleh kosong.
 - **Bot tidak merespons**: pastikan proses berjalan, token benar, dan tidak ada instance lain yang memakai token yang sama dengan long polling.
-- **OTP tidak terkirim**: periksa log `otp_email_delivery_failed`, kredensial/port SMTP, koneksi keluar, dan batas penyedia. Pengguna dapat meminta ulang setelah cooldown; permintaan per jam dibatasi `OTP_MAX_REQUESTS_PER_HOUR`.
-- **Email domain ditolak**: pastikan domain email pengguna ada di `ALLOWED_EMAIL_DOMAINS` tanpa `@`, dipisahkan koma.
+- **Campus Outfit ditolak/terhapus**: pengguna melihat status dan alasan penolakan melalui `/status`, lalu dapat memilih Ajukan Ulang. Pengajuan yang melewati `CAMPUS_OUTFIT_PENDING_TTL_HOURS` otomatis ditolak.
+- **Foto Campus Outfit tidak dapat disimpan**: periksa permission/tulisan direktori `CAMPUS_OUTFIT_PRIVATE_DIR`, kapasitas disk, dan ukuran file terhadap `CAMPUS_OUTFIT_MAX_PHOTO_BYTES`. Jangan pernah menaruh direktori ini di web root.
+- **Username Telegram tidak tampil di match**: username otomatis ditampilkan saat match aktif bila tersedia. Pastikan pengguna memiliki username Telegram dan match berstatus aktif; pengguna tanpa username tidak memiliki tautan chat. Setelah Unmatch atau Block, username dan tautan disembunyikan.
 - **Migrasi gagal**: periksa `DATABASE_URL`, pastikan PostgreSQL berjalan dan user memiliki izin membuat tabel. Jangan mengubah schema production secara manual.
 - **Docker Compose gagal start**: pastikan `POSTGRES_PASSWORD` terisi di `.env` dan Docker Engine + Compose plugin tersedia. Port database sengaja tidak dipublikasikan ke host.
 - **Test gagal koneksi database**: siapkan PostgreSQL khusus tes, buat database `telmatch_test`, dan set `TEST_DATABASE_URL`. Jangan arahkan ke database production karena fixture mereset schema.
@@ -268,9 +281,10 @@ Script restore menghentikan bot, memverifikasi backup, menjalankan restore dalam
 
 ## Batasan Implementasi Saat Ini
 
-- Verifikasi membuktikan akses ke kotak masuk email, bukan status aktif mahasiswa. Sistem tidak meminta KTM, KTP, NIM, atau kredensial portal kampus.
-- Discovery belum memfilter berdasarkan gender karena keputusan produk tersebut belum ditetapkan.
-- Chat anonim/relay belum diimplementasikan; match hanya membuka informasi profil yang memang ditampilkan di discovery.
-- FSM disimpan di memori proses. Restart bot akan menghapus state percakapan yang sedang berjalan, tetapi data bisnis tetap tersimpan di PostgreSQL; pengguna dapat mengulang langkah melalui `/start` atau menu.
+- Verifikasi Campus Outfit manual membuktikan pengajuan foto Campus Outfit telah ditinjau admin; ini bukan integrasi SSO atau verifikasi otomatis status mahasiswa aktif.
+- Admin Bot memakai FSM in-memory untuk input alasan penolakan/pencarian dan menyimpan sesi login di memori proses; restart proses menghapus state dan sesi yang belum selesai sehingga admin perlu login ulang, tetapi keputusan yang sudah tersimpan tetap ada di PostgreSQL.
+- Login Admin Bot memakai password Argon2id yang diverifikasi di luar event loop dengan sesi berbatas waktu dan lockout percobaan gagal. Sesi disimpan di memori proses terpisah dan tidak dibagikan antar-replika proses Admin Bot.
+- Filter discovery mencakup fakultas, angkatan, gender, dan preferensi yang dipilih pengguna; tidak ada aturan kompatibilitas gender lain di luar filter tersebut.
+- Chat anonim/relay belum diimplementasikan; match aktif membuka username dan tautan chat Telegram secara otomatis bila username tersedia.
+- FSM disimpan di memori proses. Restart bot menghapus state percakapan yang sedang berjalan, tetapi data bisnis dan evidence yang sudah tersimpan tetap ada di PostgreSQL/private storage; pengguna dapat mengulang langkah melalui `/start`.
 - Belum ada antarmuka web atau aplikasi mobile terpisah.
-- Metrik produksi/analytics lanjutan dan microservices sengaja tidak disertakan.

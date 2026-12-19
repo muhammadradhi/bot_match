@@ -6,7 +6,8 @@ from datetime import UTC, datetime
 from functools import lru_cache
 from typing import Annotated, Literal
 
-from pydantic import EmailStr, SecretStr, field_validator, model_validator
+from argon2 import extract_parameters
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from app.core.constants import DEFAULT_FACULTIES
@@ -25,28 +26,14 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
 
     bot_token: SecretStr
+    admin_bot_token: SecretStr | None = None
     database_url: str
-    secret_key: SecretStr
-
-    allowed_email_domains: Annotated[list[str], NoDecode]
-    email_backend: Literal["smtp", "console"] = "smtp"
-
-    smtp_host: str | None = None
-    smtp_port: int = 587
-    smtp_username: str | None = None
-    smtp_password: SecretStr | None = None
-    smtp_from_email: EmailStr | None = None
-    smtp_from_name: str = "TelMatch"
-    smtp_starttls: bool = True
-    smtp_use_tls: bool = False
-    smtp_timeout_seconds: int = 15
-
-    otp_ttl_seconds: int = 300
-    otp_max_attempts: int = 5
-    otp_resend_cooldown_seconds: int = 60
-    otp_max_requests_per_hour: int = 10
 
     admin_telegram_ids: Annotated[list[int], NoDecode] = []
+    admin_bot_password_hash: SecretStr | None = None
+    admin_bot_session_ttl_minutes: int = 15
+    admin_bot_max_login_attempts: int = 5
+    admin_bot_lockout_minutes: int = 15
     discovery_page_size: int = 1
     like_max_per_minute: int = 30
     report_max_per_hour: int = 10
@@ -56,49 +43,48 @@ class Settings(BaseSettings):
     academic_year_max: int = 0
     faculties: Annotated[list[str], NoDecode] = DEFAULT_FACULTIES
 
+    # Campus Outfit verification. Evidence is kept only in private app storage
+    # for the configured review window, then deleted. Pending submissions older
+    # than the TTL are automatically rejected and their evidence is removed.
+    campus_outfit_pending_ttl_hours: int = 72
+    campus_outfit_private_dir: str = "var/private/campus_outfit"
+    campus_outfit_max_photo_bytes: int = 5 * 1024 * 1024
+
+    @field_validator("database_url")
+    @classmethod
+    def _validate_database_url(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("DATABASE_URL must not be empty")
+        return cleaned
+
+    @field_validator("admin_bot_password_hash", mode="before")
+    @classmethod
+    def _validate_admin_password_hash(cls, value: object) -> object:
+        if value is None:
+            return None
+        raw = value.get_secret_value() if isinstance(value, SecretStr) else str(value)
+        cleaned = raw.strip()
+        if not cleaned:
+            return None
+        if not cleaned.startswith("$argon2id$"):
+            raise ValueError("ADMIN_BOT_PASSWORD_HASH must be an Argon2id hash")
+        try:
+            extract_parameters(cleaned)
+        except Exception as exc:  # noqa: BLE001 - never echo the hash value
+            raise ValueError("ADMIN_BOT_PASSWORD_HASH is not a valid Argon2id hash") from exc
+        return cleaned
+
     @field_validator(
-        "smtp_host",
-        "smtp_username",
-        "smtp_password",
-        "smtp_from_email",
-        mode="before",
+        "admin_bot_session_ttl_minutes",
+        "admin_bot_max_login_attempts",
+        "admin_bot_lockout_minutes",
     )
     @classmethod
-    def _empty_smtp_to_none(cls, value: object) -> object:
-        if isinstance(value, str) and not value.strip():
-            return None
-        return value
-
-    @field_validator("smtp_from_name", mode="before")
-    @classmethod
-    def _normalize_smtp_from_name(cls, value: object) -> object:
-        if value is None:
-            return "TelMatch"
-        if not isinstance(value, str):
-            return value
-        name = value.strip()
-        if "\r" in name or "\n" in name:
-            raise ValueError("SMTP_FROM_NAME must not contain line breaks")
-        return name or "TelMatch"
-
-    @field_validator("smtp_timeout_seconds")
-    @classmethod
-    def _validate_smtp_timeout(cls, value: int) -> int:
+    def _validate_admin_auth_limits(cls, value: int) -> int:
         if value <= 0:
-            raise ValueError("SMTP_TIMEOUT_SECONDS must be positive")
+            raise ValueError("Admin bot session and login limits must be positive")
         return value
-
-    @field_validator("allowed_email_domains", mode="before")
-    @classmethod
-    def _parse_domains(cls, value: object) -> object:
-        if isinstance(value, str):
-            items = value.split(",")
-        elif isinstance(value, list):
-            items = value
-        else:
-            return value
-        cleaned = [str(item).strip().lower().lstrip("@") for item in items if str(item).strip()]
-        return cleaned
 
     @field_validator("admin_telegram_ids", mode="before")
     @classmethod
@@ -128,6 +114,13 @@ class Settings(BaseSettings):
             return value
         return [str(item).strip() for item in items if str(item).strip()]
 
+    @field_validator("faculties")
+    @classmethod
+    def _validate_faculties(cls, value: list[str]) -> list[str]:
+        if not value:
+            raise ValueError("FACULTIES must not be empty")
+        return value
+
     @field_validator("academic_years", mode="before")
     @classmethod
     def _parse_academic_years(cls, value: object) -> object:
@@ -139,55 +132,53 @@ class Settings(BaseSettings):
             return value
         return [int(str(item).strip()) for item in items if str(item).strip()]
 
-    @field_validator("secret_key")
+    @field_validator("academic_years")
     @classmethod
-    def _validate_secret_key(cls, value: SecretStr) -> SecretStr:
-        if len(value.get_secret_value()) < 16:
-            raise ValueError("SECRET_KEY must be at least 16 characters long")
+    def _validate_academic_years(cls, value: list[int]) -> list[int]:
+        if any(year <= 0 for year in value):
+            raise ValueError("ACADEMIC_YEARS must contain positive years")
         return value
 
-    @field_validator("smtp_port")
+    @field_validator("academic_year_max")
     @classmethod
-    def _validate_smtp_port(cls, value: int) -> int:
-        if not 1 <= value <= 65535:
-            raise ValueError("SMTP_PORT must be between 1 and 65535")
-        return value
-
-    @model_validator(mode="after")
-    def _validate_combined(self) -> Settings:
-        if not self.allowed_email_domains:
-            raise ValueError("ALLOWED_EMAIL_DOMAINS must contain at least one domain")
-        if not self.faculties:
-            raise ValueError("FACULTIES must contain at least one option")
-        if self.email_backend == "smtp":
-            if not self.smtp_host:
-                raise ValueError("SMTP_HOST is required when EMAIL_BACKEND=smtp")
-            if not self.smtp_from_email:
-                raise ValueError("SMTP_FROM_EMAIL is required when EMAIL_BACKEND=smtp")
-            if self.smtp_starttls and self.smtp_use_tls:
-                raise ValueError("SMTP_STARTTLS and SMTP_USE_TLS cannot both be enabled")
-            if self.app_env == "production" and not (self.smtp_starttls or self.smtp_use_tls):
-                raise ValueError("SMTP_STARTTLS or SMTP_USE_TLS must be enabled in production")
-            has_username = bool(self.smtp_username)
-            has_password = self.smtp_password is not None and bool(
-                self.smtp_password.get_secret_value()
-            )
-            if has_username != has_password:
-                raise ValueError("SMTP_USERNAME and SMTP_PASSWORD must be set together")
-        if self.app_env == "production" and self.email_backend == "console":
-            raise ValueError("EMAIL_BACKEND=console is not allowed in production")
-        if self.academic_year_max and self.academic_year_max < self.academic_year_min:
+    def _validate_academic_year_max(cls, value: int, info) -> int:
+        if value < 0:
+            raise ValueError("ACADEMIC_YEAR_MAX must not be negative")
+        minimum = info.data.get("academic_year_min")
+        if value and minimum is not None and value < minimum:
             raise ValueError("ACADEMIC_YEAR_MAX must be >= ACADEMIC_YEAR_MIN")
-        return self
+        return value
 
-    @property
-    def resolved_academic_year_max(self) -> int:
-        return self.academic_year_max or datetime.now(UTC).year
+    @field_validator("campus_outfit_pending_ttl_hours")
+    @classmethod
+    def _validate_campus_outfit_ttl(cls, value: int) -> int:
+        if value <= 0:
+            raise ValueError("CAMPUS_OUTFIT_PENDING_TTL_HOURS must be positive")
+        return value
+
+    @field_validator("campus_outfit_max_photo_bytes")
+    @classmethod
+    def _validate_campus_outfit_photo_size(cls, value: int) -> int:
+        if value <= 0:
+            raise ValueError("CAMPUS_OUTFIT_MAX_PHOTO_BYTES must be positive")
+        return value
+
+    @field_validator("campus_outfit_private_dir")
+    @classmethod
+    def _validate_campus_outfit_private_dir(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("CAMPUS_OUTFIT_PRIVATE_DIR must not be empty")
+        return cleaned
 
     def valid_academic_years(self) -> list[int]:
         if self.academic_years:
             return sorted(set(self.academic_years))
         return list(range(self.academic_year_min, self.resolved_academic_year_max + 1))
+
+    @property
+    def resolved_academic_year_max(self) -> int:
+        return self.academic_year_max or datetime.now(UTC).year
 
     def is_admin(self, telegram_id: int) -> bool:
         return telegram_id in self.admin_telegram_ids
@@ -204,6 +195,14 @@ class DatabaseSettings(BaseSettings):
     )
 
     database_url: str
+
+    @field_validator("database_url")
+    @classmethod
+    def _validate_database_url(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("DATABASE_URL must not be empty")
+        return cleaned
 
 
 @lru_cache

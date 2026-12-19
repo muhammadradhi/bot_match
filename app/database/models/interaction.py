@@ -23,6 +23,10 @@ class Like(Base):
     __table_args__ = (
         UniqueConstraint("sender_id", "receiver_id", name="uq_likes_sender_receiver"),
         CheckConstraint("sender_id <> receiver_id", name="no_self_like"),
+        CheckConstraint(
+            "note IS NULL OR (char_length(note) BETWEEN 1 AND 200)",
+            name="like_note_length",
+        ),
         Index("ix_likes_receiver_id", "receiver_id"),
     )
 
@@ -33,6 +37,7 @@ class Like(Base):
     receiver_id: Mapped[int] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
+    note: Mapped[str | None] = mapped_column(String(200), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

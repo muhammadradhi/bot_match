@@ -8,32 +8,44 @@ Aplikasi dirancang untuk berjalan di VM cloud free-tier dengan Docker Compose (s
 
 ```text
 Telegram Bot API
-      ^
-      | long polling (outbound)
-      |
-  [bot container] --private network--> [db container: PostgreSQL]
-                                             |
-                                             v
-                                    volume postgres_data (persisten)
+      ^                         ^
+      | long polling (outbound) | long polling (outbound)
+      |                         |
+  [bot container]         [admin_bot container]
+  Public Bot              @TMADMN_bot
+      |                         |
+      | private network         |
+      +------------+------------+
+                   |
+                   |--> volume campus_outfit_private (evidence sementara)
+                   v
+             [db container: PostgreSQL]
+                   |
+                   v
+             volume postgres_data (persisten)
 ```
 
-- Hanya service `bot` yang mengakses Telegram.
+- Dua service bot mengakses Telegram dengan token berbeda: `bot` memakai `BOT_TOKEN` (Public Bot dan pengirim notifikasi), `admin_bot` memakai `ADMIN_BOT_TOKEN` (hanya polling update admin). Keduanya berbagi database dan private evidence volume.
+- Admin Bot memakai token Public Bot hanya untuk mengirim notifikasi hasil keputusan/moderasi; notifikasi gagal tidak membatalkan keputusan yang sudah committed.
 - PostgreSQL tidak mempublikasikan port ke host; hanya dapat diakses melalui network internal Compose.
 - Konfigurasi sensitif diberikan melalui `.env`, bukan di dalam image.
-- Volume persisten menyimpan data PostgreSQL.
+- Volume `postgres_data` menyimpan data PostgreSQL.
+- Volume `campus_outfit_private` menyimpan evidence Campus Outfit sementara dan tidak ikut backup database. Evidence dihapus setelah keputusan/expiry secara event-driven: saat startup bot, pemeriksaan status, pengajuan baru, dan pembukaan daftar review admin. Tidak ada scheduler berkala; evidence sisa yang belum terhapus dibersihkan pada pemicu berikutnya atau oleh operator.
 
 ## Prasyarat
 
 - VM Linux dengan Docker Engine dan Docker Compose plugin.
-- Bot token dari `@BotFather`.
-- Kredensial SMTP untuk production (pengiriman OTP).
-- Domain email institusional yang diizinkan.
-- Untuk production, akses keluar HTTPS ke Telegram API dan koneksi SMTP keluar.
+- Dua bot token dari `@BotFather`: `BOT_TOKEN` untuk Public Bot dan `ADMIN_BOT_TOKEN` untuk Admin Bot `@TMADMN_bot`.
+- Daftar `ADMIN_TELEGRAM_IDS` yang tidak kosong untuk Admin Bot.
+- Hash password Argon2id `ADMIN_BOT_PASSWORD_HASH` untuk login Admin Bot, dibuat interaktif dengan `python -m app.admin_bot.password_hash`.
+- PostgreSQL 16 (image Compose) dan penyimpanan volume yang cukup.
+- Akses keluar HTTPS ke Telegram API (long polling).
+- Tidak ada kebutuhan SMTP/email atau `SECRET_KEY`.
 
 ## File Deployment
 
-- `deployment/Dockerfile`: image Python 3.12 slim, pengguna non-root `app`, menjalankan `python -m app.main`.
-- `deployment/docker-compose.yml`: service `db` dan `bot`, healthcheck `pg_isready`, restart `unless-stopped`, volume `postgres_data`, network internal `backend`.
+- `deployment/Dockerfile`: image Python 3.12 slim, pengguna non-root `app`, membuat direktori private `/srv/telmatch/var/private/campus_outfit` dengan owner `app`; default command `python -m app.main`, sedangkan service Admin Bot menjalankan `python -m app.admin_bot.main`.
+- `deployment/docker-compose.yml`: service `db`, `bot` (Public Bot), dan `admin_bot` (`@TMADMN_bot`), healthcheck `pg_isready` dan healthcheck proses `bot`, restart `unless-stopped`, volume `postgres_data` dan `campus_outfit_private`, network internal `backend`. `admin_bot` menunggu `db` sehat dan `bot` sehat agar migrasi selesai sebelum polling.
 - `.env.example`: template konfigurasi. Salin menjadi `.env` di root proyek.
 
 ## Langkah Deployment
@@ -50,48 +62,46 @@ Telegram Bot API
 
    ```env
    APP_ENV=production
-   BOT_TOKEN=<token asli>
-   SECRET_KEY=<nilai acak panjang>
-   ALLOWED_EMAIL_DOMAINS=<domain institusional>
-   EMAIL_BACKEND=smtp
-   SMTP_HOST=<host smtp>
-   SMTP_PORT=587
-   SMTP_USERNAME=<user smtp>
-   SMTP_PASSWORD=<password smtp>
-   SMTP_FROM_EMAIL=<alamat pengirim>
-   SMTP_FROM_NAME=TelMatch
-   SMTP_STARTTLS=true
-   SMTP_USE_TLS=false
-   SMTP_TIMEOUT_SECONDS=15
-   ADMIN_TELEGRAM_IDS=<telegram id admin, dipisahkan koma>
-   ```
-
-   Catatan: `APP_ENV=production` menolak `EMAIL_BACKEND=console` dan mewajibkan minimal satu mode TLS SMTP (`SMTP_STARTTLS` atau `SMTP_USE_TLS`). Gunakan port 587 dengan STARTTLS atau port 465 dengan implicit TLS (`SMTP_STARTTLS=false`, `SMTP_USE_TLS=true`). `SMTP_USERNAME` dan `SMTP_PASSWORD` harus diisi berpasangan. Jangan memakai password email pribadi; gunakan kredensial layanan/penyedia yang diotorisasi. Untuk Outlook/Microsoft 365 kampus, pastikan admin mengizinkan SMTP AUTH atau gunakan penyedia email transaksional dengan domain pengirim terverifikasi.
-
-5. Wajib atur kredensial database Compose melalui `.env`:
-
-   ```env
+   BOT_TOKEN=<token Public Bot asli>
+   ADMIN_BOT_TOKEN=<token Admin Bot @TMADMN_bot asli>
+   ADMIN_BOT_PASSWORD_HASH=<hash Argon2id dari python -m app.admin_bot.password_hash>
    POSTGRES_USER=telmatch
    POSTGRES_PASSWORD=<password kuat>
    POSTGRES_DB=telmatch
+   ADMIN_TELEGRAM_IDS=<telegram id admin, dipisahkan koma>
    ```
 
-   Compose menolak start jika `POSTGRES_PASSWORD` kosong. Compose membentuk `DATABASE_URL` internal untuk container bot dari nilai-nilai ini; nilai `DATABASE_URL` di `.env` dipakai untuk akses dari host (misalnya migrasi manual).
+   Opsional yang umum diatur:
 
-6. Jalankan:
+   ```env
+   ADMIN_BOT_SESSION_TTL_MINUTES=15
+   ADMIN_BOT_MAX_LOGIN_ATTEMPTS=5
+   ADMIN_BOT_LOCKOUT_MINUTES=15
+   CAMPUS_OUTFIT_PENDING_TTL_HOURS=72
+   CAMPUS_OUTFIT_MAX_PHOTO_BYTES=5242880
+   ACADEMIC_YEAR_MIN=2018
+   ACADEMIC_YEAR_MAX=2026
+   FACULTIES=Fakultas Teknik Elektro,Fakultas Informatika,Fakultas Rekayasa Industri,Fakultas Ekonomi dan Bisnis,Fakultas Komunikasi dan Bisnis,Fakultas Ilmu Terapan,Fakultas Industri Kreatif
+   ```
+
+   Compose selalu memakai path container `CAMPUS_OUTFIT_PRIVATE_DIR=/srv/telmatch/var/private/campus_outfit` yang terpasang ke volume `campus_outfit_private`; nilai `CAMPUS_OUTFIT_PRIVATE_DIR` di `.env` tidak mengubah mount container.
+
+5. Jalankan:
 
    ```bash
    docker compose --env-file .env -f deployment/docker-compose.yml up --build -d
    ```
 
-   Command container bot menjalankan `alembic upgrade head` lalu `python -m app.main`.
+   Container `bot` menjalankan `alembic upgrade head` lalu `python -m app.main`; container `admin_bot` menunggu `bot` sehat lalu menjalankan `python -m app.admin_bot.main`. Jika `ADMIN_BOT_TOKEN` hilang, `ADMIN_TELEGRAM_IDS` kosong, atau `ADMIN_BOT_PASSWORD_HASH` kosong/tidak valid, Admin Bot gagal start dengan pesan jelas tanpa menghentikan Public Bot.
 
-7. Periksa status dan log:
+6. Periksa status dan log:
 
    ```bash
    docker compose --env-file .env -f deployment/docker-compose.yml ps
-   docker compose --env-file .env -f deployment/docker-compose.yml logs -f bot
+   docker compose --env-file .env -f deployment/docker-compose.yml logs -f bot admin_bot
    ```
+
+7. Pastikan volume `campus_outfit_private` dapat ditulis oleh user `app` di container bot dan admin_bot. Jangan mengubah permission menjadi world-readable dan jangan mengekspos direktori evidence melalui web server.
 
 ## Migrasi Database
 
@@ -101,7 +111,15 @@ Bot menjalankan migrasi otomatis saat start. Untuk menjalankan manual:
 docker compose --env-file .env -f deployment/docker-compose.yml run --rm bot alembic upgrade head
 ```
 
-Jangan mengubah schema production secara manual. Perubahan schema harus melalui file migrasi Alembic dan diuji terlebih dahulu.
+Jangan mengubah schema production secara manual. Perubahan schema harus melalui file migrasi Alembic dan diuji terlebih dahulu. Migrasi Phase 1 sebelumnya membuat tabel `ktm_verifications` dan menghapus `email_verifications`; `c1d2e3f4a5b6_campus_outfit_verification.py` membuat `campus_outfit_verifications` dan menghapus `ktm_verifications` tanpa backfill, sehingga semua akun lama wajib verifikasi Campus Outfit baru. Migrasi Phase 2 `e5f6a7b8c9d0_admin_audit_logs.py` menambahkan tabel `admin_audit_logs` untuk riwayat keputusan dan moderasi admin. Migrasi `f6a7b8c9d0e1_love_note_contact_reveal.py` menambahkan `likes.note` dengan batas 200 karakter dan menghapus kolom consent kontak dari `matches`.
+
+## Review Campus Outfit dan Operasi Admin Bot
+
+Admin membuka chat pribadi dengan `@TMADMN_bot`, mengirim `/start` atau `/login`, lalu memasukkan password admin sebagai pesan teks. Bot menghapus pesan password setelah verifikasi; password diverifikasi sebagai Argon2id terhadap `ADMIN_BOT_PASSWORD_HASH`, sesi berlaku sesuai `ADMIN_BOT_SESSION_TTL_MINUTES`, dan percobaan gagal dibatasi `ADMIN_BOT_MAX_LOGIN_ATTEMPTS` dengan lockout `ADMIN_BOT_LOCKOUT_MINUTES`. Setelah login, `/menu` atau `/admin` menampilkan menu bernomor 1-5.
+
+Pilih **2. Verifikasi Campus Outfit** untuk membuka antrean `PENDING_REVIEW`; admin dapat membuka detail beserta foto evidence, lalu memilih **Setujui** atau **Tolak** dengan alasan. Keputusan memakai `AdministrationService`/`VerificationService`: status di-commit dengan row lock sebelum evidence dihapus, `storage_key` dikosongkan setelah penghapusan berhasil, dan kegagalan hapus dipertahankan untuk retry. Pengguna menerima notifikasi melalui token Public Bot; kegagalan notifikasi tidak membatalkan keputusan. Pengajuan yang melewati `CAMPUS_OUTFIT_PENDING_TTL_HOURS` otomatis ditolak dan evidence dihapus.
+
+Menu Admin Bot lainnya: **1. Dashboard** (statistik), **3. Laporan** (filter terbuka/ditindak/ditolak, detail, suspend/ban/tolak), **4. Manajemen Pengguna** (cari via Telegram ID/nama profil, detail, suspend/ban/restore), dan **5. Aktivitas Admin** (riwayat `admin_audit_logs`). Semua akses dibatasi ke chat pribadi `ADMIN_TELEGRAM_IDS` dan sesi login yang masih berlaku, dengan pengecekan ulang di service. Aksi yang sudah tersimpan tidak boleh dianggap gagal hanya karena notifikasi Telegram gagal. `/logout` mengakhiri sesi; restart proses Admin Bot juga menghapus semua sesi di memori sehingga admin perlu login ulang.
 
 ## Operasional
 
@@ -109,6 +127,7 @@ Jangan mengubah schema production secara manual. Perubahan schema harus melalui 
 
 ```bash
 docker compose --env-file .env -f deployment/docker-compose.yml restart bot
+docker compose --env-file .env -f deployment/docker-compose.yml restart admin_bot
 # atau seluruh layanan
 docker compose --env-file .env -f deployment/docker-compose.yml restart
 ```
@@ -116,16 +135,16 @@ docker compose --env-file .env -f deployment/docker-compose.yml restart
 ### Melihat log
 
 ```bash
-docker compose --env-file .env -f deployment/docker-compose.yml logs --tail=200 bot
+docker compose --env-file .env -f deployment/docker-compose.yml logs --tail=200 bot admin_bot
 ```
 
-Log berbentuk JSON terstruktur. Jangan menyalin log yang memuat OTP development atau rahasia ke tempat publik.
+Log berbentuk JSON terstruktur. Jangan menyalin log yang memuat rahasia atau data sensitif ke tempat publik. Isi foto Campus Outfit dan `file_id` evidence tidak dicatat; `storage_key` hanya dicatat saat cleanup gagal.
 
 ### Update aplikasi
 
 ```bash
 # setelah menarik perubahan kode
-docker compose --env-file .env -f deployment/docker-compose.yml up --build -d bot
+docker compose --env-file .env -f deployment/docker-compose.yml up --build -d bot admin_bot
 ```
 
 Migrasi dijalankan lagi sebelum bot start; migrasi Alembic yang sudah diterapkan bersifat idempotent untuk versi yang sama.
@@ -136,7 +155,7 @@ Migrasi dijalankan lagi sebelum bot start; migrasi Alembic yang sudah diterapkan
 docker compose --env-file .env -f deployment/docker-compose.yml down
 ```
 
-Jangan gunakan `down -v` kecuali benar-benar ingin menghapus volume data PostgreSQL.
+Jangan gunakan `down -v` kecuali benar-benar ingin menghapus volume data PostgreSQL dan evidence Campus Outfit.
 
 ## Backup
 
@@ -148,6 +167,8 @@ Script `scripts/backup_database.sh` menjalankan `pg_dump --format=custom` di dal
 
 Script membaca `POSTGRES_USER` dan `POSTGRES_DB` dari environment container `db`, sehingga tetap mengikuti kredensial Compose yang dikonfigurasi di `.env`. Script menulis ke file sementara, memverifikasi arsip dengan `pg_restore --list`, lalu memindahkan hasil final dengan permission `600`. Simpan file backup di luar server/volume utama bila memungkinkan, batasi akses, dan terapkan retensi berkala. Kredensial backup tidak boleh disimpan di source control.
 
+Backup hanya mencakup database. Evidence Campus Outfit di volume `campus_outfit_private` tidak dibackup karena bersifat sementara dan sensitif; jangan menyalin volume tersebut ke backup publik. Jika evidence gagal dihapus karena kegagalan storage, operator perlu menangani file yatim sesuai prosedur keamanan.
+
 Contoh jadwal cron harian di server (sesuaikan path):
 
 ```cron
@@ -155,8 +176,6 @@ Contoh jadwal cron harian di server (sesuaikan path):
 ```
 
 ### Verifikasi Integritas Backup
-
-Periksa daftar isi file dump:
 
 ```bash
 docker compose --env-file .env -f deployment/docker-compose.yml exec -T db \
@@ -167,7 +186,7 @@ Backup belum dianggap lengkap sebelum prosedur restore pernah diuji.
 
 ## Restore
 
-Gunakan script restore yang menolak berjalan tanpa konfirmasi eksplisit, memverifikasi arsip lebih dulu, menghentikan bot, menjalankan restore dalam satu transaksi, dan menyalakan bot kembali hanya jika restore sukses:
+Script restore menolak berjalan tanpa konfirmasi eksplisit, memverifikasi arsip lebih dulu, menghentikan bot, menjalankan restore dalam satu transaksi, dan menyalakan bot kembali hanya jika restore sukses:
 
 ```bash
 ./scripts/restore_database.sh backups/telmatch_YYYYMMDDTHHMMSSZ.dump --yes
@@ -186,18 +205,22 @@ docker compose --env-file .env -f deployment/docker-compose.yml exec -T db \
 docker compose --env-file .env -f deployment/docker-compose.yml start bot
 ```
 
-Jika database target kosong, `--clean --if-exists` tetap aman. Jika restore gagal, bot tetap berhenti dan transaksi dibatalkan. Setelah restore, verifikasi dengan `/admin` (jumlah pengguna/profil) dan uji alur bot. Uji restore ini secara berkala di environment terpisah, bukan langsung ke production.
+Jika database target kosong, `--clean --if-exists` tetap aman. Jika restore gagal, bot tetap berhenti dan transaksi dibatalkan. Setelah restore, login ke Admin Bot `@TMADMN_bot` dan buka **Dashboard** untuk memverifikasi jumlah pengguna/profil/Campus Outfit, lalu uji alur bot. Uji restore ini secara berkala di environment terpisah, bukan langsung ke production.
 
 ## Keamanan Deployment
 
-- Jangan pernah meng-commit `.env` atau backup berisi data pribadi.
+- Jangan pernah meng-commit `.env`, evidence Campus Outfit, atau backup berisi data pribadi.
 - Batasi akses SSH dan file `.env` (misalnya permission `600`).
 - Jangan mempublikasikan port PostgreSQL 5432 ke internet.
-- Gunakan password database yang kuat dan kredensial SMTP khusus.
-- Pastikan `APP_ENV=production` dan `EMAIL_BACKEND=smtp` di production, serta mode TLS SMTP aktif.
-- Ganti `SECRET_KEY` hanya dengan perencanaan; menggantinya membuat OTP lama tidak valid (pengguna dapat meminta OTP baru).
-- Log production tidak boleh memuat OTP plaintext.
+- Gunakan password database yang kuat.
+- Batasi `ADMIN_TELEGRAM_IDS` hanya ke admin tepercaya; jangan bagikan `ADMIN_BOT_TOKEN`, `BOT_TOKEN`, atau password Admin Bot ke pihak lain.
+- Admin Bot hanya melayani chat pribadi admin dan mewajibkan login password Argon2id dengan sesi/lockout. Jangan menambahkan handler admin ke Public Bot atau mengandalkan penyembunyian tombol saja. Jangan pernah menyimpan password plaintext di `.env`, kode, database, atau log; hanya `ADMIN_BOT_PASSWORD_HASH` yang diizinkan.
+- Pastikan `APP_ENV=production` dan volume `campus_outfit_private` hanya dapat diakses container bot/operator.
+- Terapkan `CAMPUS_OUTFIT_PENDING_TTL_HOURS` yang wajar dan pastikan evidence dihapus setelah keputusan/expiry.
+- Log production tidak boleh memuat isi foto Campus Outfit, `file_id` evidence, token bot, password admin, atau kredensial. `storage_key` hanya boleh muncul pada log kegagalan cleanup untuk keperluan operator. Admin Bot tidak mencatat isi evidence, password, atau token saat mengirim foto/notifikasi.
 
-## Keterbatasan Lingkungan Pengembangan Saat Ini
+## Keterbatasan Verifikasi Lingkungan Pengembangan
 
-Docker tidak tersedia di lingkungan pengembangan tempat kode ini dibuat, sehingga image dan Compose belum dijalankan di sana. Yang telah diverifikasi secara lokal: migrasi Alembic pada PostgreSQL sementara, seluruh test suite (unit, integration, functional), dan prosedur dump/restore PostgreSQL pada database sementara (lihat laporan verifikasi). Verifikasi Docker build, Compose, dan script backup/restore berbasis Docker perlu dilakukan di host yang memiliki Docker sebelum go-live.
+Docker tidak tersedia di lingkungan pengembangan tempat kode ini dibuat, sehingga image dan Compose belum dijalankan di sana. Verifikasi lokal yang telah dilakukan: siklus migrasi Alembic (upgrade/downgrade/upgrade) dan seluruh test suite (unit, integration, functional), termasuk cleanup evidence serta alur Admin Bot (login password Argon2id, sesi/lockout, dan navigasi bernomor). Script backup/restore berbasis Docker belum dijalankan di lingkungan ini. Verifikasi Docker build, Compose, dan script backup/restore berbasis Docker perlu dilakukan di host yang memiliki Docker sebelum go-live.
+
+Sesi login Admin Bot disimpan di memori proses. Jangan menjalankan lebih dari satu replika proses Admin Bot dengan token yang sama; restart akan menghapus sesi sehingga admin perlu login ulang.

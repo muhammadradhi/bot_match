@@ -10,7 +10,10 @@ from aiogram.types import CallbackQuery, Message, TelegramObject
 
 from app.core.constants import AccountStatus
 from app.core.logging import get_logger
-from app.modules.authentication.service import AuthenticationService
+from app.modules.authentication.service import (
+    AuthenticationService,
+    normalize_telegram_username,
+)
 
 logger = get_logger(__name__)
 
@@ -32,6 +35,15 @@ class UserContextMiddleware(BaseMiddleware):
             return None
 
         user = await self._auth_service.get_or_create_user(telegram_user.id)
+        normalized_username = normalize_telegram_username(
+            getattr(telegram_user, "username", None)
+        )
+        if user.telegram_username != normalized_username:
+            updated = await self._auth_service.update_telegram_username(
+                telegram_user.id, telegram_user.username
+            )
+            if updated is not None:
+                user = updated
         if user.account_status != AccountStatus.ACTIVE.value:
             if isinstance(event, CallbackQuery):
                 await event.answer("Akun kamu sedang tidak aktif.", show_alert=True)

@@ -1,14 +1,12 @@
-"""Data access for users and email verifications."""
+"""Data access for user accounts."""
 
 from __future__ import annotations
 
-from datetime import datetime
-
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.database.models import EmailVerification, User
+from app.database.models import CampusOutfitVerification, User
 
 
 class AuthenticationRepository:
@@ -24,11 +22,14 @@ class AuthenticationRepository:
         result = await self._session.execute(statement)
         return result.scalar_one_or_none()
 
-    async def get_user_by_id(self, user_id: int) -> User | None:
-        return await self._session.get(User, user_id)
-
-    async def get_user_by_email(self, email: str) -> User | None:
-        result = await self._session.execute(select(User).where(User.email == email))
+    async def get_user_by_id(
+        self, user_id: int, *, for_update: bool = False
+    ) -> User | None:
+        if not for_update:
+            return await self._session.get(User, user_id)
+        result = await self._session.execute(
+            select(User).where(User.id == user_id).with_for_update()
+        )
         return result.scalar_one_or_none()
 
     async def get_or_create_user(self, telegram_id: int) -> User:
@@ -36,7 +37,6 @@ class AuthenticationRepository:
             pg_insert(User)
             .values(
                 telegram_id=telegram_id,
-                email_verified=False,
                 account_status="active",
                 discovery_enabled=True,
             )
@@ -48,55 +48,14 @@ class AuthenticationRepository:
         assert user is not None
         return user
 
-    async def add_verification(self, verification: EmailVerification) -> EmailVerification:
-        self._session.add(verification)
-        await self._session.flush()
-        return verification
-
-    async def count_verifications_since(self, user_id: int, since: datetime) -> int:
+    async def list_campus_outfit_storage_keys(self, user_id: int) -> list[str]:
         result = await self._session.execute(
-            select(func.count(EmailVerification.id)).where(
-                EmailVerification.user_id == user_id,
-                EmailVerification.created_at >= since,
+            select(CampusOutfitVerification.storage_key).where(
+                CampusOutfitVerification.user_id == user_id,
+                CampusOutfitVerification.storage_key.is_not(None),
             )
         )
-        return int(result.scalar_one())
-
-    async def get_latest_verification(self, user_id: int) -> EmailVerification | None:
-        result = await self._session.execute(
-            select(EmailVerification)
-            .where(EmailVerification.user_id == user_id)
-            .order_by(EmailVerification.created_at.desc(), EmailVerification.id.desc())
-            .limit(1)
-        )
-        return result.scalar_one_or_none()
-
-    async def get_latest_active_verification(self, user_id: int) -> EmailVerification | None:
-        result = await self._session.execute(
-            select(EmailVerification)
-            .where(
-                EmailVerification.user_id == user_id,
-                EmailVerification.consumed_at.is_(None),
-            )
-            .order_by(EmailVerification.created_at.desc(), EmailVerification.id.desc())
-            .limit(1)
-        )
-        return result.scalar_one_or_none()
-
-    async def invalidate_active_verifications(
-        self, user_id: int, at: datetime, *, exclude_id: int | None = None
-    ) -> None:
-        statement = (
-            update(EmailVerification)
-            .where(
-                EmailVerification.user_id == user_id,
-                EmailVerification.consumed_at.is_(None),
-            )
-            .values(consumed_at=at)
-        )
-        if exclude_id is not None:
-            statement = statement.where(EmailVerification.id != exclude_id)
-        await self._session.execute(statement)
+        return [key for key in result.scalars().all() if key]
 
     async def delete_user(self, user_id: int) -> None:
         await self._session.execute(delete(User).where(User.id == user_id))

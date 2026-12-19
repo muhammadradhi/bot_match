@@ -7,9 +7,10 @@ from aiogram.fsm.storage.memory import MemoryStorage
 
 from app.bot.container import AppServices
 from app.bot.handlers import (
-    admin,
+    blocks,
     discovery,
     fallback,
+    filters,
     matches,
     profile,
     reports,
@@ -30,13 +31,14 @@ def create_dispatcher(app: AppServices) -> Dispatcher:
     dispatcher.callback_query.outer_middleware(middleware)
 
     dispatcher.include_routers(
-        admin.router,
         start.router,
         verification.router,
         profile.router,
         discovery.router,
+        filters.router,
         reports.router,
         matches.router,
+        blocks.router,
         settings.router,
         fallback.router,
     )

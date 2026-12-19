@@ -21,6 +21,11 @@ class User(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     telegram_id: Mapped[int] = mapped_column(BigInteger, unique=True, nullable=False)
+    # Optional Telegram username, used only to build a t.me chat link after both
+    # automatically revealed to the other user only while a match is active.
+    telegram_username: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # Legacy email fields. Retained to avoid destroying existing account data;
+    # registration no longer collects or verifies email.
     email: Mapped[str | None] = mapped_column(String(320), unique=True, nullable=True)
     email_verified: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default="false"

@@ -29,7 +29,7 @@ class Profile(Base):
     name: Mapped[str] = mapped_column(String(50), nullable=False)
     academic_year: Mapped[int] = mapped_column(Integer, nullable=False)
     faculty: Mapped[str] = mapped_column(String(120), nullable=False)
-    description: Mapped[str] = mapped_column(String(500), nullable=False)
+    description: Mapped[str | None] = mapped_column(String(500), nullable=True)
     preference: Mapped[str] = mapped_column(String(20), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()

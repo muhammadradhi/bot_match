@@ -7,9 +7,9 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
 from app.bot.container import AppServices
-from app.bot.keyboards.common import main_menu_keyboard
+from app.bot.keyboards.common import main_menu_keyboard, next_actions_keyboard
 from app.bot.keyboards.discovery import report_description_keyboard
-from app.bot.states.registration import ReportStates
+from app.bot.states.registration import MenuStates, ReportStates
 from app.bot.utils.notifications import safe_delete_message
 from app.core.constants import REPORT_CATEGORY_LABELS
 from app.core.exceptions import TelMatchError, ValidationError
@@ -36,17 +36,20 @@ async def _finish_report(
     try:
         await app.moderation_service.report_user(user.id, target_id, category, description)
     except ValidationError as exc:
-        await bot.send_message(chat_id, str(exc))
+        await bot.send_message(chat_id, str(exc), reply_markup=next_actions_keyboard())
         return False
     except TelMatchError as exc:
         await state.clear()
-        await bot.send_message(chat_id, str(exc))
+        await bot.send_message(chat_id, str(exc), reply_markup=next_actions_keyboard())
         return False
     await state.clear()
+    await state.set_state(MenuStates.main)
+    await state.set_data({})
     await bot.send_message(
         chat_id,
-        "Laporan kamu telah dikirim dan akan ditinjau oleh admin.",
-        reply_markup=main_menu_keyboard(is_admin=app.settings.is_admin(user.telegram_id)),
+        "Laporan kamu telah dikirim dan akan ditinjau oleh tim moderasi.\n\n"
+        "Ketik angka 1-6 atau tekan tombol untuk melanjutkan.",
+        reply_markup=main_menu_keyboard(),
     )
     return True
 
@@ -108,12 +111,14 @@ async def handle_report_cancel(
     callback: CallbackQuery, state: FSMContext, user: User, app: AppServices
 ) -> None:
     await state.clear()
+    await state.set_state(MenuStates.main)
+    await state.set_data({})
     await callback.answer()
     await _delete_callback_message(callback)
     await callback.bot.send_message(
         callback.from_user.id,
-        "Laporan dibatalkan.",
-        reply_markup=main_menu_keyboard(is_admin=app.settings.is_admin(user.telegram_id)),
+        "Laporan dibatalkan.\n\nKetik angka 1-6 atau tekan tombol untuk melanjutkan.",
+        reply_markup=main_menu_keyboard(),
     )
 
 
@@ -126,7 +131,10 @@ async def handle_report_description(
     category = data.get("category")
     if target_id is None or category is None:
         await state.clear()
-        await message.answer("Sesi laporan sudah berakhir. Silakan mulai lagi dari discovery.")
+        await message.answer(
+            "Sesi laporan sudah berakhir. Silakan mulai lagi dari discovery.",
+            reply_markup=next_actions_keyboard(),
+        )
         return
     ok = await _finish_report(
         message.bot,
@@ -144,4 +152,7 @@ async def handle_report_description(
 
 @router.message(ReportStates.waiting_description)
 async def handle_report_description_invalid(message: Message) -> None:
-    await message.answer("Kirim penjelasan dalam bentuk teks atau tekan tombol Lewati.")
+    await message.answer(
+        "Kirim penjelasan dalam bentuk teks atau tekan tombol Lewati.",
+        reply_markup=report_description_keyboard(),
+    )

@@ -1,0 +1,54 @@
+"""Admin Bot login and logout commands."""
+
+from __future__ import annotations
+
+from aiogram import Router
+from aiogram.filters import Command
+from aiogram.fsm.context import FSMContext
+from aiogram.types import Message
+
+from app.admin_bot.auth import AdminAuthError, AdminAuthService
+from app.admin_bot.handlers.menu import send_admin_menu
+
+router = Router(name="admin_auth")
+
+_LOGIN_PROMPT = (
+    "<b>Login Admin @TMADMN_bot</b>\n\n"
+    "Kirim kata sandi admin sebagai pesan teks. "
+    "Pesan kata sandi akan dihapus otomatis setelah diverifikasi.\n\n"
+    "Ketik /cancel untuk membatalkan."
+)
+
+
+@router.message(Command("start", "login", "auth"))
+async def handle_login_command(
+    message: Message,
+    state: FSMContext,
+    admin_telegram_id: int,
+    admin_auth: AdminAuthService,
+) -> None:
+    if await admin_auth.is_authenticated(admin_telegram_id):
+        await send_admin_menu(message.bot, message.chat.id, state)
+        return
+    try:
+        await admin_auth.start_login(admin_telegram_id)
+    except AdminAuthError as exc:
+        await message.answer(str(exc))
+        return
+    await state.clear()
+    await message.answer(_LOGIN_PROMPT)
+
+
+@router.message(Command("logout"))
+async def handle_logout_command(
+    message: Message,
+    state: FSMContext,
+    admin_telegram_id: int,
+    admin_auth: AdminAuthService,
+) -> None:
+    await admin_auth.logout(admin_telegram_id)
+    await state.clear()
+    await message.answer(
+        "Logout berhasil. Sesi admin telah diakhiri.\n\n"
+        "Kirim /login untuk masuk kembali."
+    )

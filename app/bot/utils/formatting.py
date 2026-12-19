@@ -51,16 +51,20 @@ def profile_caption(profile: ProfileInfo | Any, *, heading: str | None = None) -
             f"Angkatan: {profile.academic_year}",
             f"Fakultas: {_safe(profile.faculty)}",
             f"Preferensi: {preference_label(profile.preference)}",
-            "",
-            _safe(profile.description),
         ]
     )
+    description = profile.description
+    if isinstance(description, str) and description.strip():
+        lines.extend(["", _safe(description)])
     return "\n".join(lines)
 
 
-def match_caption(other_profile: ProfileInfo, *, heading: str) -> str:
+def match_caption(
+    other_profile: ProfileInfo, *, heading: str, contact_note: str | None = None
+) -> str:
     body = profile_caption(other_profile, heading=heading)
-    return body + "\n\nKontak pribadi tidak dibagikan otomatis."
+    note = contact_note or "Username Telegram ditampilkan otomatis selama match aktif."
+    return f"{body}\n\n{note}"
 
 
 def truncate(text: str, limit: int) -> str:

@@ -5,25 +5,44 @@ from __future__ import annotations
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 
-def main_menu_keyboard(*, is_admin: bool = False) -> InlineKeyboardMarkup:
-    rows: list[list[InlineKeyboardButton]] = [
-        [
-            InlineKeyboardButton(text="Cari Profil", callback_data="menu:discover"),
-            InlineKeyboardButton(text="Profil Saya", callback_data="menu:profile"),
-        ],
-        [
-            InlineKeyboardButton(text="Match Saya", callback_data="menu:matches"),
-            InlineKeyboardButton(text="Pengaturan", callback_data="menu:settings"),
-        ],
-    ]
-    if is_admin:
-        rows.append([InlineKeyboardButton(text="Panel Admin", callback_data="admin:home")])
-    return InlineKeyboardMarkup(inline_keyboard=rows)
+def main_menu_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text="1. Cari Profil", callback_data="menu:discover"),
+                InlineKeyboardButton(
+                    text="2. Filter Pencarian", callback_data="menu:filters"
+                ),
+            ],
+            [
+                InlineKeyboardButton(text="3. Profil Saya", callback_data="menu:profile"),
+                InlineKeyboardButton(text="4. Match Saya", callback_data="menu:matches"),
+            ],
+            [InlineKeyboardButton(text="5. Daftar Blokir", callback_data="menu:blocks")],
+            [InlineKeyboardButton(text="6. Pengaturan", callback_data="menu:settings")],
+        ]
+    )
 
 
 def back_to_menu_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
-        inline_keyboard=[[InlineKeyboardButton(text="Kembali ke Menu", callback_data="menu:home")]]
+        inline_keyboard=[
+            [InlineKeyboardButton(text="Menu Utama", callback_data="menu:home")]
+        ]
+    )
+
+
+def next_actions_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text="1. Cari Profil", callback_data="menu:discover"),
+                InlineKeyboardButton(
+                    text="2. Filter Pencarian", callback_data="menu:filters"
+                ),
+            ],
+            [InlineKeyboardButton(text="Menu Utama", callback_data="menu:home")],
+        ]
     )
 
 

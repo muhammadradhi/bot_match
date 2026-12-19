@@ -44,12 +44,24 @@ DEFAULT_FACULTIES: list[str] = [
 
 NAME_MIN_LENGTH = 2
 NAME_MAX_LENGTH = 50
-DESCRIPTION_MIN_LENGTH = 1
 DESCRIPTION_MAX_LENGTH = 500
 REPORT_DESCRIPTION_MAX_LENGTH = 500
+LOVE_NOTE_MAX_LENGTH = 200
+BLOCK_LIST_PAGE_SIZE = 5
 MAX_PHOTO_BYTES = 5 * 1024 * 1024
+CAMPUS_OUTFIT_REJECTION_REASON_MAX_LENGTH = 500
 
-OTP_LENGTH = 6
+GENDER_FILTER_LABELS: dict[str, str] = {"M": "Laki-laki", "F": "Perempuan"}
+ALL_FACULTIES_LABEL = "Semua Fakultas"
+ALL_YEARS_LABEL = "Semua Angkatan"
+ALL_GENDERS_LABEL = "Semua Gender"
+ALL_PREFERENCES_LABEL = "Semua Preferensi"
+FILTER_DONE_LABEL = "Selesai"
+FILTER_BACK_LABEL = "Kembali"
+WIZARD_BACK_LABEL = "Kembali"
+WIZARD_CANCEL_LABEL = "Batal"
+DESCRIPTION_SKIP_LABEL = "Lewati"
+DESCRIPTION_CLEAR_LABEL = "Hapus Deskripsi"
 
 
 class Gender(StrEnum):
@@ -72,6 +84,19 @@ class AccountStatus(StrEnum):
 class MatchStatus(StrEnum):
     ACTIVE = "active"
     UNMATCHED = "unmatched"
+
+
+class VerificationStatus(StrEnum):
+    PENDING_REVIEW = "PENDING_REVIEW"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+
+
+VERIFICATION_STATUS_LABELS: dict[str, str] = {
+    "PENDING_REVIEW": "Sedang diperiksa",
+    "APPROVED": "Disetujui",
+    "REJECTED": "Ditolak",
+}
 
 
 class ReportCategory(StrEnum):

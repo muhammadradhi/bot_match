@@ -21,6 +21,7 @@ htmlcov/
 *.key
 
 # Local data / tooling
+var/
 *.sqlite3
 *.log
 .DS_Store

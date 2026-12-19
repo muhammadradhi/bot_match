@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from html import escape
 from typing import Any
 
 from aiogram import Bot
@@ -56,6 +57,25 @@ async def send_profile_photo(
         return None
 
 
+async def send_user_notification(
+    bot: Bot,
+    chat_id: int,
+    text: str,
+    *,
+    reply_markup: InlineKeyboardMarkup | None = None,
+) -> bool:
+    """Deliver a user-facing notification without failing committed actions."""
+    try:
+        await bot.send_message(chat_id=chat_id, text=text, reply_markup=reply_markup)
+    except Exception as exc:  # noqa: BLE001 - delivery failure must stay isolated
+        logger.warning(
+            "user_notification_failed",
+            extra={"chat_id": chat_id, "error_type": type(exc).__name__},
+        )
+        return False
+    return True
+
+
 async def notify_match(bot: Bot, matching_service: MatchingService, match_id: int) -> None:
     """Notify both matched users. Failures never affect stored match state."""
     try:
@@ -68,13 +88,40 @@ async def notify_match(bot: Bot, matching_service: MatchingService, match_id: in
         return
 
     deliveries = [
-        (data.user_one_telegram_id, data.user_two_profile),
-        (data.user_two_telegram_id, data.user_one_profile),
+        (
+            data.user_one_telegram_id,
+            data.user_two_profile,
+            data.user_two_username,
+            data.note_for_user_one,
+        ),
+        (
+            data.user_two_telegram_id,
+            data.user_one_profile,
+            data.user_one_username,
+            data.note_for_user_two,
+        ),
     ]
-    for chat_id, other_profile in deliveries:
+    for chat_id, other_profile, other_username, incoming_note in deliveries:
+        lines: list[str] = []
+        chat_url: str | None = None
+        if other_username:
+            username = escape(other_username, quote=False)
+            chat_url = f"https://t.me/{other_username}"
+            lines.append(
+                f"Username Telegram: @{username}\n"
+                "Match sudah aktif, jadi kamu bisa membuka chat lewat tombol di bawah."
+            )
+        else:
+            lines.append(
+                "Pasangan belum memiliki username Telegram. Kamu tetap bisa melihat "
+                "profil dan detail match."
+            )
+        if incoming_note:
+            lines.append(f"💌 Pesan untukmu: {escape(incoming_note, quote=False)}")
         caption = match_caption(
             other_profile,
             heading="<b>It's a Match!</b>\nKamu dan profil ini saling menyukai.",
+            contact_note="\n".join(lines),
         )
         try:
             sent = await send_profile_photo(
@@ -82,7 +129,11 @@ async def notify_match(bot: Bot, matching_service: MatchingService, match_id: in
                 chat_id,
                 other_profile,
                 caption=caption,
-                reply_markup=match_notification_keyboard(data.match_id),
+                reply_markup=match_notification_keyboard(
+                    data.match_id,
+                    chat_url=chat_url,
+                    other_username=other_username,
+                ),
             )
         except Exception:  # noqa: BLE001 - notification failure must be isolated
             logger.exception(

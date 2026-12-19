@@ -6,12 +6,15 @@ import pytest
 from sqlalchemy import func, select
 
 from app.core.exceptions import (
+    AccountInactive,
+    MatchNotFound,
     RateLimitExceeded,
     SelfInteraction,
     UserBlocked,
     ValidationError,
+    VerificationRequired,
 )
-from app.database.models import Like, Match
+from app.database.models import CampusOutfitVerification, Like, Match, User
 
 
 async def test_one_sided_like_creates_no_match(make_user, likes_service, matching_service) -> None:
@@ -23,6 +26,15 @@ async def test_one_sided_like_creates_no_match(make_user, likes_service, matchin
     assert not result.match_created
     assert result.match_id is None
     assert await matching_service.list_matches(alice.id) == []
+
+
+async def test_like_requires_approved_campus_outfit(make_user, likes_service) -> None:
+    alice = await make_user(4003, verify=False, create_profile=False)
+    bob = await make_user(4004)
+    with pytest.raises(VerificationRequired):
+        await likes_service.like_user(alice.id, bob.id)
+    with pytest.raises(VerificationRequired):
+        await likes_service.pass_user(alice.id, bob.id)
 
 
 async def test_mutual_like_creates_single_match(make_user, likes_service, matching_service) -> None:
@@ -50,11 +62,29 @@ async def test_mutual_like_creates_single_match(make_user, likes_service, matchi
     assert duplicate.match_id == second.match_id
 
 
-async def test_like_requires_same_preference(make_user, likes_service) -> None:
+async def test_like_requires_same_preference_by_default(make_user, likes_service) -> None:
     alice = await make_user(4095, preference="dating")
     bob = await make_user(4096, preference="just_friend")
     with pytest.raises(ValidationError):
         await likes_service.like_user(alice.id, bob.id)
+
+
+async def test_like_allows_cross_preference_when_sender_filter_selects_it(
+    make_user, likes_service, discovery_service
+) -> None:
+    alice = await make_user(4097, preference="dating")
+    bob = await make_user(4098, preference="study_buddy")
+    carol = await make_user(4099, preference="just_friend")
+
+    await discovery_service.update_filters(alice.id, preferences=["study_buddy"])
+    result = await likes_service.like_user(alice.id, bob.id)
+    assert result.liked
+    with pytest.raises(ValidationError):
+        await likes_service.like_user(alice.id, carol.id)
+
+    # Explicit empty preference filter means "Semua Preferensi".
+    await discovery_service.update_filters(alice.id, preferences=[])
+    assert (await likes_service.like_user(alice.id, carol.id)).liked
 
 
 async def test_self_like_and_self_pass_rejected(make_user, likes_service) -> None:
@@ -158,8 +188,10 @@ async def test_match_detail_unmatch_and_ownership(
     detail = await matching_service.get_match_detail(alice.id, result.match_id)
     assert detail.other_user_id == bob.id
     assert detail.status == "active"
-
-    from app.core.exceptions import MatchNotFound
+    notification = await matching_service.get_notification_data(result.match_id)
+    assert notification is not None
+    assert notification.user_one_telegram_id == alice.telegram_id
+    assert notification.user_two_telegram_id == bob.telegram_id
 
     with pytest.raises(MatchNotFound):
         await matching_service.get_match_detail(charlie.id, result.match_id)
@@ -176,7 +208,176 @@ async def test_match_detail_unmatch_and_ownership(
     assert stale.match_created is False
     assert stale.match_status == "unmatched"
 
-    notification = await matching_service.get_notification_data(result.match_id)
+    assert await matching_service.get_notification_data(result.match_id) is None
+
+
+async def test_active_match_reveals_username_without_consent(
+    make_user, likes_service, matching_service
+) -> None:
+    alice = await make_user(4100, name="Alice", username="@Alice_User")
+    bob = await make_user(4101, name="Bob", username="bob_user")
+    await likes_service.like_user(alice.id, bob.id)
+    result = await likes_service.like_user(bob.id, alice.id)
+    assert result.match_id is not None
+    match_id = result.match_id
+
+    alice_view = await matching_service.get_match_detail(alice.id, match_id)
+    assert alice_view.other_username == "bob_user"
+    assert alice_view.chat_url == "https://t.me/bob_user"
+    assert alice_view.contact_available is True
+
+    bob_view = await matching_service.get_match_detail(bob.id, match_id)
+    assert bob_view.other_username == "alice_user"
+    assert bob_view.chat_url == "https://t.me/alice_user"
+    assert bob_view.contact_available is True
+
+    charlie = await make_user(4102, name="Charlie")
+    with pytest.raises(MatchNotFound):
+        await matching_service.unmatch(charlie.id, match_id)
+    with pytest.raises(MatchNotFound):
+        await matching_service.get_match_detail(charlie.id, match_id)
+
+    await matching_service.unmatch(bob.id, match_id)
+    unmatched = await matching_service.get_match_detail(alice.id, match_id)
+    assert unmatched.status == "unmatched"
+    assert unmatched.other_username is None
+    assert unmatched.chat_url is None
+    assert unmatched.contact_available is False
+
+
+async def test_active_match_without_username_has_no_chat_url(
+    make_user, likes_service, matching_service
+) -> None:
+    alice = await make_user(4110, name="Alice", username=None)
+    bob = await make_user(4111, name="Bob", username=None)
+    await likes_service.like_user(alice.id, bob.id)
+    result = await likes_service.like_user(bob.id, alice.id)
+    assert result.match_id is not None
+
+    detail = await matching_service.get_match_detail(alice.id, result.match_id)
+    assert detail.other_username is None
+    assert detail.chat_url is None
+    assert detail.contact_available is False
+
+
+async def test_love_note_persists_and_is_private_until_match(
+    make_user, likes_service, matching_service
+) -> None:
+    alice = await make_user(4120, name="Alice")
+    bob = await make_user(4121, name="Bob")
+
+    with pytest.raises(ValidationError):
+        await likes_service.like_user(alice.id, bob.id, note="   ")
+    with pytest.raises(ValidationError):
+        await likes_service.like_user(alice.id, bob.id, note="x" * 201)
+
+    result = await likes_service.like_user(
+        alice.id, bob.id, note="  Halo Bob!  "
+    )
+    assert result.liked
+    assert await matching_service.list_matches(bob.id) == []
+
+    second = await likes_service.like_user(bob.id, alice.id, note="Halo Alice!")
+    assert second.match_created and second.match_id is not None
+
+    alice_view = await matching_service.get_match_detail(alice.id, second.match_id)
+    bob_view = await matching_service.get_match_detail(bob.id, second.match_id)
+    assert alice_view.incoming_note == "Halo Alice!"
+    assert bob_view.incoming_note == "Halo Bob!"
+
+    notification = await matching_service.get_notification_data(second.match_id)
     assert notification is not None
-    assert notification.user_one_telegram_id == alice.telegram_id
-    assert notification.user_two_telegram_id == bob.telegram_id
+    assert notification.note_for_user_one == "Halo Alice!"
+    assert notification.note_for_user_two == "Halo Bob!"
+
+    await matching_service.unmatch(alice.id, second.match_id)
+    inactive = await matching_service.get_match_detail(bob.id, second.match_id)
+    assert inactive.incoming_note is None
+    assert inactive.chat_url is None
+
+
+async def test_matching_service_requires_active_approved_caller(
+    make_user, likes_service, matching_service, database
+) -> None:
+    alice = await make_user(4200, name="Alice")
+    bob = await make_user(4201, name="Bob")
+    await likes_service.like_user(alice.id, bob.id)
+    result = await likes_service.like_user(bob.id, alice.id)
+    assert result.match_id is not None
+    match_id = result.match_id
+
+    async def set_actor_state(account_status: str, verification_status: str) -> None:
+        async with database.session_factory() as session:
+            async with session.begin():
+                actor = await session.get(User, alice.id)
+                assert actor is not None
+                actor.account_status = account_status
+                rows = (
+                    await session.execute(
+                        select(CampusOutfitVerification).where(
+                            CampusOutfitVerification.user_id == alice.id
+                        )
+                    )
+                ).scalars().all()
+                assert rows
+                for row in rows:
+                    row.status = verification_status
+
+    cases = [
+        ("active", "PENDING_REVIEW", VerificationRequired),
+        ("active", "REJECTED", VerificationRequired),
+        ("suspended", "APPROVED", AccountInactive),
+        ("banned", "APPROVED", AccountInactive),
+    ]
+    for account_status, verification_status, expected in cases:
+        await set_actor_state(account_status, verification_status)
+        with pytest.raises(expected):
+            await matching_service.list_matches(alice.id)
+        with pytest.raises(expected):
+            await matching_service.get_match_detail(alice.id, match_id)
+        with pytest.raises(expected):
+            await matching_service.unmatch(alice.id, match_id)
+
+    await set_actor_state("active", "APPROVED")
+    assert len(await matching_service.list_matches(alice.id)) == 1
+    detail = await matching_service.get_match_detail(alice.id, match_id)
+    assert detail.status == "active"
+    assert await matching_service.unmatch(alice.id, match_id) is True
+
+
+async def test_love_note_accepts_exact_200_character_limit(
+    make_user, likes_service, database
+) -> None:
+    alice = await make_user(4130, name="Alice")
+    bob = await make_user(4131, name="Bob")
+    note = "x" * 200
+    result = await likes_service.like_user(alice.id, bob.id, note=note)
+    assert result.liked
+    async with database.session_factory() as session:
+        stored = (
+            await session.execute(
+                select(Like).where(
+                    Like.sender_id == alice.id,
+                    Like.receiver_id == bob.id,
+                )
+            )
+        ).scalar_one()
+    assert stored.note == note
+
+
+async def test_pass_requires_active_approved_receiver(
+    make_user, likes_service, database
+) -> None:
+    sender = await make_user(4140, name="Sender")
+    unverified = await make_user(4141, verify=False, create_profile=False)
+    with pytest.raises(VerificationRequired):
+        await likes_service.pass_user(sender.id, unverified.id)
+
+    suspended = await make_user(4142, name="Suspended")
+    async with database.session_factory() as session:
+        async with session.begin():
+            row = await session.get(User, suspended.id)
+            assert row is not None
+            row.account_status = "suspended"
+    with pytest.raises(AccountInactive):
+        await likes_service.pass_user(sender.id, suspended.id)

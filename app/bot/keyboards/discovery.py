@@ -1,4 +1,4 @@
-"""Keyboard builders for discovery, matching, settings, reports, and admin."""
+"""Keyboard builders for discovery, matching, settings, reports, and profiles."""
 
 from __future__ import annotations
 
@@ -11,12 +11,55 @@ def candidate_keyboard(user_id: int) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
-                InlineKeyboardButton(text="Like", callback_data=f"disc:like:{user_id}"),
-                InlineKeyboardButton(text="Lewati", callback_data=f"disc:pass:{user_id}"),
+                InlineKeyboardButton(text="💗 Love", callback_data=f"disc:like:{user_id}"),
+                InlineKeyboardButton(text="👎 Pass", callback_data=f"disc:pass:{user_id}"),
             ],
             [
-                InlineKeyboardButton(text="Blokir", callback_data=f"disc:block:{user_id}"),
-                InlineKeyboardButton(text="Laporkan", callback_data=f"disc:report:{user_id}"),
+                InlineKeyboardButton(
+                    text="💌 Love + Note", callback_data=f"disc:lovenote:{user_id}"
+                )
+            ],
+            [
+                InlineKeyboardButton(text="🚫 Blokir", callback_data=f"disc:block:{user_id}"),
+                InlineKeyboardButton(
+                    text="⚠️ Laporkan", callback_data=f"disc:report:{user_id}"
+                ),
+            ],
+            [
+                InlineKeyboardButton(text="Filter Pencarian", callback_data="menu:filters"),
+                InlineKeyboardButton(text="Menu Utama", callback_data="menu:home"),
+            ],
+        ]
+    )
+
+
+def love_note_input_keyboard(target_user_id: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text="Batal", callback_data=f"ln:cancel:{target_user_id}"
+                )
+            ]
+        ]
+    )
+
+
+def love_note_preview_keyboard(target_user_id: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text="💌 Kirim Love + Note", callback_data=f"ln:send:{target_user_id}"
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text="✏️ Ubah Pesan", callback_data=f"ln:edit:{target_user_id}"
+                ),
+                InlineKeyboardButton(
+                    text="Batal", callback_data=f"ln:cancel:{target_user_id}"
+                ),
             ],
         ]
     )
@@ -26,7 +69,7 @@ def profile_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [InlineKeyboardButton(text="Edit Profil", callback_data="profile:edit")],
-            [InlineKeyboardButton(text="Kembali ke Menu", callback_data="menu:home")],
+            [InlineKeyboardButton(text="Menu Utama", callback_data="menu:home")],
         ]
     )
 
@@ -37,7 +80,7 @@ def settings_keyboard(*, discovery_enabled: bool) -> InlineKeyboardMarkup:
         inline_keyboard=[
             [InlineKeyboardButton(text=toggle_label, callback_data="settings:toggle_discovery")],
             [InlineKeyboardButton(text="Hapus Akun", callback_data="settings:delete_ask")],
-            [InlineKeyboardButton(text="Kembali ke Menu", callback_data="menu:home")],
+            [InlineKeyboardButton(text="Menu Utama", callback_data="menu:home")],
         ]
     )
 
@@ -57,18 +100,77 @@ def delete_account_confirm_keyboard() -> InlineKeyboardMarkup:
 
 def matches_keyboard(matches: list[tuple[int, str]]) -> InlineKeyboardMarkup:
     rows: list[list[InlineKeyboardButton]] = []
-    for match_id, name in matches:
-        label = name if len(name) <= 40 else name[:39] + "…"
-        rows.append([InlineKeyboardButton(text=label, callback_data=f"match:view:{match_id}")])
-    rows.append([InlineKeyboardButton(text="Kembali ke Menu", callback_data="menu:home")])
+    for index, (match_id, name) in enumerate(matches, start=1):
+        label = name if len(name) <= 38 else name[:37] + "…"
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=f"{index}. {label}", callback_data=f"match:view:{match_id}"
+                )
+            ]
+        )
+    rows.append(
+        [
+            InlineKeyboardButton(text="Cari Profil", callback_data="menu:discover"),
+            InlineKeyboardButton(text="Menu Utama", callback_data="menu:home"),
+        ]
+    )
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def match_detail_keyboard(match_id: int, *, status: str) -> InlineKeyboardMarkup:
+def filters_menu_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text="1. Fakultas", callback_data="menu:filters:cat:faculty"
+                ),
+                InlineKeyboardButton(
+                    text="2. Angkatan", callback_data="menu:filters:cat:year"
+                ),
+            ],
+            [
+                InlineKeyboardButton(
+                    text="3. Gender", callback_data="menu:filters:cat:gender"
+                ),
+                InlineKeyboardButton(
+                    text="4. Preferensi", callback_data="menu:filters:cat:preference"
+                ),
+            ],
+            [InlineKeyboardButton(text="Reset Filter", callback_data="filters:reset")],
+            [
+                InlineKeyboardButton(text="Mulai Cari", callback_data="menu:discover"),
+                InlineKeyboardButton(text="Menu Utama", callback_data="menu:home"),
+            ],
+        ]
+    )
+
+
+def match_detail_keyboard(
+    match_id: int,
+    *,
+    status: str,
+    chat_url: str | None = None,
+    other_username: str | None = None,
+) -> InlineKeyboardMarkup:
     rows: list[list[InlineKeyboardButton]] = []
     if status == "active":
+        if chat_url:
+            label = (
+                f"💬 Buka Chat @{other_username}"
+                if other_username
+                else "💬 Buka Chat Telegram"
+            )
+            rows.append([InlineKeyboardButton(text=label, url=chat_url)])
         rows.append(
-            [InlineKeyboardButton(text="Unmatch", callback_data=f"match:unmatch_ask:{match_id}")]
+            [
+                InlineKeyboardButton(
+                    text="💔 Unmatch", callback_data=f"match:unmatch_ask:{match_id}"
+                ),
+                InlineKeyboardButton(
+                    text="🚫 Blokir", callback_data=f"match:block_ask:{match_id}"
+                ),
+            ]
         )
     rows.append([InlineKeyboardButton(text="Match Saya", callback_data="menu:matches")])
     rows.append([InlineKeyboardButton(text="Menu Utama", callback_data="menu:home")])
@@ -79,31 +181,59 @@ def unmatch_confirm_keyboard(match_id: int) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
-                InlineKeyboardButton(text="Ya, Unmatch", callback_data=f"match:unmatch:{match_id}"),
+                InlineKeyboardButton(
+                    text="Ya, Unmatch", callback_data=f"match:unmatch:{match_id}"
+                ),
                 InlineKeyboardButton(text="Batal", callback_data=f"match:view:{match_id}"),
             ]
         ]
     )
 
 
-def match_notification_keyboard(match_id: int) -> InlineKeyboardMarkup:
+def match_block_confirm_keyboard(match_id: int) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
-                InlineKeyboardButton(text="Lihat Match", callback_data=f"match:view:{match_id}"),
-                InlineKeyboardButton(text="Cari Profil", callback_data="menu:discover"),
+                InlineKeyboardButton(
+                    text="Ya, Blokir Pengguna", callback_data=f"match:block:{match_id}"
+                ),
+                InlineKeyboardButton(text="Batal", callback_data=f"match:view:{match_id}"),
             ]
         ]
     )
 
 
+def match_notification_keyboard(
+    match_id: int,
+    *,
+    chat_url: str | None = None,
+    other_username: str | None = None,
+) -> InlineKeyboardMarkup:
+    rows: list[list[InlineKeyboardButton]] = []
+    if chat_url:
+        label = (
+            f"💬 Buka Chat @{other_username}"
+            if other_username
+            else "💬 Buka Chat Telegram"
+        )
+        rows.append([InlineKeyboardButton(text=label, url=chat_url)])
+    rows.append(
+        [
+            InlineKeyboardButton(text="1. Lihat Match", callback_data=f"match:view:{match_id}"),
+            InlineKeyboardButton(text="2. Cari Profil", callback_data="menu:discover"),
+        ]
+    )
+    rows.append([InlineKeyboardButton(text="Menu Utama", callback_data="menu:home")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
 def report_categories_keyboard(target_user_id: int) -> InlineKeyboardMarkup:
     rows: list[list[InlineKeyboardButton]] = []
-    for key, label in REPORT_CATEGORY_LABELS.items():
+    for index, (key, label) in enumerate(REPORT_CATEGORY_LABELS.items(), start=1):
         rows.append(
             [
                 InlineKeyboardButton(
-                    text=label,
+                    text=f"{index}. {label}",
                     callback_data=f"rep:cat:{target_user_id}:{key}",
                 )
             ]
@@ -118,27 +248,6 @@ def report_description_keyboard() -> InlineKeyboardMarkup:
             [
                 InlineKeyboardButton(text="Lewati", callback_data="rep:skip"),
                 InlineKeyboardButton(text="Batal", callback_data="rep:cancel"),
-            ]
-        ]
-    )
-
-
-def admin_home_keyboard() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [InlineKeyboardButton(text="Lihat Laporan", callback_data="admin:reports")],
-            [InlineKeyboardButton(text="Menu Utama", callback_data="menu:home")],
-        ]
-    )
-
-
-def admin_report_keyboard(report_id: int) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(text="Suspend", callback_data=f"adm:rv:{report_id}:suspend"),
-                InlineKeyboardButton(text="Ban", callback_data=f"adm:rv:{report_id}:ban"),
-                InlineKeyboardButton(text="Tolak", callback_data=f"adm:rv:{report_id}:dismiss"),
             ]
         ]
     )

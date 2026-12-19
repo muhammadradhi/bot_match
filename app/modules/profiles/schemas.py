@@ -9,7 +9,6 @@ from pydantic import BaseModel, Field, field_validator
 
 from app.core.constants import (
     DESCRIPTION_MAX_LENGTH,
-    DESCRIPTION_MIN_LENGTH,
     NAME_MAX_LENGTH,
     NAME_MIN_LENGTH,
     Gender,
@@ -28,7 +27,7 @@ class ProfileInfo:
     name: str
     academic_year: int
     faculty: str
-    description: str
+    description: str | None
     preference: str
 
     @classmethod
@@ -50,7 +49,7 @@ class ProfileInput(BaseModel):
     name: str
     academic_year: int
     faculty: str = Field(min_length=1, max_length=120)
-    description: str
+    description: str | None = None
     preference: Preference
 
     @field_validator("photo_file_id", "faculty", mode="before")
@@ -84,15 +83,18 @@ class ProfileInput(BaseModel):
     @field_validator("description", mode="before")
     @classmethod
     def _clean_description(cls, value: object) -> object:
+        if value is None:
+            return None
         if isinstance(value, str):
-            return value.strip()
+            cleaned = value.strip()
+            return cleaned or None
         return value
 
     @field_validator("description")
     @classmethod
-    def _validate_description(cls, value: str) -> str:
-        if len(value) < DESCRIPTION_MIN_LENGTH:
-            raise ValueError("Deskripsi tidak boleh kosong.")
+    def _validate_description(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
         if len(value) > DESCRIPTION_MAX_LENGTH:
             raise ValueError(f"Deskripsi maksimal {DESCRIPTION_MAX_LENGTH} karakter.")
         if any(char in _DISALLOWED_CONTROL_CHARS for char in value):

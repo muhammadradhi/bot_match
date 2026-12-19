@@ -9,7 +9,10 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
 from app.bot.container import AppServices
-from app.bot.keyboards.wizard import edit_cancel_keyboard, edit_value_keyboard, wizard_pick_keyboard
+from app.bot.keyboards.reply import edit_step_keyboard, remove_keyboard
+from app.bot.keyboards.wizard import (
+    wizard_pick_keyboard,
+)
 from app.bot.states.registration import (
     ProfileEditStates,
     ProfileWizardStates,
@@ -21,6 +24,7 @@ from app.bot.utils.profile_flow import (
     STEP_ORDER,
     continue_wizard,
     next_missing_step,
+    previous_step,
     prompt_step,
     send_edit_menu,
     send_profile_view,
@@ -28,21 +32,51 @@ from app.bot.utils.profile_flow import (
     start_wizard,
     validate_step_value,
 )
-from app.core.constants import MAX_PHOTO_BYTES
+from app.core.constants import (
+    DESCRIPTION_CLEAR_LABEL,
+    DESCRIPTION_SKIP_LABEL,
+    GENDER_LABELS,
+    MAX_PHOTO_BYTES,
+    PREFERENCE_LABELS,
+    WIZARD_BACK_LABEL,
+    WIZARD_CANCEL_LABEL,
+)
 from app.core.exceptions import ProfileNotFound, TelMatchError, ValidationError
 from app.database.models import User
 
 router = Router(name="profile")
 
+_GENDER_FROM_LABEL = {label.lower(): code for code, label in GENDER_LABELS.items()}
+_PREFERENCE_FROM_LABEL = {label.lower(): code for code, label in PREFERENCE_LABELS.items()}
+_EDIT_STATES = {
+    "gender": ProfileEditStates.waiting_gender,
+    "year": ProfileEditStates.waiting_year,
+    "faculty": ProfileEditStates.waiting_faculty,
+    "preference": ProfileEditStates.waiting_preference,
+}
+_EDIT_PROMPTS = {
+    "gender": "Pilih gender baru:",
+    "year": "Pilih angkatan baru:",
+    "faculty": "Pilih fakultas baru:",
+    "preference": "Pilih preferensi baru:",
+}
+_EDIT_FIELDS = {
+    "gender": "gender",
+    "year": "academic_year",
+    "faculty": "faculty",
+    "preference": "preference",
+}
+
 
 def _payload_from_data(data: dict[str, Any]) -> dict[str, Any]:
+    description = data.get("description")
     return {
         "photo_file_id": data["photo_file_id"],
         "gender": data["gender"],
         "name": data["name"],
         "academic_year": int(data["academic_year"]),
         "faculty": data["faculty"],
-        "description": data["description"],
+        "description": description if description else None,
         "preference": data["preference"],
     }
 
@@ -61,6 +95,44 @@ def _extract_photo(message: Message, app: AppServices) -> str:
     return validate_step_value("photo", largest.file_id, app)
 
 
+def _parse_gender(raw: str) -> str | None:
+    value = raw.strip().lower()
+    if value in {"m", "male", "laki-laki", "laki laki"}:
+        return "M"
+    if value in {"f", "female", "perempuan"}:
+        return "F"
+    return _GENDER_FROM_LABEL.get(value)
+
+
+def _parse_preference(raw: str) -> str | None:
+    value = raw.strip().lower()
+    if value in PREFERENCE_LABELS:
+        return value
+    return _PREFERENCE_FROM_LABEL.get(value)
+
+
+async def _cancel_wizard(
+    bot, chat_id: int, state: FSMContext, app: AppServices, user: User
+) -> None:
+    await state.clear()
+    await bot.send_message(
+        chat_id=chat_id,
+        text="Pembuatan profil dibatalkan.",
+        reply_markup=remove_keyboard(),
+    )
+    await send_main_menu(bot, chat_id, app, user, state=state)
+
+
+async def _cancel_edit(bot, chat_id: int, state: FSMContext, user: User, app: AppServices) -> None:
+    await state.clear()
+    await bot.send_message(
+        chat_id=chat_id,
+        text="Edit profil dibatalkan.",
+        reply_markup=remove_keyboard(),
+    )
+    await send_profile_view(bot, chat_id, user.id, app)
+
+
 @router.callback_query(F.data.startswith("wz:"))
 async def handle_wizard_callback(
     callback: CallbackQuery,
@@ -72,6 +144,7 @@ async def handle_wizard_callback(
     action = data_parts[1] if len(data_parts) > 1 else ""
 
     if action in {"gender", "year", "faculty", "pref"} and len(data_parts) >= 3:
+        # Legacy callback support; normal wizard UX uses ReplyKeyboardMarkup.
         step = "preference" if action == "pref" else action
         raw: Any = data_parts[2]
         if action == "faculty":
@@ -123,11 +196,9 @@ async def handle_wizard_callback(
         return
 
     if action == "cancel":
-        await state.clear()
         await callback.answer()
         await _delete_callback_message(callback)
-        await callback.bot.send_message(callback.from_user.id, "Pembuatan profil dibatalkan.")
-        await send_main_menu(callback.bot, callback.from_user.id, app, user)
+        await _cancel_wizard(callback.bot, callback.from_user.id, state, app, user)
         return
 
     if action == "confirm":
@@ -146,11 +217,44 @@ async def handle_wizard_callback(
         await state.clear()
         await _delete_callback_message(callback)
         await callback.answer("Profil tersimpan.")
-        await callback.bot.send_message(callback.from_user.id, "Profil kamu berhasil dibuat.")
-        await send_main_menu(callback.bot, callback.from_user.id, app, user)
+        await callback.bot.send_message(
+            callback.from_user.id,
+            "Profil kamu berhasil dibuat.",
+            reply_markup=remove_keyboard(),
+        )
+        await send_main_menu(callback.bot, callback.from_user.id, app, user, state=state)
         return
 
     await callback.answer("Aksi tidak dikenal.", show_alert=True)
+
+
+async def _wizard_navigation(
+    text: str,
+    message: Message,
+    state: FSMContext,
+    app: AppServices,
+    user: User,
+    *,
+    current_step: str,
+) -> bool:
+    if text == WIZARD_CANCEL_LABEL:
+        await _cancel_wizard(message.bot, message.chat.id, state, app, user)
+        return True
+    if text == WIZARD_BACK_LABEL:
+        prev = previous_step(current_step)
+        if prev is None:
+            await message.answer(
+                "Tidak ada langkah sebelumnya.",
+                reply_markup=edit_step_keyboard(
+                    "photo",
+                    faculties=app.settings.faculties,
+                    years=app.settings.valid_academic_years(),
+                ),
+            )
+            return True
+        await prompt_step(message.bot, message.chat.id, state, app, prev)
+        return True
+    return False
 
 
 @router.message(ProfileWizardStates.waiting_photo, F.photo)
@@ -168,14 +272,51 @@ async def handle_wizard_photo(
     await continue_wizard(message.bot, message.chat.id, state, app)
 
 
-@router.message(ProfileWizardStates.waiting_name, F.text, ~F.text.startswith("/"))
-async def handle_wizard_name(
-    message: Message,
-    state: FSMContext,
-    app: AppServices,
+@router.message(ProfileWizardStates.waiting_photo)
+async def handle_wizard_photo_text(
+    message: Message, state: FSMContext, user: User, app: AppServices
 ) -> None:
+    text = (message.text or "").strip()
+    if await _wizard_navigation(
+        text, message, state, app, user, current_step="photo"
+    ):
+        return
+    await message.answer("Kirim foto profil berupa gambar.")
+
+
+@router.message(ProfileWizardStates.waiting_gender, F.text)
+async def handle_wizard_gender(
+    message: Message, state: FSMContext, user: User, app: AppServices
+) -> None:
+    text = (message.text or "").strip()
+    if await _wizard_navigation(
+        text, message, state, app, user, current_step="gender"
+    ):
+        return
+    gender = _parse_gender(text)
+    if gender is None:
+        await message.answer(
+            "Pilih gender menggunakan tombol Laki-laki atau Perempuan.",
+            reply_markup=edit_step_keyboard(
+                "gender",
+                faculties=app.settings.faculties,
+                years=app.settings.valid_academic_years(),
+            ),
+        )
+        return
+    await state.update_data({"gender": gender})
+    await continue_wizard(message.bot, message.chat.id, state, app)
+
+
+@router.message(ProfileWizardStates.waiting_name, F.text)
+async def handle_wizard_name(
+    message: Message, state: FSMContext, user: User, app: AppServices
+) -> None:
+    text = (message.text or "").strip()
+    if await _wizard_navigation(text, message, state, app, user, current_step="name"):
+        return
     try:
-        name = validate_step_value("name", message.text or "", app)
+        name = validate_step_value("name", text, app)
     except ValidationError as exc:
         await message.answer(str(exc))
         return
@@ -183,14 +324,53 @@ async def handle_wizard_name(
     await continue_wizard(message.bot, message.chat.id, state, app)
 
 
-@router.message(ProfileWizardStates.waiting_description, F.text, ~F.text.startswith("/"))
-async def handle_wizard_description(
-    message: Message,
-    state: FSMContext,
-    app: AppServices,
+@router.message(ProfileWizardStates.waiting_year, F.text)
+async def handle_wizard_year(
+    message: Message, state: FSMContext, user: User, app: AppServices
 ) -> None:
+    text = (message.text or "").strip()
+    if await _wizard_navigation(text, message, state, app, user, current_step="year"):
+        return
     try:
-        description = validate_step_value("description", message.text or "", app)
+        year = validate_step_value("year", text, app)
+    except ValidationError as exc:
+        await message.answer(str(exc))
+        return
+    await state.update_data({"academic_year": year})
+    await continue_wizard(message.bot, message.chat.id, state, app)
+
+
+@router.message(ProfileWizardStates.waiting_faculty, F.text)
+async def handle_wizard_faculty(
+    message: Message, state: FSMContext, user: User, app: AppServices
+) -> None:
+    text = (message.text or "").strip()
+    if await _wizard_navigation(text, message, state, app, user, current_step="faculty"):
+        return
+    try:
+        faculty = validate_step_value("faculty", text, app)
+    except ValidationError as exc:
+        await message.answer(str(exc))
+        return
+    await state.update_data({"faculty": faculty})
+    await continue_wizard(message.bot, message.chat.id, state, app)
+
+
+@router.message(ProfileWizardStates.waiting_description, F.text)
+async def handle_wizard_description(
+    message: Message, state: FSMContext, user: User, app: AppServices
+) -> None:
+    text = (message.text or "").strip()
+    if await _wizard_navigation(
+        text, message, state, app, user, current_step="description"
+    ):
+        return
+    if text == DESCRIPTION_SKIP_LABEL:
+        await state.update_data({"description": None})
+        await continue_wizard(message.bot, message.chat.id, state, app)
+        return
+    try:
+        description = validate_step_value("description", text, app)
     except ValidationError as exc:
         await message.answer(str(exc))
         return
@@ -198,9 +378,33 @@ async def handle_wizard_description(
     await continue_wizard(message.bot, message.chat.id, state, app)
 
 
-@router.message(ProfileWizardStates.waiting_photo)
-async def handle_wizard_photo_invalid(message: Message) -> None:
-    await message.answer("Kirim foto profil berupa gambar.")
+@router.message(ProfileWizardStates.waiting_preference, F.text)
+async def handle_wizard_preference(
+    message: Message, state: FSMContext, user: User, app: AppServices
+) -> None:
+    text = (message.text or "").strip()
+    if await _wizard_navigation(
+        text, message, state, app, user, current_step="preference"
+    ):
+        return
+    preference = _parse_preference(text)
+    if preference is None:
+        await message.answer(
+            "Pilih preferensi menggunakan tombol yang tersedia.",
+            reply_markup=edit_step_keyboard(
+                "preference",
+                faculties=app.settings.faculties,
+                years=app.settings.valid_academic_years(),
+            ),
+        )
+        return
+    await state.update_data({"preference": preference})
+    await continue_wizard(message.bot, message.chat.id, state, app)
+
+
+@router.message(ProfileWizardStates.waiting_gender)
+async def handle_wizard_gender_invalid(message: Message) -> None:
+    await message.answer("Pilih gender menggunakan tombol yang tersedia.")
 
 
 @router.message(ProfileWizardStates.waiting_name)
@@ -208,9 +412,24 @@ async def handle_wizard_name_invalid(message: Message) -> None:
     await message.answer("Kirim nama dalam bentuk teks.")
 
 
+@router.message(ProfileWizardStates.waiting_year)
+async def handle_wizard_year_invalid(message: Message) -> None:
+    await message.answer("Pilih angkatan menggunakan tombol yang tersedia.")
+
+
+@router.message(ProfileWizardStates.waiting_faculty)
+async def handle_wizard_faculty_invalid(message: Message) -> None:
+    await message.answer("Pilih fakultas menggunakan tombol yang tersedia.")
+
+
 @router.message(ProfileWizardStates.waiting_description)
 async def handle_wizard_description_invalid(message: Message) -> None:
-    await message.answer("Kirim deskripsi dalam bentuk teks.")
+    await message.answer("Kirim deskripsi dalam bentuk teks atau tekan Lewati.")
+
+
+@router.message(ProfileWizardStates.waiting_preference)
+async def handle_wizard_preference_invalid(message: Message) -> None:
+    await message.answer("Pilih preferensi menggunakan tombol yang tersedia.")
 
 
 @router.callback_query(F.data == "menu:profile")
@@ -254,27 +473,39 @@ async def handle_profile_edit_text_start(
         await callback.bot.send_message(
             callback.from_user.id,
             "Kirim foto profil baru.",
-            reply_markup=edit_cancel_keyboard(),
+            reply_markup=edit_step_keyboard(
+                "photo",
+                faculties=app.settings.faculties,
+                years=app.settings.valid_academic_years(),
+            ),
         )
     elif action == "name":
         await state.set_state(ProfileEditStates.waiting_name)
         await callback.bot.send_message(
             callback.from_user.id,
             "Kirim nama tampilan baru (2-50 karakter).",
-            reply_markup=edit_cancel_keyboard(),
+            reply_markup=edit_step_keyboard(
+                "name",
+                faculties=app.settings.faculties,
+                years=app.settings.valid_academic_years(),
+            ),
         )
     else:
         await state.set_state(ProfileEditStates.waiting_description)
         await callback.bot.send_message(
             callback.from_user.id,
-            "Kirim deskripsi baru (maksimal 500 karakter).",
-            reply_markup=edit_cancel_keyboard(),
+            "Kirim deskripsi baru (maksimal 500 karakter), atau tekan Hapus Deskripsi.",
+            reply_markup=edit_step_keyboard(
+                "description",
+                faculties=app.settings.faculties,
+                years=app.settings.valid_academic_years(),
+            ),
         )
 
 
 @router.callback_query(F.data.in_({"edit:gender", "edit:year", "edit:faculty", "edit:preference"}))
 async def handle_profile_edit_value_start(
-    callback: CallbackQuery, user: User, app: AppServices
+    callback: CallbackQuery, state: FSMContext, user: User, app: AppServices
 ) -> None:
     field = (callback.data or "").split(":")[1]
     if await app.profile_service.get_profile(user.id) is None:
@@ -282,17 +513,15 @@ async def handle_profile_edit_value_start(
         return
     await callback.answer()
     await _delete_callback_message(callback)
-    labels = {
-        "gender": "Pilih gender baru:",
-        "year": "Pilih angkatan baru:",
-        "faculty": "Pilih fakultas baru:",
-        "preference": "Pilih preferensi baru:",
-    }
+    await state.set_data({})
+    await state.set_state(_EDIT_STATES[field])
     await callback.bot.send_message(
         callback.from_user.id,
-        labels[field],
-        reply_markup=edit_value_keyboard(
-            field, app.settings.faculties, app.settings.valid_academic_years()
+        _EDIT_PROMPTS[field],
+        reply_markup=edit_step_keyboard(
+            field,
+            faculties=app.settings.faculties,
+            years=app.settings.valid_academic_years(),
         ),
     )
 
@@ -301,14 +530,14 @@ async def handle_profile_edit_value_start(
 async def handle_edit_cancel(
     callback: CallbackQuery, state: FSMContext, user: User, app: AppServices
 ) -> None:
-    await state.clear()
     await callback.answer()
     await _delete_callback_message(callback)
-    await send_profile_view(callback.bot, callback.from_user.id, user.id, app)
+    await _cancel_edit(callback.bot, callback.from_user.id, state, user, app)
 
 
 @router.callback_query(F.data.startswith("editval:"))
 async def handle_edit_value(callback: CallbackQuery, user: User, app: AppServices) -> None:
+    # Legacy inline edit support; normal edit UX uses ReplyKeyboardMarkup.
     parts = (callback.data or "").split(":")
     if len(parts) < 3:
         await callback.answer("Aksi tidak dikenal.", show_alert=True)
@@ -349,63 +578,75 @@ async def handle_edit_value(callback: CallbackQuery, user: User, app: AppService
     await send_profile_view(callback.bot, callback.from_user.id, user.id, app)
 
 
+async def _finish_edit(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+    field: str,
+    value: Any,
+    label: str,
+) -> None:
+    try:
+        await app.profile_service.update_profile(user.id, {field: value})
+    except ValidationError as exc:
+        await message.answer(str(exc))
+        return
+    except TelMatchError as exc:
+        await message.answer(str(exc))
+        return
+    await state.clear()
+    await message.answer(
+        f"Ringkasan perubahan: {label}.",
+        reply_markup=remove_keyboard(),
+    )
+    await send_profile_view(message.bot, message.chat.id, user.id, app)
+
+
 @router.message(ProfileEditStates.waiting_photo, F.photo)
 async def handle_edit_photo(
     message: Message, state: FSMContext, user: User, app: AppServices
 ) -> None:
     try:
         file_id = _extract_photo(message, app)
-        await app.profile_service.update_profile(user.id, {"photo_file_id": file_id})
     except ValidationError as exc:
         await message.answer(str(exc))
         return
-    except TelMatchError as exc:
-        await message.answer(str(exc))
-        return
-    await state.clear()
-    await message.answer("Foto profil berhasil diperbarui.")
-    await send_profile_view(message.bot, message.chat.id, user.id, app)
-
-
-@router.message(ProfileEditStates.waiting_name, F.text, ~F.text.startswith("/"))
-async def handle_edit_name(
-    message: Message, state: FSMContext, user: User, app: AppServices
-) -> None:
-    try:
-        name = validate_step_value("name", message.text or "", app)
-        await app.profile_service.update_profile(user.id, {"name": name})
-    except ValidationError as exc:
-        await message.answer(str(exc))
-        return
-    except TelMatchError as exc:
-        await message.answer(str(exc))
-        return
-    await state.clear()
-    await message.answer("Nama berhasil diperbarui.")
-    await send_profile_view(message.bot, message.chat.id, user.id, app)
-
-
-@router.message(ProfileEditStates.waiting_description, F.text, ~F.text.startswith("/"))
-async def handle_edit_description(
-    message: Message, state: FSMContext, user: User, app: AppServices
-) -> None:
-    try:
-        description = validate_step_value("description", message.text or "", app)
-        await app.profile_service.update_profile(user.id, {"description": description})
-    except ValidationError as exc:
-        await message.answer(str(exc))
-        return
-    except TelMatchError as exc:
-        await message.answer(str(exc))
-        return
-    await state.clear()
-    await message.answer("Deskripsi berhasil diperbarui.")
-    await send_profile_view(message.bot, message.chat.id, user.id, app)
+    await _finish_edit(message, state, user, app, "photo_file_id", file_id, "Foto diperbarui")
 
 
 @router.message(ProfileEditStates.waiting_photo)
-async def handle_edit_photo_invalid(message: Message) -> None:
-    await message.answer("Kirim foto profil berupa gambar.")
+async def handle_edit_photo_invalid(
+    message: Message, state: FSMContext, user: User, app: AppServices
+) -> None:
+    text = (message.text or "").strip()
+    if text == WIZARD_CANCEL_LABEL:
+        await _cancel_edit(message.bot, message.chat.id, state, user, app)
+        return
+    await message.answer(
+        "Kirim foto profil berupa gambar.",
+        reply_markup=edit_step_keyboard(
+            "photo",
+            faculties=app.settings.faculties,
+            years=app.settings.valid_academic_years(),
+        ),
+    )
+
+
+@router.message(ProfileEditStates.waiting_name, F.text)
+async def handle_edit_name(
+    message: Message, state: FSMContext, user: User, app: AppServices
+) -> None:
+    text = (message.text or "").strip()
+    if text == WIZARD_CANCEL_LABEL:
+        await _cancel_edit(message.bot, message.chat.id, state, user, app)
+        return
+    try:
+        name = validate_step_value("name", text, app)
+    except ValidationError as exc:
+        await message.answer(str(exc))
+        return
+    await _finish_edit(message, state, user, app, "name", name, f"Nama: {name}")
 
 
 @router.message(ProfileEditStates.waiting_name)
@@ -413,6 +654,126 @@ async def handle_edit_name_invalid(message: Message) -> None:
     await message.answer("Kirim nama dalam bentuk teks.")
 
 
+@router.message(ProfileEditStates.waiting_gender, F.text)
+async def handle_edit_gender(
+    message: Message, state: FSMContext, user: User, app: AppServices
+) -> None:
+    text = (message.text or "").strip()
+    if text == WIZARD_CANCEL_LABEL:
+        await _cancel_edit(message.bot, message.chat.id, state, user, app)
+        return
+    gender = _parse_gender(text)
+    if gender is None:
+        await message.answer("Pilih gender menggunakan tombol yang tersedia.")
+        return
+    await _finish_edit(
+        message, state, user, app, "gender", gender, f"Gender: {GENDER_LABELS[gender]}"
+    )
+
+
+@router.message(ProfileEditStates.waiting_year, F.text)
+async def handle_edit_year(
+    message: Message, state: FSMContext, user: User, app: AppServices
+) -> None:
+    text = (message.text or "").strip()
+    if text == WIZARD_CANCEL_LABEL:
+        await _cancel_edit(message.bot, message.chat.id, state, user, app)
+        return
+    try:
+        year = validate_step_value("year", text, app)
+    except ValidationError as exc:
+        await message.answer(str(exc))
+        return
+    await _finish_edit(
+        message, state, user, app, "academic_year", year, f"Angkatan: {year}"
+    )
+
+
+@router.message(ProfileEditStates.waiting_faculty, F.text)
+async def handle_edit_faculty(
+    message: Message, state: FSMContext, user: User, app: AppServices
+) -> None:
+    text = (message.text or "").strip()
+    if text == WIZARD_CANCEL_LABEL:
+        await _cancel_edit(message.bot, message.chat.id, state, user, app)
+        return
+    try:
+        faculty = validate_step_value("faculty", text, app)
+    except ValidationError as exc:
+        await message.answer(str(exc))
+        return
+    await _finish_edit(
+        message, state, user, app, "faculty", faculty, f"Fakultas: {faculty}"
+    )
+
+
+@router.message(ProfileEditStates.waiting_preference, F.text)
+async def handle_edit_preference(
+    message: Message, state: FSMContext, user: User, app: AppServices
+) -> None:
+    text = (message.text or "").strip()
+    if text == WIZARD_CANCEL_LABEL:
+        await _cancel_edit(message.bot, message.chat.id, state, user, app)
+        return
+    preference = _parse_preference(text)
+    if preference is None:
+        await message.answer("Pilih preferensi menggunakan tombol yang tersedia.")
+        return
+    await _finish_edit(
+        message,
+        state,
+        user,
+        app,
+        "preference",
+        preference,
+        f"Preferensi: {PREFERENCE_LABELS[preference]}",
+    )
+
+
+@router.message(ProfileEditStates.waiting_description, F.text)
+async def handle_edit_description(
+    message: Message, state: FSMContext, user: User, app: AppServices
+) -> None:
+    text = (message.text or "").strip()
+    if text == WIZARD_CANCEL_LABEL:
+        await _cancel_edit(message.bot, message.chat.id, state, user, app)
+        return
+    if text == DESCRIPTION_CLEAR_LABEL:
+        await _finish_edit(
+            message, state, user, app, "description", None, "Deskripsi dihapus"
+        )
+        return
+    try:
+        description = validate_step_value("description", text, app)
+    except ValidationError as exc:
+        await message.answer(str(exc))
+        return
+    label = f"Deskripsi: {description}" if description else "Deskripsi dihapus"
+    await _finish_edit(
+        message, state, user, app, "description", description, label
+    )
+
+
 @router.message(ProfileEditStates.waiting_description)
 async def handle_edit_description_invalid(message: Message) -> None:
-    await message.answer("Kirim deskripsi dalam bentuk teks.")
+    await message.answer("Kirim deskripsi dalam bentuk teks atau tekan Hapus Deskripsi.")
+
+
+@router.message(ProfileEditStates.waiting_gender)
+async def handle_edit_gender_invalid(message: Message) -> None:
+    await message.answer("Pilih gender menggunakan tombol yang tersedia.")
+
+
+@router.message(ProfileEditStates.waiting_year)
+async def handle_edit_year_invalid(message: Message) -> None:
+    await message.answer("Pilih angkatan menggunakan tombol yang tersedia.")
+
+
+@router.message(ProfileEditStates.waiting_faculty)
+async def handle_edit_faculty_invalid(message: Message) -> None:
+    await message.answer("Pilih fakultas menggunakan tombol yang tersedia.")
+
+
+@router.message(ProfileEditStates.waiting_preference)
+async def handle_edit_preference_invalid(message: Message) -> None:
+    await message.answer("Pilih preferensi menggunakan tombol yang tersedia.")
