@@ -18,8 +18,25 @@ def main_menu_keyboard() -> InlineKeyboardMarkup:
                 InlineKeyboardButton(text="3. Profil Saya", callback_data="menu:profile"),
                 InlineKeyboardButton(text="4. Match Saya", callback_data="menu:matches"),
             ],
-            [InlineKeyboardButton(text="5. Daftar Blokir", callback_data="menu:blocks")],
-            [InlineKeyboardButton(text="6. Pengaturan", callback_data="menu:settings")],
+            [
+                InlineKeyboardButton(
+                    text="5. Likes You", callback_data="menu:likes"
+                ),
+                InlineKeyboardButton(text="6. Daftar Blokir", callback_data="menu:blocks"),
+            ],
+            [InlineKeyboardButton(text="7. Pengaturan", callback_data="menu:settings")],
+        ]
+    )
+
+
+def username_required_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text="Cek Username Lagi", callback_data="username:check"
+                )
+            ]
         ]
     )
 
@@ -41,6 +58,7 @@ def next_actions_keyboard() -> InlineKeyboardMarkup:
                     text="2. Filter Pencarian", callback_data="menu:filters"
                 ),
             ],
+            [InlineKeyboardButton(text="5. Likes You", callback_data="menu:likes")],
             [InlineKeyboardButton(text="Menu Utama", callback_data="menu:home")],
         ]
     )

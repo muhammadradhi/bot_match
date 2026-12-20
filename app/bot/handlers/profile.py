@@ -32,6 +32,7 @@ from app.bot.utils.profile_flow import (
     start_wizard,
     validate_step_value,
 )
+from app.bot.utils.username_gate import has_valid_username, send_username_required
 from app.core.constants import (
     DESCRIPTION_CLEAR_LABEL,
     DESCRIPTION_SKIP_LABEL,
@@ -437,6 +438,10 @@ async def handle_profile_menu(
     callback: CallbackQuery, state: FSMContext, user: User, app: AppServices
 ) -> None:
     await state.clear()
+    if not has_valid_username(user.telegram_username):
+        await callback.answer("Username Telegram wajib diatur terlebih dahulu.", show_alert=True)
+        await send_username_required(callback.bot, callback.from_user.id)
+        return
     await callback.answer()
     await _delete_callback_message(callback)
     sent = await send_profile_view(callback.bot, callback.from_user.id, user.id, app)
@@ -449,6 +454,10 @@ async def handle_profile_edit_menu(
     callback: CallbackQuery, state: FSMContext, user: User, app: AppServices
 ) -> None:
     await state.clear()
+    if not has_valid_username(user.telegram_username):
+        await callback.answer("Username Telegram wajib diatur terlebih dahulu.", show_alert=True)
+        await send_username_required(callback.bot, callback.from_user.id)
+        return
     profile = await app.profile_service.get_profile(user.id)
     if profile is None:
         await callback.answer()

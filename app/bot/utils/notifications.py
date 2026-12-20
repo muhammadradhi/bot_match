@@ -9,7 +9,10 @@ from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError
 from aiogram.types import InlineKeyboardMarkup, Message
 
-from app.bot.keyboards.discovery import match_notification_keyboard
+from app.bot.keyboards.discovery import (
+    incoming_like_prompt_keyboard,
+    match_notification_keyboard,
+)
 from app.bot.utils.formatting import match_caption
 from app.core.logging import get_logger
 from app.modules.matching.service import MatchingService
@@ -74,6 +77,16 @@ async def send_user_notification(
         )
         return False
     return True
+
+
+async def notify_incoming_like(bot: Bot, chat_id: int, like_id: int) -> bool:
+    """Notify the receiver without revealing the sender's identity."""
+    return await send_user_notification(
+        bot,
+        chat_id,
+        "Ada yang Like kamu nih! 💗\n\nMau lihat siapa orangnya?",
+        reply_markup=incoming_like_prompt_keyboard(like_id),
+    )
 
 
 async def notify_match(bot: Bot, matching_service: MatchingService, match_id: int) -> None:

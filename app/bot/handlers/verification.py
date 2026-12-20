@@ -23,6 +23,7 @@ from app.bot.keyboards.reply import (
     verification_photo_keyboard,
 )
 from app.bot.states.registration import CampusOutfitVerificationStates
+from app.bot.utils.username_gate import has_valid_username, send_username_required
 from app.core.constants import VERIFICATION_STATUS_LABELS, VerificationStatus
 from app.core.exceptions import (
     TelMatchError,
@@ -162,8 +163,12 @@ async def send_verification_status(
 
 @router.message(CampusOutfitVerificationStates.waiting_consent)
 async def handle_consent(
-    message: Message, state: FSMContext, app: AppServices
+    message: Message, state: FSMContext, user: User, app: AppServices
 ) -> None:
+    if not has_valid_username(user.telegram_username):
+        await state.clear()
+        await send_username_required(message.bot, message.chat.id)
+        return
     text = (message.text or "").strip().lower()
     if text == "saya setuju" or text == "setuju":
         await state.set_state(CampusOutfitVerificationStates.waiting_photo)
@@ -187,6 +192,10 @@ async def handle_consent(
 async def handle_campus_outfit_photo(
     message: Message, state: FSMContext, user: User, app: AppServices
 ) -> None:
+    if not has_valid_username(user.telegram_username):
+        await state.clear()
+        await send_username_required(message.bot, message.chat.id)
+        return
     text = (message.text or "").strip().lower()
     if text == "batal":
         await state.clear()
@@ -302,6 +311,10 @@ async def handle_status_callback(
 async def handle_start_verification(
     callback: CallbackQuery, state: FSMContext, user: User, app: AppServices
 ) -> None:
+    if not has_valid_username(user.telegram_username):
+        await callback.answer("Username Telegram wajib diatur terlebih dahulu.", show_alert=True)
+        await send_username_required(callback.bot, callback.from_user.id)
+        return
     status = await app.verification_service.get_status(user.id)
     if status is not None and status.status == VerificationStatus.PENDING_REVIEW.value:
         await callback.answer("Pengajuan kamu masih diperiksa.", show_alert=True)

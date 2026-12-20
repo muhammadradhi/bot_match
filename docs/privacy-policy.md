@@ -7,7 +7,7 @@ Dokumen ini menjelaskan bagaimana TelMatch menangani data pada implementasi Phas
 ### Data akun/autentikasi
 
 - Telegram ID (untuk mengenali akun dan mengirim pesan bot).
-- Username Telegram (dinormalisasi lower-case) bila tersedia; dipakai untuk menampilkan username dan membentuk tautan chat kepada kedua pihak saat match aktif, serta untuk notifikasi match.
+- Username Telegram (dinormalisasi lower-case) yang wajib dimiliki untuk memakai fitur utama. Nilai terbaru dipakai untuk menampilkan username dan membentuk tautan chat kepada kedua pihak saat match aktif, serta untuk notifikasi match.
 - Status akun (`active`, `suspended`, `banned`), visibilitas discovery, waktu pembuatan/pembaruan.
 - Kolom legacy `email` dan `email_verified` dapat masih ada pada akun lama, tetapi registrasi baru tidak mengumpulkan email dan fitur baru tidak memakai kolom tersebut.
 
@@ -25,8 +25,8 @@ Tepat tujuh field: foto (referensi `file_id` Telegram), gender (`M`/`F`), nama t
 ### Data filter dan interaksi
 
 - Filter pencarian tersimpan: fakultas, angkatan, gender, preferensi.
-- Like (termasuk catatan pengantar Love + Note maksimal 200 karakter) dan pass.
-- Match (pasangan pengguna, status, waktu). Username dan tautan chat ditampilkan hanya saat match aktif.
+- Like (termasuk catatan pengantar Love + Note maksimal 200 karakter), status like masuk yang masih pending, dan pass. Memilih `Ngga dulu` pada notifikasi like tidak membuat Pass atau Match dan tidak menghapus like.
+- Match (pasangan pengguna, status, waktu). Username terbaru dan tautan chat ditampilkan hanya saat match aktif.
 - Blokir.
 - Laporan (pelapor, terlapor, kategori, penjelasan opsional, status review, waktu).
 
@@ -41,8 +41,9 @@ Tepat tujuh field: foto (referensi `file_id` Telegram), gender (`M`/`F`), nama t
 - Membantu admin memeriksa pengajuan Campus Outfit yang dikirim secara sukarela dengan persetujuan eksplisit melalui Admin Bot `@TMADMN_bot`.
 - Menyimpan serta menampilkan profil untuk discovery dan matching.
 - Mencocokkan filter pencarian dengan kandidat yang sesuai.
+- Memberi tahu penerima adanya like masuk tanpa membocorkan identitas pengirim, lalu menampilkan profil pengirim hanya setelah penerima memilih untuk melihat.
 - Menghubungkan pengguna yang saling menyukai dan mengirim notifikasi match.
-- Menampilkan username dan tautan chat Telegram kepada kedua pihak saat match aktif.
+- Menampilkan username terbaru dan tautan chat Telegram kepada kedua pihak saat match aktif.
 - Menegakkan blokir, memproses laporan, dan menjalankan moderasi keamanan.
 - Mencegah penyalahgunaan melalui rate limit dan pencatatan operasional.
 
@@ -54,7 +55,8 @@ TelMatch tidak meminta KTM, KTP, NIM, password SSO, kredensial portal akademik, 
 
 - Profil yang ditampilkan di discovery hanya memuat tujuh field profil.
 - Email, Telegram ID, dan username Telegram tidak ditampilkan saat discovery.
-- Username Telegram dan tautan chat hanya terlihat oleh pasangan match aktif bila username tersedia; Unmatch atau Block menyembunyikannya. Catatan Love + Note hanya terlihat oleh penerima setelah match aktif.
+- Notifikasi like masuk bersifat netral dan tidak memuat nama, foto, atau username pengirim. Profil pengirim baru ditampilkan setelah penerima memilih `Mau lihat` atau membuka menu Likes You.
+- Username Telegram dan tautan chat hanya terlihat oleh pasangan match aktif dan selalu memakai nilai terbaru; Unmatch atau Block menyembunyikannya. Catatan Love + Note hanya terlihat oleh penerima setelah match aktif.
 - Pada laporan dan manajemen pengguna, admin melihat Telegram ID pengguna untuk keperluan moderasi melalui Admin Bot `@TMADMN_bot` yang hanya melayani chat pribadi `ADMIN_TELEGRAM_IDS` setelah login password.
 - Foto Campus Outfit tidak ditampilkan ke pengguna lain dan hanya diakses melalui jalur review admin di Admin Bot; bot mengirim foto dari private storage ke chat pribadi admin, bukan URL publik.
 

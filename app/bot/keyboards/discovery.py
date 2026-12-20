@@ -33,6 +33,86 @@ def candidate_keyboard(user_id: int) -> InlineKeyboardMarkup:
     )
 
 
+def incoming_like_prompt_keyboard(like_id: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text="💗 Mau lihat", callback_data=f"likes:view:{like_id}:0"
+                ),
+                InlineKeyboardButton(
+                    text="🙈 Ngga dulu", callback_data=f"likes:nope:{like_id}"
+                ),
+            ]
+        ]
+    )
+
+
+def incoming_likes_list_keyboard(
+    like_ids: list[int],
+    *,
+    page: int,
+    has_prev: bool,
+    has_next: bool,
+) -> InlineKeyboardMarkup:
+    rows: list[list[InlineKeyboardButton]] = []
+    for index, like_id in enumerate(like_ids, start=1):
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=f"💗 Mau lihat ({index})",
+                    callback_data=f"likes:view:{like_id}:{page}",
+                )
+            ]
+        )
+    pagination: list[InlineKeyboardButton] = []
+    if has_prev:
+        pagination.append(
+            InlineKeyboardButton(
+                text="⬅️ Kembali", callback_data=f"likes:page:{page - 1}"
+            )
+        )
+    if has_next:
+        pagination.append(
+            InlineKeyboardButton(
+                text="Lanjut ➡️", callback_data=f"likes:page:{page + 1}"
+            )
+        )
+    if pagination:
+        rows.append(pagination)
+    rows.append([InlineKeyboardButton(text="Menu Utama", callback_data="menu:home")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def likes_menu_actions_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="Likes You", callback_data="menu:likes")],
+            [InlineKeyboardButton(text="Menu Utama", callback_data="menu:home")],
+        ]
+    )
+
+
+def incoming_like_profile_keyboard(like_id: int, *, page: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text="💗 Love", callback_data=f"likes:love:{like_id}"
+                ),
+                InlineKeyboardButton(
+                    text="👎 Pass", callback_data=f"likes:pass:{like_id}"
+                ),
+            ],
+            [
+                InlineKeyboardButton(
+                    text="⬅️ Kembali", callback_data=f"likes:page:{page}"
+                )
+            ],
+        ]
+    )
+
+
 def love_note_input_keyboard(target_user_id: int) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[

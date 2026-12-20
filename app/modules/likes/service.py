@@ -16,6 +16,7 @@ from app.core.exceptions import (
     RateLimitExceeded,
     SelfInteraction,
     UserBlocked,
+    UsernameRequired,
     UserNotFound,
     ValidationError,
     VerificationRequired,
@@ -23,6 +24,7 @@ from app.core.exceptions import (
 from app.core.logging import get_logger
 from app.database.models import Profile, User
 from app.modules.authentication.repository import AuthenticationRepository
+from app.modules.authentication.service import normalize_telegram_username
 from app.modules.discovery.repository import DiscoveryRepository
 from app.modules.likes.repository import LikesRepository
 from app.modules.matching.repository import MatchingRepository
@@ -39,6 +41,16 @@ class LikeResult:
     match_created: bool
     match_id: int | None
     match_status: str | None
+    like_id: int | None = None
+    receiver_telegram_id: int | None = None
+    new_like: bool = False
+
+
+@dataclass(frozen=True)
+class IncomingLikeView:
+    like_id: int
+    sender_user_id: int
+    created_at: datetime
 
 
 class LikesService:
@@ -58,6 +70,10 @@ class LikesService:
             raise UserNotFound("Akun tidak ditemukan.")
         if user.account_status != AccountStatus.ACTIVE:
             raise AccountInactive("Akun sedang tidak aktif.")
+        if normalize_telegram_username(user.telegram_username) is None:
+            raise UsernameRequired(
+                "Username Telegram wajib diatur sebelum melanjutkan."
+            )
         if not await VerificationRepository(session).is_approved(user_id):
             raise VerificationRequired(
                 "Akun kamu belum terverifikasi Campus Outfit."
@@ -93,7 +109,7 @@ class LikesService:
                 _, sender_profile = await self._validate_active_participant(
                     session, sender_id, require_discoverable=False
                 )
-                _, receiver_profile = await self._validate_active_participant(
+                receiver_user, receiver_profile = await self._validate_active_participant(
                     session, receiver_id, require_discoverable=True
                 )
                 filter_row = await DiscoveryRepository(session).get_filter(sender_id)
@@ -123,6 +139,9 @@ class LikesService:
                         match_created=False,
                         match_id=match.id if match is not None else None,
                         match_status=match.status if match is not None else None,
+                        like_id=existing_like.id,
+                        receiver_telegram_id=receiver_user.telegram_id,
+                        new_like=False,
                     )
 
                 if await likes_repo.get_pass(sender_id, receiver_id) is not None:
@@ -133,10 +152,11 @@ class LikesService:
                 if recent >= self._settings.like_max_per_minute:
                     raise RateLimitExceeded("Terlalu banyak like dalam waktu singkat.")
 
-                inserted = await likes_repo.add_like_if_absent(
+                inserted_like_id = await likes_repo.add_like_if_absent(
                     sender_id, receiver_id, validated_note
                 )
-                if not inserted:
+                if inserted_like_id is None:
+                    existing = await likes_repo.get_like(sender_id, receiver_id)
                     match = await matching_repo.get_between(sender_id, receiver_id)
                     return LikeResult(
                         liked=True,
@@ -144,6 +164,9 @@ class LikesService:
                         match_created=False,
                         match_id=match.id if match is not None else None,
                         match_status=match.status if match is not None else None,
+                        like_id=existing.id if existing is not None else None,
+                        receiver_telegram_id=receiver_user.telegram_id,
+                        new_like=False,
                     )
 
                 reciprocal = await likes_repo.get_like(receiver_id, sender_id)
@@ -158,6 +181,9 @@ class LikesService:
                         match_created=False,
                         match_id=None,
                         match_status=None,
+                        like_id=inserted_like_id,
+                        receiver_telegram_id=receiver_user.telegram_id,
+                        new_like=True,
                     )
 
                 match, created = await matching_repo.create_if_absent(sender_id, receiver_id)
@@ -176,7 +202,47 @@ class LikesService:
                     match_created=created and match.status == MatchStatus.ACTIVE.value,
                     match_id=match.id,
                     match_status=match.status,
+                    like_id=inserted_like_id,
+                    receiver_telegram_id=receiver_user.telegram_id,
+                    new_like=True,
                 )
+
+    async def list_incoming_likes(
+        self, user_id: int, *, limit: int, offset: int
+    ) -> tuple[list[IncomingLikeView], int]:
+        async with self._session_factory() as session:
+            await self._validate_active_participant(
+                session, user_id, require_discoverable=False
+            )
+            repo = LikesRepository(session)
+            rows = await repo.list_incoming_likes(user_id, limit=limit, offset=offset)
+            total = await repo.count_incoming_likes(user_id)
+            return [
+                IncomingLikeView(
+                    like_id=row.id,
+                    sender_user_id=row.sender_id,
+                    created_at=row.created_at,
+                )
+                for row in rows
+            ], total
+
+    async def get_incoming_like(
+        self, user_id: int, like_id: int
+    ) -> IncomingLikeView | None:
+        async with self._session_factory() as session:
+            await self._validate_active_participant(
+                session, user_id, require_discoverable=False
+            )
+            row = await LikesRepository(session).get_pending_incoming_like(
+                user_id, like_id
+            )
+            if row is None:
+                return None
+            return IncomingLikeView(
+                like_id=row.id,
+                sender_user_id=row.sender_id,
+                created_at=row.created_at,
+            )
 
     async def pass_user(self, sender_id: int, receiver_id: int) -> bool:
         if sender_id == receiver_id:

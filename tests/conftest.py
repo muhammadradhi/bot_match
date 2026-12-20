@@ -140,6 +140,7 @@ def admin_service(
 
 
 ProfileFactory = Callable[..., Awaitable[User]]
+_UNSET = object()
 
 
 @pytest_asyncio.fixture
@@ -163,9 +164,11 @@ async def make_user(
         pending_verification: bool = False,
         create_profile: bool = True,
         discovery_enabled: bool = True,
-        username: str | None = None,
+        username: str | None | object = _UNSET,
     ) -> User:
         await auth_service.get_or_create_user(telegram_id)
+        if username is _UNSET:
+            username = f"user{telegram_id}"
         if username is not None:
             await auth_service.update_telegram_username(telegram_id, username)
         user = await auth_service.get_user_by_telegram_id(telegram_id)

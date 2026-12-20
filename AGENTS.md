@@ -64,6 +64,7 @@ TelMatch should be simple, privacy-conscious, lightweight, maintainable, reliabl
 - Registration does NOT use email verification or OTP.
 - Do not reintroduce email verification, OTP flows, or SMTP configuration.
 - One Telegram identity maps to one account.
+- A valid Telegram username is required before completing a profile, using discovery, sending likes, or using Likes You. Show a clear username gate with a `Cek Username Lagi` action when missing; never silently allow features without it.
 - Legacy `users.email` and `users.email_verified` columns may remain for data compatibility, but no active flow may read them for authorization.
 
 ## 2.3 User Profile — EXACTLY SEVEN FIELDS
@@ -175,6 +176,9 @@ Filter rules:
 - Users can view matches, open match details, see incoming notes, and unmatch with confirmation.
 - When a match is active, opposite Telegram username is revealed automatically and chat link built if username exists. Unmatch or Block hides username/chat link and notes.
 - Unmatch marks the match unmatched and does not delete existing likes. Block separately marks active matches unmatched and prevents future interactions.
+- New likes notify the receiver neutrally (no sender identity) with `Mau lihat` and `Ngga dulu`. `Ngga dulu` must not create a Pass or Match and must not delete the like; the receiver can still open the profile and Love later. Notify only for genuinely new likes; duplicate likes/callbacks must not send duplicate notifications.
+- Likes You lists pending incoming likes FIFO with pagination and excludes inactive/unapproved/sender-without-username, already passed, mutual/matched (including unmatched), and blocked pairs. Validate callbacks server-side; stale callbacks must be safe no-ops.
+- Match detail must always use the latest Telegram username and build the chat link from it, never a stale stored copy.
 
 ## 2.7 Safety, Moderation, and Account Deletion
 
@@ -374,7 +378,9 @@ Implemented scope:
 - Campus Outfit Verification with explicit consent, private evidence storage, manual review lifecycle, expiry/cleanup, admin decision backend.
 - Seven-field profile wizard/view/edit, optional description, discovery visibility toggle.
 - Persistent discovery filters (faculty, angkatan, gender, preference).
-- Discovery with Love/Pass/Love + Note, mutual matching, notifications, match list, automatic active-match username/chat reveal, unmatch.
+- Discovery with Love/Pass/Love + Note, mutual matching, notifications, match list, automatic active-match username/chat reveal (always latest username), unmatch.
+- Username requirement gate (`Cek Username Lagi`) for profile completion and all main features.
+- Likes You incoming like notifications (`Mau lihat`/`Ngga dulu`), FIFO paginated pending queue, profile view with Love/Pass, duplicate-notification suppression, and safe stale callbacks.
 - Block, report, account deletion; no admin functionality in Public Bot.
 - Docker deployment files, backup/restore scripts, documentation.
 

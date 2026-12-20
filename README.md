@@ -11,11 +11,14 @@ TelMatch adalah bot Telegram untuk student dating dan social discovery khusus ma
 - Discovery satu profil per tampilan dengan tiga aksi utama: `💗 Love`, `👎 Pass`, dan `💌 Love + Note`; block dan report tersedia sebagai aksi keselamatan.
 - Love + Note menyertakan pesan singkat (maksimal 200 karakter) yang dipratinjau dan dapat diedit/dibatalkan sebelum dikirim; catatan tersimpan pada like dan baru ditampilkan ke penerima setelah match aktif.
 - Filter pencarian per pengguna yang tersimpan di PostgreSQL: Fakultas, Angkatan, Gender, dan Preferensi. Multi-select; pilihan kosong berarti semua; tanpa baris filter, default-nya preferensi sama dengan profil viewer.
+- Notifikasi like masuk yang netral ke penerima dengan tombol `💗 Mau lihat` dan `🙈 Ngga dulu`; `Ngga dulu` tidak membuat Pass atau Match, tidak menghapus like, dan penerima tetap dapat membuka profil serta memilih Love kemudian.
+- Menu **Likes You** menampilkan antrean like masuk pending secara FIFO dan berhalaman, hanya untuk like yang masih valid (pengirim aktif/approved/berusername, belum di-Pass, belum match, dan tanpa blokir). Like duplikat atau callback berulang tidak mengirim notifikasi ganda.
 - Mutual like membuat satu match unik dan mengirim notifikasi ke kedua pengguna; notifikasi gagal tidak membatalkan match.
-- Username Telegram pengguna disinkronkan dari profil Telegram dan otomatis ditampilkan kepada kedua pihak saat match aktif, termasuk tautan `https://t.me/<username>` bila tersedia, tanpa alur consent terpisah.
+- Username Telegram wajib dimiliki sebelum profil, discovery, like, atau Likes You dapat dipakai; bot menampilkan gate `Cek Username Lagi` bila username belum ada.
+- Username Telegram pengguna disinkronkan dari profil Telegram dan otomatis ditampilkan kepada kedua pihak saat match aktif. Detail match selalu memakai username terbaru saat dibuka, termasuk tautan `https://t.me/<username>` bila tersedia, tanpa alur consent terpisah.
 - Daftar match, detail match dengan catatan masuk, konfirmasi Unmatch, serta Block dengan konfirmasi terpisah; Unmatch mengakhiri match, sedangkan Block mengakhiri match dan mencegah interaksi baru.
 - Daftar Blokir berhalaman dengan detail profil aman dan konfirmasi Unblock; Unblock hanya dapat dilakukan oleh pihak yang memblokir dan tidak mengembalikan match, kontak, atau catatan lama.
-- Navigasi bernomor yang context-aware pada menu utama dan layar utama lain, dengan aksi lanjutan pada setiap pesan.
+- Navigasi bernomor yang context-aware pada menu utama 1-7 (termasuk Likes You) dan layar utama lain, dengan aksi lanjutan pada setiap pesan.
 - Pengaturan visibilitas discovery dan penghapusan akun permanen beserta evidence Campus Outfit terkait.
 - Block dan report tersedia bagi pengguna melalui Public Bot; fitur admin tidak tersedia di Public Bot.
 - Admin Bot terpisah `@TMADMN_bot` (`python -m app.admin_bot.main`): hanya chat pribadi `ADMIN_TELEGRAM_IDS`, login password Argon2id (`ADMIN_BOT_PASSWORD_HASH`) dengan sesi dan lockout, dashboard statistik, antrean review Campus Outfit dengan foto evidence, approve/reject beralasan, notifikasi pengguna lewat Public Bot, manajemen laporan, pencarian/detail pengguna, suspend/ban/restore, serta riwayat audit admin.
@@ -216,7 +219,7 @@ export TEST_DATABASE_URL="postgresql+asyncpg://postgres@127.0.0.1:55432/telmatch
 Fixture tes mereset schema lalu menjalankan `alembic upgrade head` secara otomatis. Cakupan tes meliputi:
 
 - Unit: konfigurasi, password hash Admin Bot, sesi/login/lockout admin, validasi profil, filter discovery, normalisasi username.
-- Integration: pengajuan dan keputusan Campus Outfit, expiry/cleanup evidence, profil, filter discovery, like/pass, catatan Love + Note, matching mutual dan duplikat, reveal username otomatis, unmatch/block, report, moderasi, administrasi, audit log, pencarian/detail pengguna, dan penghapusan akun.
+- Integration: pengajuan dan keputusan Campus Outfit, expiry/cleanup evidence, profil, filter discovery, like/pass, catatan Love + Note, Likes You (FIFO, pagination, filter validitas, Pass/Block/Match/Unmatch), matching mutual dan duplikat, notifikasi like tanpa identitas, reveal username terbaru setelah match aktif, unmatch/block, report, moderasi, administrasi, audit log, pencarian/detail pengguna, dan penghapusan akun.
 - Functional: alur Public Bot dari `/start` hingga Love + Note/match/unmatch/block/moderation dan navigasi bernomor tanpa fitur admin, serta alur Admin Bot `@TMADMN_bot`: otorisasi admin/chat pribadi, login/logout/password deletion/lockout, dashboard, antrean review Campus Outfit dengan foto, approve/reject beralasan, notifikasi pengguna, laporan, pencarian/moderasi pengguna, aktivitas audit, dan navigasi bernomor.
 
 Lint:
@@ -273,7 +276,7 @@ Script restore menghentikan bot, memverifikasi backup, menjalankan restore dalam
 - **Bot tidak merespons**: pastikan proses berjalan, token benar, dan tidak ada instance lain yang memakai token yang sama dengan long polling.
 - **Campus Outfit ditolak/terhapus**: pengguna melihat status dan alasan penolakan melalui `/status`, lalu dapat memilih Ajukan Ulang. Pengajuan yang melewati `CAMPUS_OUTFIT_PENDING_TTL_HOURS` otomatis ditolak.
 - **Foto Campus Outfit tidak dapat disimpan**: periksa permission/tulisan direktori `CAMPUS_OUTFIT_PRIVATE_DIR`, kapasitas disk, dan ukuran file terhadap `CAMPUS_OUTFIT_MAX_PHOTO_BYTES`. Jangan pernah menaruh direktori ini di web root.
-- **Username Telegram tidak tampil di match**: username otomatis ditampilkan saat match aktif bila tersedia. Pastikan pengguna memiliki username Telegram dan match berstatus aktif; pengguna tanpa username tidak memiliki tautan chat. Setelah Unmatch atau Block, username dan tautan disembunyikan.
+- **Username Telegram wajib / tidak tampil di match**: pengguna tanpa username diarahkan ke gate `Cek Username Lagi` sebelum memakai fitur utama. Username terbaru otomatis ditampilkan saat match aktif; detail match membaca nilai terbaru, bukan salinan lama. Setelah Unmatch atau Block, username dan tautan disembunyikan.
 - **Migrasi gagal**: periksa `DATABASE_URL`, pastikan PostgreSQL berjalan dan user memiliki izin membuat tabel. Jangan mengubah schema production secara manual.
 - **Docker Compose gagal start**: pastikan `POSTGRES_PASSWORD` terisi di `.env` dan Docker Engine + Compose plugin tersedia. Port database sengaja tidak dipublikasikan ke host.
 - **Test gagal koneksi database**: siapkan PostgreSQL khusus tes, buat database `telmatch_test`, dan set `TEST_DATABASE_URL`. Jangan arahkan ke database production karena fixture mereset schema.
@@ -285,6 +288,6 @@ Script restore menghentikan bot, memverifikasi backup, menjalankan restore dalam
 - Admin Bot memakai FSM in-memory untuk input alasan penolakan/pencarian dan menyimpan sesi login di memori proses; restart proses menghapus state dan sesi yang belum selesai sehingga admin perlu login ulang, tetapi keputusan yang sudah tersimpan tetap ada di PostgreSQL.
 - Login Admin Bot memakai password Argon2id yang diverifikasi di luar event loop dengan sesi berbatas waktu dan lockout percobaan gagal. Sesi disimpan di memori proses terpisah dan tidak dibagikan antar-replika proses Admin Bot.
 - Filter discovery mencakup fakultas, angkatan, gender, dan preferensi yang dipilih pengguna; tidak ada aturan kompatibilitas gender lain di luar filter tersebut.
-- Chat anonim/relay belum diimplementasikan; match aktif membuka username dan tautan chat Telegram secara otomatis bila username tersedia.
+- Chat anonim/relay belum diimplementasikan; username wajib dimiliki dan match aktif membuka username terbaru beserta tautan chat Telegram secara otomatis.
 - FSM disimpan di memori proses. Restart bot menghapus state percakapan yang sedang berjalan, tetapi data bisnis dan evidence yang sudah tersimpan tetap ada di PostgreSQL/private storage; pengguna dapat mengulang langkah melalui `/start`.
 - Belum ada antarmuka web atau aplikasi mobile terpisah.

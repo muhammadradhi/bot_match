@@ -11,11 +11,13 @@ from app.core.constants import AccountStatus
 from app.core.exceptions import (
     AccountInactive,
     ProfileIncomplete,
+    UsernameRequired,
     UserNotFound,
     VerificationRequired,
 )
 from app.core.logging import get_logger
 from app.modules.authentication.repository import AuthenticationRepository
+from app.modules.authentication.service import normalize_telegram_username
 from app.modules.discovery.filters import (
     DiscoveryFilterView,
     effective_filters,
@@ -57,6 +59,10 @@ class DiscoveryService:
             raise UserNotFound("Akun tidak ditemukan.")
         if viewer.account_status != AccountStatus.ACTIVE:
             raise AccountInactive("Akun kamu sedang tidak aktif.")
+        if normalize_telegram_username(viewer.telegram_username) is None:
+            raise UsernameRequired(
+                "Username Telegram wajib diatur sebelum mengakses discovery."
+            )
         if not await VerificationRepository(session).is_approved(viewer_user_id):
             raise VerificationRequired("Akun kamu belum terverifikasi Campus Outfit.")
         profile = await ProfileRepository(session).get_by_user_id(viewer_user_id)

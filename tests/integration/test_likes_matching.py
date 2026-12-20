@@ -11,6 +11,7 @@ from app.core.exceptions import (
     RateLimitExceeded,
     SelfInteraction,
     UserBlocked,
+    UsernameRequired,
     ValidationError,
     VerificationRequired,
 )
@@ -245,19 +246,72 @@ async def test_active_match_reveals_username_without_consent(
     assert unmatched.contact_available is False
 
 
-async def test_active_match_without_username_has_no_chat_url(
-    make_user, likes_service, matching_service
+async def test_active_match_reflects_latest_telegram_username(
+    make_user, likes_service, matching_service, auth_service
 ) -> None:
-    alice = await make_user(4110, name="Alice", username=None)
-    bob = await make_user(4111, name="Bob", username=None)
+    alice = await make_user(4103, name="Alice", username="alice_old")
+    bob = await make_user(4104, name="Bob", username="bob_old")
     await likes_service.like_user(alice.id, bob.id)
     result = await likes_service.like_user(bob.id, alice.id)
     assert result.match_id is not None
+    match_id = result.match_id
 
-    detail = await matching_service.get_match_detail(alice.id, result.match_id)
-    assert detail.other_username is None
-    assert detail.chat_url is None
-    assert detail.contact_available is False
+    before = await matching_service.get_match_detail(alice.id, match_id)
+    assert before.other_username == "bob_old"
+    assert before.chat_url == "https://t.me/bob_old"
+
+    await auth_service.update_telegram_username(bob.telegram_id, "  @Bob_New ")
+    await auth_service.update_telegram_username(alice.telegram_id, "@Alice_New")
+
+    alice_view = await matching_service.get_match_detail(alice.id, match_id)
+    assert alice_view.other_username == "bob_new"
+    assert alice_view.chat_url == "https://t.me/bob_new"
+    assert alice_view.other_username != "bob_old"
+
+    bob_view = await matching_service.get_match_detail(bob.id, match_id)
+    assert bob_view.other_username == "alice_new"
+    assert bob_view.chat_url == "https://t.me/alice_new"
+
+    alice_list = await matching_service.list_matches(alice.id)
+    assert len(alice_list) == 1
+    assert alice_list[0].other_username == "bob_new"
+    assert alice_list[0].chat_url == "https://t.me/bob_new"
+
+    notification = await matching_service.get_notification_data(match_id)
+    assert notification is not None
+    assert notification.user_one_username == "alice_new"
+    assert notification.user_two_username == "bob_new"
+
+
+async def test_like_requires_telegram_username(
+    make_user, likes_service, matching_service, profile_service, discovery_service
+) -> None:
+    alice = await make_user(
+        4110,
+        name="Alice",
+        username=None,
+        verify=True,
+        create_profile=False,
+    )
+    bob = await make_user(4111, name="Bob", username=None, create_profile=False)
+
+    with pytest.raises(UsernameRequired):
+        await profile_service.create_profile(
+            alice.id,
+            {
+                "photo_file_id": "photo",
+                "gender": "M",
+                "name": "Alice",
+                "academic_year": 2023,
+                "faculty": "Fakultas A",
+                "description": None,
+                "preference": "dating",
+            },
+        )
+    with pytest.raises(UsernameRequired):
+        await likes_service.like_user(alice.id, bob.id)
+    with pytest.raises(UsernameRequired):
+        await discovery_service.get_next_candidate(alice.id)
 
 
 async def test_love_note_persists_and_is_private_until_match(

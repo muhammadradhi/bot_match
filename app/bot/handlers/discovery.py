@@ -18,7 +18,13 @@ from app.bot.keyboards.discovery import (
 )
 from app.bot.states.registration import LoveNoteStates
 from app.bot.utils.formatting import profile_caption
-from app.bot.utils.notifications import notify_match, safe_delete_message, send_profile_photo
+from app.bot.utils.notifications import (
+    notify_incoming_like,
+    notify_match,
+    safe_delete_message,
+    send_profile_photo,
+)
+from app.bot.utils.username_gate import has_valid_username, send_username_required
 from app.core.exceptions import TelMatchError
 from app.database.models import User
 
@@ -102,6 +108,10 @@ async def handle_discover_menu(
     callback: CallbackQuery, state: FSMContext, user: User, app: AppServices
 ) -> None:
     await state.clear()
+    if not has_valid_username(user.telegram_username):
+        await callback.answer("Username Telegram wajib diatur terlebih dahulu.", show_alert=True)
+        await send_username_required(callback.bot, callback.from_user.id)
+        return
     await callback.answer()
     await _delete_callback_message(callback)
     await send_next_candidate(callback.bot, callback.from_user.id, user, app)
@@ -128,6 +138,14 @@ async def handle_like(callback: CallbackQuery, user: User, app: AppServices) -> 
         await callback.answer("Profil ini sudah pernah match sebelumnya.")
     else:
         await callback.answer("💗 Love tersimpan.")
+    if (
+        result.new_like
+        and result.like_id is not None
+        and result.receiver_telegram_id is not None
+    ):
+        await notify_incoming_like(
+            callback.bot, result.receiver_telegram_id, result.like_id
+        )
     await send_next_candidate(callback.bot, callback.from_user.id, user, app)
 
 
@@ -299,6 +317,14 @@ async def handle_love_note_send(
         await callback.answer("Profil ini sudah pernah match sebelumnya.")
     else:
         await callback.answer("💌 Love + Note terkirim.")
+    if (
+        result.new_like
+        and result.like_id is not None
+        and result.receiver_telegram_id is not None
+    ):
+        await notify_incoming_like(
+            callback.bot, result.receiver_telegram_id, result.like_id
+        )
     await send_next_candidate(callback.bot, callback.from_user.id, user, app)
 
 

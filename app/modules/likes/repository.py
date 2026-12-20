@@ -4,11 +4,71 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
-from app.database.models import Block, Like, Pass, User
+from app.core.constants import AccountStatus, VerificationStatus
+from app.database.models import (
+    Block,
+    CampusOutfitVerification,
+    Like,
+    Match,
+    Pass,
+    Profile,
+    User,
+)
+
+
+def _incoming_like_query(receiver_id: int):
+    incoming = aliased(Like, name="incoming_like")
+    sender = aliased(User, name="incoming_sender")
+    reciprocal = exists().where(
+        Like.sender_id == receiver_id,
+        Like.receiver_id == incoming.sender_id,
+    )
+    passed = exists().where(
+        Pass.sender_id == receiver_id,
+        Pass.receiver_id == incoming.sender_id,
+    )
+    blocked_by_receiver = exists().where(
+        Block.blocker_id == receiver_id,
+        Block.blocked_id == incoming.sender_id,
+    )
+    blocked_receiver = exists().where(
+        Block.blocker_id == incoming.sender_id,
+        Block.blocked_id == receiver_id,
+    )
+    matched = exists().where(
+        or_(
+            and_(Match.user_one_id == receiver_id, Match.user_two_id == incoming.sender_id),
+            and_(Match.user_one_id == incoming.sender_id, Match.user_two_id == receiver_id),
+        )
+    )
+    sender_approved = exists().where(
+        CampusOutfitVerification.user_id == incoming.sender_id,
+        CampusOutfitVerification.status == VerificationStatus.APPROVED.value,
+    )
+    conditions = [
+        incoming.receiver_id == receiver_id,
+        incoming.sender_id != receiver_id,
+        sender.account_status == AccountStatus.ACTIVE.value,
+        sender.telegram_username.is_not(None),
+        ~reciprocal,
+        ~passed,
+        ~blocked_by_receiver,
+        ~blocked_receiver,
+        ~matched,
+        sender_approved,
+    ]
+    base = (
+        select(incoming)
+        .join(sender, sender.id == incoming.sender_id)
+        .join(Profile, Profile.user_id == incoming.sender_id)
+        .where(*conditions)
+    )
+    return incoming, sender, conditions, base
 
 
 class LikesRepository:
@@ -32,7 +92,7 @@ class LikesRepository:
 
     async def add_like_if_absent(
         self, sender_id: int, receiver_id: int, note: str | None = None
-    ) -> bool:
+    ) -> int | None:
         statement = (
             pg_insert(Like)
             .values(sender_id=sender_id, receiver_id=receiver_id, note=note)
@@ -40,7 +100,7 @@ class LikesRepository:
             .returning(Like.id)
         )
         result = await self._session.execute(statement)
-        return result.scalar_one_or_none() is not None
+        return result.scalar_one_or_none()
 
     async def count_likes_since(self, sender_id: int, since: datetime) -> int:
         result = await self._session.execute(
@@ -76,3 +136,34 @@ class LikesRepository:
             .limit(1)
         )
         return result.scalar_one_or_none() is not None
+
+    async def list_incoming_likes(
+        self, receiver_id: int, *, limit: int, offset: int
+    ) -> list[Like]:
+        incoming, _, _, base = _incoming_like_query(receiver_id)
+        result = await self._session.execute(
+            base.order_by(incoming.created_at.asc(), incoming.id.asc())
+            .offset(offset)
+            .limit(limit)
+        )
+        return list(result.scalars().all())
+
+    async def count_incoming_likes(self, receiver_id: int) -> int:
+        incoming, sender, conditions, _ = _incoming_like_query(receiver_id)
+        result = await self._session.execute(
+            select(func.count(incoming.id))
+            .select_from(incoming)
+            .join(sender, sender.id == incoming.sender_id)
+            .join(Profile, Profile.user_id == incoming.sender_id)
+            .where(*conditions)
+        )
+        return int(result.scalar_one())
+
+    async def get_pending_incoming_like(
+        self, receiver_id: int, like_id: int
+    ) -> Like | None:
+        incoming, _, _, base = _incoming_like_query(receiver_id)
+        result = await self._session.execute(
+            base.where(incoming.id == like_id).limit(1)
+        )
+        return result.scalar_one_or_none()

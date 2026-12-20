@@ -13,6 +13,7 @@ from app.core.constants import AccountStatus
 from app.core.exceptions import (
     AccountInactive,
     ProfileNotFound,
+    UsernameRequired,
     UserNotFound,
     ValidationError,
     VerificationRequired,
@@ -20,6 +21,7 @@ from app.core.exceptions import (
 from app.core.logging import get_logger
 from app.database.models import Profile, User
 from app.modules.authentication.repository import AuthenticationRepository
+from app.modules.authentication.service import normalize_telegram_username
 from app.modules.profiles.repository import ProfileRepository
 from app.modules.profiles.schemas import ProfileInput
 from app.modules.verification.repository import VerificationRepository
@@ -79,6 +81,10 @@ class ProfileService:
                         raise UserNotFound("Akun tidak ditemukan.")
                     if user.account_status != AccountStatus.ACTIVE:
                         raise AccountInactive("Akun kamu sedang tidak aktif.")
+                    if normalize_telegram_username(user.telegram_username) is None:
+                        raise UsernameRequired(
+                            "Username Telegram wajib diatur sebelum melengkapi profil."
+                        )
                     if not await VerificationRepository(session).is_approved(user_id):
                         raise VerificationRequired(
                             "Akun kamu belum terverifikasi Campus Outfit."
@@ -114,6 +120,10 @@ class ProfileService:
                     raise UserNotFound("Akun tidak ditemukan.")
                 if user.account_status != AccountStatus.ACTIVE:
                     raise AccountInactive("Akun kamu sedang tidak aktif.")
+                if normalize_telegram_username(user.telegram_username) is None:
+                    raise UsernameRequired(
+                        "Username Telegram wajib diatur sebelum mengubah profil."
+                    )
                 if not await VerificationRepository(session).is_approved(user_id):
                     raise VerificationRequired(
                         "Akun kamu belum terverifikasi Campus Outfit."

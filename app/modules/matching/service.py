@@ -10,12 +10,14 @@ from app.core.constants import AccountStatus, MatchStatus
 from app.core.exceptions import (
     AccountInactive,
     MatchNotFound,
+    UsernameRequired,
     UserNotFound,
     VerificationRequired,
 )
 from app.core.logging import get_logger
 from app.database.models import Match, User
 from app.modules.authentication.repository import AuthenticationRepository
+from app.modules.authentication.service import normalize_telegram_username
 from app.modules.likes.repository import LikesRepository
 from app.modules.matching.repository import MatchingRepository
 from app.modules.matching.schemas import MatchNotification, MatchView
@@ -31,6 +33,10 @@ async def _require_active_approved_user(session: AsyncSession, user_id: int) -> 
         raise UserNotFound("Akun tidak ditemukan.")
     if user.account_status != AccountStatus.ACTIVE.value:
         raise AccountInactive("Akun kamu sedang tidak aktif.")
+    if normalize_telegram_username(user.telegram_username) is None:
+        raise UsernameRequired(
+            "Username Telegram wajib diatur sebelum mengakses fitur TelMatch."
+        )
     if not await VerificationRepository(session).is_approved(user_id):
         raise VerificationRequired("Akun kamu belum terverifikasi Campus Outfit.")
     return user
@@ -47,9 +53,11 @@ def _build_match_view(
     active = match.status == MatchStatus.ACTIVE.value
     other_username: str | None = None
     chat_url: str | None = None
-    if active and other_user.telegram_username:
-        other_username = other_user.telegram_username
-        chat_url = f"https://t.me/{other_username}"
+    if active:
+        normalized = normalize_telegram_username(other_user.telegram_username)
+        if normalized is not None:
+            other_username = normalized
+            chat_url = f"https://t.me/{other_username}"
     return MatchView(
         match_id=match.id,
         status=match.status,
@@ -147,10 +155,10 @@ class MatchingService:
                 match_id=match.id,
                 user_one_telegram_id=user_one.telegram_id,
                 user_one_profile=ProfileInfo.from_profile(profile_one),
-                user_one_username=user_one.telegram_username,
+                user_one_username=normalize_telegram_username(user_one.telegram_username),
                 user_two_telegram_id=user_two.telegram_id,
                 user_two_profile=ProfileInfo.from_profile(profile_two),
-                user_two_username=user_two.telegram_username,
+                user_two_username=normalize_telegram_username(user_two.telegram_username),
                 note_for_user_one=two_to_one.note if two_to_one is not None else None,
                 note_for_user_two=one_to_two.note if one_to_two is not None else None,
             )

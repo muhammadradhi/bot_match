@@ -16,6 +16,7 @@ from app.bot.keyboards.discovery import filters_menu_keyboard
 from app.bot.keyboards.reply import filter_keyboard, remove_keyboard
 from app.bot.states.registration import DiscoveryFilterStates
 from app.bot.utils.notifications import safe_delete_message
+from app.bot.utils.username_gate import has_valid_username, send_username_required
 from app.core.constants import (
     ALL_FACULTIES_LABEL,
     ALL_GENDERS_LABEL,
@@ -166,6 +167,10 @@ async def handle_filters_menu(
     callback: CallbackQuery, state: FSMContext, user: User, app: AppServices
 ) -> None:
     await state.clear()
+    if not has_valid_username(user.telegram_username):
+        await callback.answer("Username Telegram wajib diatur terlebih dahulu.", show_alert=True)
+        await send_username_required(callback.bot, callback.from_user.id)
+        return
     try:
         view = await app.discovery_service.get_filters(user.id)
     except TelMatchError as exc:

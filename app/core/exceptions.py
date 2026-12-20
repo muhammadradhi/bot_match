@@ -59,6 +59,10 @@ class AccountInactive(TelMatchError):
     """Account is suspended or banned."""
 
 
+class UsernameRequired(TelMatchError):
+    """User must have a Telegram username to complete profile or access discovery."""
+
+
 class DiscoveryDisabled(TelMatchError):
     """Discovery visibility is disabled for the account."""
 

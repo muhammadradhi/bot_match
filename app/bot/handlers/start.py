@@ -22,6 +22,7 @@ from app.bot.states.registration import MenuStates
 from app.bot.utils.navigation import send_main_menu
 from app.bot.utils.notifications import safe_delete_message
 from app.bot.utils.profile_flow import send_profile_view, start_wizard
+from app.bot.utils.username_gate import has_valid_username, send_username_required
 from app.core.constants import VerificationStatus
 from app.database.models import User
 
@@ -32,8 +33,9 @@ _MAIN_MENU_ACTIONS: dict[int, str] = {
     2: "filters",
     3: "profile",
     4: "matches",
-    5: "blocks",
-    6: "settings",
+    5: "likes",
+    6: "blocks",
+    7: "settings",
 }
 
 
@@ -44,6 +46,9 @@ async def route_onboarding(
     user: User,
     app: AppServices,
 ) -> None:
+    if not has_valid_username(user.telegram_username):
+        await send_username_required(bot, chat_id)
+        return
     previous_state = await state.get_state()
     status = await app.verification_service.get_status(user.id)
     if status is None or status.status is None:
@@ -114,7 +119,7 @@ async def handle_main_menu_number(
     number = int((message.text or "").strip())
     action = _MAIN_MENU_ACTIONS.get(number)
     if action is None:
-        await message.answer("Pilihan tidak dikenal. Ketik angka 1-6 atau tekan tombol menu.")
+        await message.answer("Pilihan tidak dikenal. Ketik angka 1-7 atau tekan tombol menu.")
         await send_main_menu(message.bot, message.chat.id, app, user, state=state)
         return
     await state.clear()
@@ -128,6 +133,10 @@ async def handle_main_menu_number(
             await start_wizard(message.bot, message.chat.id, state, app)
     elif action == "matches":
         await send_matches_list(message.bot, message.chat.id, user, app)
+    elif action == "likes":
+        from app.bot.handlers.likes import send_incoming_likes_list
+
+        await send_incoming_likes_list(message.bot, message.chat.id, user, app)
     elif action == "blocks":
         await send_block_list(message.bot, message.chat.id, user, app)
     else:
@@ -141,5 +150,5 @@ async def handle_main_menu_invalid(
     user: User,
     app: AppServices,
 ) -> None:
-    await message.answer("Pilihan tidak dikenal. Ketik angka 1-6 atau tekan tombol menu.")
+    await message.answer("Pilihan tidak dikenal. Ketik angka 1-7 atau tekan tombol menu.")
     await send_main_menu(message.bot, message.chat.id, app, user, state=state)

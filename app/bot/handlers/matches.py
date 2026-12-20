@@ -21,6 +21,7 @@ from app.bot.keyboards.discovery import (
 )
 from app.bot.utils.formatting import match_caption
 from app.bot.utils.notifications import safe_delete_message, send_profile_photo
+from app.bot.utils.username_gate import has_valid_username, send_username_required
 from app.core.exceptions import MatchNotFound, TelMatchError
 from app.database.models import User
 
@@ -77,6 +78,10 @@ async def handle_matches_menu(
     callback: CallbackQuery, state: FSMContext, user: User, app: AppServices
 ) -> None:
     await state.clear()
+    if not has_valid_username(user.telegram_username):
+        await callback.answer("Username Telegram wajib diatur terlebih dahulu.", show_alert=True)
+        await send_username_required(callback.bot, callback.from_user.id)
+        return
     await callback.answer()
     await _delete_callback_message(callback)
     await send_matches_list(callback.bot, callback.from_user.id, user, app)

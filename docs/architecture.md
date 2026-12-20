@@ -27,9 +27,9 @@ PostgreSQL (private network pada deployment Docker)
 ### Presentation Layer (`app/bot/`)
 
 - Handler Telegram: command, callback query, dan state FSM.
-- ReplyKeyboard untuk pemilihan nilai (wizard/edit profil, filter multi-select, skip/hapus deskripsi, persetujuan Campus Outfit) dan navigasi bernomor context-aware; inline keyboard untuk tiga aksi discovery (`💗 Love`, `👎 Pass`, `💌 Love + Note`), preview Love + Note, konfirmasi Unmatch/Block, report, dan navigasi lanjutan.
+- ReplyKeyboard untuk pemilihan nilai (wizard/edit profil, filter multi-select, skip/hapus deskripsi, persetujuan Campus Outfit) dan navigasi bernomor context-aware (menu utama 1-7); inline keyboard untuk tiga aksi discovery (`💗 Love`, `👎 Pass`, `💌 Love + Note`), preview Love + Note, notifikasi like masuk (`💗 Mau lihat`/`🙈 Ngga dulu`), antrean Likes You, Love/Pass dari profil like masuk, konfirmasi Unmatch/Block, report, dan navigasi lanjutan.
 - Format pesan HTML dengan escaping konten pengguna.
-- Middleware memuat atau membuat pengguna berdasarkan `telegram_id`, menyinkronkan username Telegram ternormalisasi, dan memblokir akun nonaktif.
+- Middleware memuat atau membuat pengguna berdasarkan `telegram_id`, menyinkronkan username Telegram ternormalisasi, dan memblokir akun nonaktif. Handler fitur utama memeriksa username valid sebelum melanjutkan dan menampilkan gate `Cek Username Lagi` bila belum ada.
 - State wizard (`app/bot/states/registration.py`, `app/admin_bot/states.py`) hanya menyimpan input sementara (termasuk catatan Love + Note dan state menu bernomor); data bisnis tetap di PostgreSQL.
 - Public Bot tidak mendaftarkan handler admin. Admin Bot terpisah `app/admin_bot/`: middleware `AdminAuthorizationMiddleware` membatasi update ke chat pribadi dan `ADMIN_TELEGRAM_IDS`, login password Argon2id (`ADMIN_BOT_PASSWORD_HASH`) dengan sesi berbatas waktu dan lockout, dispatcher sendiri, handler auth/menu/dashboard/Campus Outfit/laporan/pengguna/aktivitas, FSM, keyboard, dan fallback. Otorisasi tetap diperiksa ulang di service. Token polling admin adalah `ADMIN_BOT_TOKEN`; notifikasi pengguna memakai bot terpisah bertoken `BOT_TOKEN`.
 
@@ -62,7 +62,7 @@ PostgreSQL (private network pada deployment Docker)
 | `verification` | Pengajuan Campus Outfit dengan consent, validasi foto, penyimpanan evidence sementara, expiry/cleanup, keputusan admin, pengecekan status approved. |
 | `profiles` | Validasi tujuh field profil, membuat/mengubah profil, toggle visibilitas discovery. |
 | `discovery` | Filter partner tersimpan dan query kandidat yang memenuhi syarat. |
-| `likes` | Like, pass, rate limit, deteksi mutual like dalam transaksi. |
+| `likes` | Like, pass, rate limit, deteksi mutual like dalam transaksi, serta antrean like masuk (Likes You) yang masih pending dengan filter validitas dan urutan FIFO. |
 | `matching` | Daftar/detail match dengan catatan masuk dan username/chat URL otomatis untuk match aktif, unmatch, data notifikasi. |
 | `moderation` | Block dan report. |
 | `administration` | Statistik admin, pencarian/detail pengguna, daftar laporan, review laporan, suspend/ban/restore, antrean dan keputusan Campus Outfit, audit log (`admin_audit_logs`). |
@@ -102,17 +102,24 @@ Urutan langkah: foto (foto Telegram), gender (`M`/`F`), nama, angkatan, fakultas
 2. Dalam transaksi yang sama, baris kedua pengguna dikunci dalam urutan ID untuk menserialisasi like timbal balik.
 3. Jika like balik ada, dibuat satu match dengan pasangan terkanonisasi (`user_one_id < user_two_id`) dan unique constraint pasangan.
 4. Setelah commit, notifikasi dikirim ke kedua pengguna. Kegagalan notifikasi dicatat dan tidak membatalkan match.
-5. Detail match dan daftar match tidak pernah membocorkan email atau Telegram ID. Saat match aktif, username Telegram lawan otomatis ditampilkan dan tautan `https://t.me/<username>` dibentuk bila username tersimpan. Catatan like masuk ditampilkan pada detail match aktif. Unmatch dan Block menyembunyikan username, tautan, dan catatan.
+5. Detail match dan daftar match tidak pernah membocorkan email atau Telegram ID. Saat match aktif, username Telegram terbaru lawan otomatis ditampilkan dan tautan `https://t.me/<username>` dibentuk dari nilai terbaru saat detail dibuka, bukan dari salinan lama. Catatan like masuk ditampilkan pada detail match aktif. Unmatch dan Block menyembunyikan username, tautan, dan catatan.
 6. Unmatch menandai match `unmatched` dan like yang sudah ada tidak dihapus. Block menandai match aktif `unmatched` sekaligus mencegah interaksi baru di kedua arah.
 
-### 5. Block, Report, dan Moderasi
+### 5. Likes You
+
+1. Setiap like baru (termasuk Love + Note) memicu notifikasi netral ke penerima berisi `💗 Mau lihat` dan `🙈 Ngga dulu`; identitas pengirim tidak dibocorkan di notifikasi. Notifikasi hanya dikirim saat like benar-benar baru sehingga like duplikat atau callback berulang tidak menghasilkan notifikasi ganda.
+2. `🙈 Ngga dulu` hanya menutup notifikasi. Tidak ada Pass, tidak ada Match, dan like tetap pending; penerima dapat membuka profil yang sama atau memilih `💗 Love` kapan saja kemudian.
+3. `Likes You` menampilkan antrean like masuk pending dengan urutan FIFO (`created_at`, lalu `id`), pagination, dan filter validitas: pengirim harus aktif, `APPROVED`, memiliki username, belum di-Pass penerima, belum saling like, belum match (termasuk match yang sudah `unmatched`), dan tidak ada blokir dua arah.
+4. Membuka like masuk menampilkan profil aman tanpa username pengirim. `💗 Love` memanggil alur like normal sehingga mutual match dibuat secara transaksional dan notifikasi match dikirim; `👎 Pass` membuat Pass dan menghapus like dari antrean. Callback divalidasi ulang agar like yang sudah tidak pending dijawab aman.
+
+### 6. Block, Report, dan Moderasi
 
 - Block menyimpan relasi unik, menandai match aktif sebagai `unmatched`, dan mencegah discovery/like/pass/match baru di kedua arah. Pengguna dapat membedakan Unmatch (hanya mengakhiri match) dan Block (dengan konfirmasi terpisah).
 - Daftar Blokir menampilkan profil aman pengguna yang diblokir aktor dengan pagination, detail, dan konfirmasi Unblock. Unblock hanya menghapus baris `blocks` dengan `blocker_id` aktor dan `blocked_id` target, tidak mengubah arah blokir lain, serta tidak memulihkan match, kontak, atau catatan.
 - Report menyimpan pelapor, terlapor, kategori terkontrol, deskripsi opsional, status, dan waktu.
 - Public Bot tidak menyediakan fitur admin. Admin memakai Telegram ID dari `ADMIN_TELEGRAM_IDS` dan login password Argon2id di Admin Bot `@TMADMN_bot` (`app/admin_bot`) yang menyediakan dashboard, antrean review Campus Outfit, laporan, manajemen pengguna, dan aktivitas. Otorisasi diperiksa di middleware dan service, bukan hanya dengan menyembunyikan tombol. Keputusan dan moderasi dicatat di `admin_audit_logs` dan structured logging.
 
-### 6. Penghapusan Akun
+### 7. Penghapusan Akun
 
 Penghapusan akun menghapus baris pengguna; foreign key `ON DELETE CASCADE` menghapus profil, verifikasi Campus Outfit, filter, like, pass, match, block, dan report terkait. Evidence Campus Outfit di private storage dihapus terlebih dahulu; kegagalan penghapusan file tidak menyisakan akun, tetapi dicatat untuk penanganan operator. Jika `telegram_id` yang sama mendaftar kembali, middleware membuat akun baru dan pengguna harus mengajukan verifikasi Campus Outfit dari awal.
 
@@ -125,6 +132,6 @@ Penghapusan akun menghapus baris pengguna; foreign key `ON DELETE CASCADE` mengh
 
 ## Batasan Arsitektur Saat Ini
 
-- Chat anonim/relay belum diimplementasikan; match aktif membuka username dan tautan Telegram secara otomatis bila tersedia.
+- Chat anonim/relay belum diimplementasikan; username wajib dimiliki dan match aktif membuka username terbaru beserta tautan Telegram secara otomatis.
 - FSM memakai `MemoryStorage`; restart proses menghapus state percakapan yang belum selesai, tetapi keputusan admin dan data bisnis tetap tersimpan di PostgreSQL.
 - Dua proses bot (Public Bot dan Admin Bot) berbagi PostgreSQL dan private evidence storage. Notifikasi dari Admin Bot dikirim melalui token Public Bot; kegagalan notifikasi tidak membatalkan keputusan yang sudah committed. Sesi login Admin Bot disimpan di memori proses dan hilang saat restart sehingga admin perlu login ulang.

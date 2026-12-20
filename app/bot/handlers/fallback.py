@@ -9,6 +9,7 @@ from aiogram.types import CallbackQuery, Message
 from app.bot.container import AppServices
 from app.bot.keyboards.common import back_to_menu_keyboard
 from app.bot.utils.navigation import send_main_menu
+from app.bot.utils.username_gate import has_valid_username, send_username_required
 from app.database.models import User
 
 router = Router(name="fallback")
@@ -22,6 +23,10 @@ async def handle_unmatched_message(
     app: AppServices,
 ) -> None:
     if message.chat.type != "private":
+        return
+    if not has_valid_username(user.telegram_username):
+        await state.clear()
+        await send_username_required(message.bot, message.chat.id)
         return
     current_state = await state.get_state()
     if current_state is not None:

@@ -11,11 +11,13 @@ from app.bot.handlers import (
     discovery,
     fallback,
     filters,
+    likes,
     matches,
     profile,
     reports,
     settings,
     start,
+    username,
     verification,
 )
 from app.bot.handlers.errors import handle_errors
@@ -32,9 +34,11 @@ def create_dispatcher(app: AppServices) -> Dispatcher:
 
     dispatcher.include_routers(
         start.router,
+        username.router,
         verification.router,
         profile.router,
         discovery.router,
+        likes.router,
         filters.router,
         reports.router,
         matches.router,
