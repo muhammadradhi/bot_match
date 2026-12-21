@@ -25,6 +25,7 @@ def main_menu_keyboard() -> InlineKeyboardMarkup:
                 InlineKeyboardButton(text="6. Daftar Blokir", callback_data="menu:blocks"),
             ],
             [InlineKeyboardButton(text="7. Pengaturan", callback_data="menu:settings")],
+            [InlineKeyboardButton(text="Menu Utama", callback_data="menu:home")],
         ]
     )
 

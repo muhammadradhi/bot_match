@@ -319,6 +319,7 @@ def report_categories_keyboard(target_user_id: int) -> InlineKeyboardMarkup:
             ]
         )
     rows.append([InlineKeyboardButton(text="Batal", callback_data="rep:cancel")])
+    rows.append([InlineKeyboardButton(text="Menu Utama", callback_data="menu:home")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 

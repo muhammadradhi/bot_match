@@ -113,7 +113,6 @@ async def handle_discover_menu(
         await send_username_required(callback.bot, callback.from_user.id)
         return
     await callback.answer()
-    await _delete_callback_message(callback)
     await send_next_candidate(callback.bot, callback.from_user.id, user, app)
 
 
@@ -182,7 +181,6 @@ async def handle_love_note_start(
     await state.set_state(LoveNoteStates.waiting_note)
     await state.set_data({"target_id": target_id})
     await callback.answer()
-    await _delete_callback_message(callback)
     await _send_love_note_prompt(callback.bot, callback.from_user.id, target_id)
 
 
@@ -261,7 +259,6 @@ async def handle_love_note_edit(
     await state.set_state(LoveNoteStates.waiting_note)
     await state.set_data({"target_id": target_id})
     await callback.answer("Silakan tulis ulang pesanmu.")
-    await _delete_callback_message(callback)
     await _send_love_note_prompt(callback.bot, callback.from_user.id, target_id)
 
 
@@ -297,26 +294,22 @@ async def handle_love_note_send(
         await callback.answer(
             "Sesi Love + Note tidak valid. Mulai lagi dari Cari Profil.", show_alert=True
         )
-        await _delete_callback_message(callback)
         return
     await state.clear()
     try:
         result = await app.likes_service.like_user(user.id, target_id, note=note)
     except TelMatchError as exc:
         await callback.answer(str(exc), show_alert=True)
-        await _delete_callback_message(callback)
-        await send_next_candidate(callback.bot, callback.from_user.id, user, app)
         return
 
-    await _delete_callback_message(callback)
+    await callback.answer("💌 Love + Note terkirim.")
     if result.match_created and result.match_id is not None:
         await notify_match(callback.bot, app.matching_service, result.match_id)
-        await callback.answer("💌 Love + Note terkirim — kalian saling Love!")
         return
     if result.already_liked and result.match_status == "unmatched":
         await callback.answer("Profil ini sudah pernah match sebelumnya.")
     else:
-        await callback.answer("💌 Love + Note terkirim.")
+        pass
     if (
         result.new_like
         and result.like_id is not None
@@ -364,7 +357,6 @@ async def handle_block(callback: CallbackQuery, user: User, app: AppServices) ->
         await callback.answer(str(exc), show_alert=True)
         return
     await callback.answer("Pengguna telah diblokir.", show_alert=True)
-    await _delete_callback_message(callback)
     await send_next_candidate(callback.bot, callback.from_user.id, user, app)
 
 
@@ -378,7 +370,6 @@ async def handle_report_start(callback: CallbackQuery, user: User, app: AppServi
         await callback.answer("Kamu tidak dapat melaporkan diri sendiri.", show_alert=True)
         return
     await callback.answer()
-    await _delete_callback_message(callback)
     await callback.bot.send_message(
         callback.from_user.id,
         "Pilih alasan laporan:",

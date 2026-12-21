@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 from aiogram import Bot
+from aiogram.exceptions import TelegramAPIError
 from aiogram.fsm.context import FSMContext
 
 from app.bot.container import AppServices
 from app.bot.keyboards.common import main_menu_keyboard
 from app.bot.states.registration import MenuStates
+from app.core.logging import get_logger
 from app.database.models import User
+
+logger = get_logger(__name__)
 
 
 async def send_main_menu(
@@ -18,7 +22,13 @@ async def send_main_menu(
     user: User,
     *,
     state: FSMContext | None = None,
-) -> None:
+) -> bool:
+    """Send the main menu to the user.
+
+    Returns True if the message was sent successfully, False on failure.
+    Errors are logged but not retried — a connection reset does not prove
+    Telegram rejected the message, and retrying could create duplicates.
+    """
     if state is not None:
         await state.set_state(MenuStates.main)
         await state.set_data({})
@@ -33,8 +43,16 @@ async def send_main_menu(
         "6. Daftar Blokir — lihat dan buka blokir pengguna\n"
         "7. Pengaturan — visibilitas discovery dan hapus akun"
     )
-    await bot.send_message(
-        chat_id=chat_id,
-        text=text,
-        reply_markup=main_menu_keyboard(),
-    )
+    try:
+        await bot.send_message(
+            chat_id=chat_id,
+            text=text,
+            reply_markup=main_menu_keyboard(),
+        )
+        return True
+    except TelegramAPIError as exc:
+        logger.warning(
+            "send_main_menu_failed",
+            extra={"chat_id": chat_id, "error_type": type(exc).__name__},
+        )
+        return False

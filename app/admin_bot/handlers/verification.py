@@ -23,6 +23,8 @@ from app.admin_bot.keyboards import (
 from app.admin_bot.navigation import replace_callback_screen, send_screen
 from app.admin_bot.states import AdminVerificationStates
 from app.bot.container import AppServices
+from app.bot.handlers.start import start_wizard
+from app.bot.utils.navigation import send_main_menu
 from app.bot.utils.notifications import safe_delete_message, send_user_notification
 from app.core.constants import (
     CAMPUS_OUTFIT_REJECTION_REASON_MAX_LENGTH,
@@ -241,6 +243,24 @@ async def handle_verification_approve(
         result.telegram_id,
         _approval_notification(),
     )
+
+    # Route user to appropriate next step after approval.
+    # Per product rules: after APPROVED, if profile is complete show main menu,
+    # otherwise start onboarding wizard. Clear stale FSM states so the user
+    # does not need to manually type /start.
+    profile = await app.profile_service.get_profile(result.user_id)
+
+    if profile is not None:
+        # Profile complete — show main menu
+        await _route_user_after_approval(
+            notifier_bot, result.telegram_id, app, state, is_approved=True
+        )
+    else:
+        # Profile incomplete — start wizard
+        await _route_user_after_approval(
+            notifier_bot, result.telegram_id, app, state, is_approved=False
+        )
+
     try:
         text, keyboard = await _queue_payload(app, admin_telegram_id, page)
     except TelMatchError:
@@ -252,6 +272,27 @@ async def handle_verification_approve(
         )
         return
     await replace_callback_screen(callback, text, keyboard)
+
+
+async def _route_user_after_approval(
+    notifier_bot: Bot,
+    user_telegram_id: int,
+    app: AppServices,
+    state: FSMContext,
+    *,
+    is_approved: bool,
+) -> None:
+    """Route user to main menu or onboarding wizard after verification approval.
+
+    Clears stale FSM state so the user does not need to manually type /start.
+    The username gate check will be performed on the next user interaction
+    (e.g. /start, menu selection) via the normal username validation flow.
+    """
+    await state.clear()
+    if is_approved:
+        await send_main_menu(notifier_bot, user_telegram_id, app, state=state)
+    else:
+        await start_wizard(notifier_bot, user_telegram_id, state, app)
 
 
 @router.callback_query(F.data.startswith("adm:vfy:no:"))

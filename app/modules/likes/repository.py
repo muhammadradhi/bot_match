@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import and_, exists, func, or_, select
+from sqlalchemy import and_, delete, exists, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -89,6 +89,15 @@ class LikesRepository:
             select(Like).where(Like.sender_id == sender_id, Like.receiver_id == receiver_id)
         )
         return result.scalar_one_or_none()
+
+    async def delete_like(self, sender_id: int, receiver_id: int) -> bool:
+        statement = (
+            delete(Like)
+            .where(Like.sender_id == sender_id, Like.receiver_id == receiver_id)
+            .returning(Like.id)
+        )
+        result = await self._session.execute(statement)
+        return result.scalar_one_or_none() is not None
 
     async def add_like_if_absent(
         self, sender_id: int, receiver_id: int, note: str | None = None

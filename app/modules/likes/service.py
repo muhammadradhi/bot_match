@@ -133,16 +133,32 @@ class LikesService:
                 existing_like = await likes_repo.get_like(sender_id, receiver_id)
                 if existing_like is not None:
                     match = await matching_repo.get_between(sender_id, receiver_id)
-                    return LikeResult(
-                        liked=True,
-                        already_liked=True,
-                        match_created=False,
-                        match_id=match.id if match is not None else None,
-                        match_status=match.status if match is not None else None,
-                        like_id=existing_like.id,
-                        receiver_telegram_id=receiver_user.telegram_id,
-                        new_like=False,
-                    )
+                    if match is not None and match.status == MatchStatus.ACTIVE.value:
+                        # Match is active — user already liked and they are matched
+                        return LikeResult(
+                            liked=True,
+                            already_liked=True,
+                            match_created=False,
+                            match_id=match.id,
+                            match_status=match.status,
+                            like_id=existing_like.id,
+                            receiver_telegram_id=receiver_user.telegram_id,
+                            new_like=False,
+                        )
+                    elif match is not None and match.status == MatchStatus.UNMATCHED.value:
+                        # Match is unmatched — allow rematching by removing the old like
+                        # and deleting the old match so a new match can be created
+                        await likes_repo.delete_like(sender_id, receiver_id)
+                        # Delete the old match so create_if_absent can create a new one
+                        await matching_repo.delete_match(sender_id, receiver_id)
+                        # Fall through to like creation logic below
+                    else:
+                        # No match exists (one-sided like case from before)
+                        # Allow the like to proceed
+                        pass  # fall through to like creation logic
+                else:
+                    # No existing like — proceed with normal flow
+                    pass  # fall through to like creation logic
 
                 if await likes_repo.get_pass(sender_id, receiver_id) is not None:
                     raise ValidationError("Kamu sudah melewati profil ini.")

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import or_, select, update
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -94,5 +94,13 @@ class MatchingRepository:
             .values(
                 status="unmatched",
                 updated_at=at,
+            )
+        )
+
+    async def delete_match(self, user_a: int, user_b: int) -> None:
+        one, two = canonical_pair(user_a, user_b)
+        await self._session.execute(
+            delete(Match).where(
+                Match.user_one_id == one, Match.user_two_id == two
             )
         )
