@@ -27,6 +27,12 @@ def test_admin_ids_and_faculties_are_parsed() -> None:
     assert settings.faculties == ["Fakultas A", "Fakultas B"]
 
 
+def test_default_faculties_use_updated_name() -> None:
+    settings = Settings(**_base_kwargs())
+    assert "Fakultas Komunikasi dan Ilmu Sosial" in settings.faculties
+    assert "Fakultas Komunikasi dan Bisnis" not in settings.faculties
+
+
 def test_empty_faculties_rejected() -> None:
     with pytest.raises(ValidationError):
         Settings(**_base_kwargs(), faculties="")

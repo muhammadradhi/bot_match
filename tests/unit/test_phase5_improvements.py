@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from aiogram.exceptions import TelegramAPIError
 
 from app.core.constants import MatchStatus
 
@@ -110,50 +111,44 @@ class TestNetworkErrorReliability:
     @pytest.mark.asyncio
     async def test_send_main_menu_handles_network_error(self) -> None:
         """Test that send_main_menu handles TelegramAPIError without crashing."""
-        from unittest.mock import MagicMock, patch
+        from unittest.mock import MagicMock
 
-        # Mock Bot.__init__ to avoid token validation
-        original_init = object.__setattr__(object, '__init__', lambda s, *a, **kw: None)  # dummy
-        
-        from aiogram import Bot
-        from aiogram.exceptions import TelegramAPIError
-        
-        with patch.object(Bot, '__init__', lambda self, token, **kwargs: None):
-            # Create bot instance - token validation will be skipped
-            bot = Bot(token="dummy")
-            
-            # Mock send_message to raise TelegramAPIError
-            original_send = bot.send_message
-            async def raise_telegram_error(*args, **kwargs):
-                raise TelegramAPIError(method=None, message="Simulated network error")
-            bot.send_message = raise_telegram_error
-            
-            app_mock = MagicMock()
-            app_mock.settings.app_name = "TelMatch"
-            user_mock = MagicMock()
-            user_mock.telegram_id = 12345
+        # Create a bot mock with send_message that raises TelegramAPIError
+        bot = MagicMock()
+        bot.send_message = MagicMock(
+            side_effect=TelegramAPIError(
+                method=None, message="Simulated network error"
+            )
+        )
 
-            # The function should return False, not raise
-            from app.bot.utils.navigation import send_main_menu
-            result = await send_main_menu(bot, 12345, app_mock, user_mock)
-            assert result is False
+        app_mock = MagicMock()
+        app_mock.settings.app_name = "TelMatch"
+        user_mock = MagicMock()
+        user_mock.telegram_id = 12345
+
+        # The function should return False, not raise
+        from app.bot.utils.navigation import send_main_menu
+        result = await send_main_menu(bot, 12345, app_mock, user_mock)
+        assert result is False
 
     @pytest.mark.asyncio
     async def test_send_main_menu_success_path(self) -> None:
         """Test that send_main_menu returns True on success path."""
-        from unittest.mock import MagicMock, patch
+        from unittest.mock import MagicMock
 
-        with patch.object(object, '__init__', lambda s, *a, **kw: None):
-            from aiogram import Bot
-            
-            bot = object.__new__(object)
-            bot.send_message = MagicMock(return_value=None)
-            
-            app_mock = MagicMock()
-            app_mock.settings.app_name = "TelMatch"
-            user_mock = MagicMock()
-            user_mock.telegram_id = 12345
+        # Create a bot mock with send_message that returns None asynchronously
+        async def mock_send_message(*args, **kwargs):
+            return None
 
-            from app.bot.utils.navigation import send_main_menu
-            result = await send_main_menu(bot, 12345, app_mock, user_mock)
-            assert result is True
+        bot = MagicMock()
+        bot.send_message = mock_send_message
+
+        app_mock = MagicMock()
+        app_mock.settings.app_name = "TelMatch"
+        user_mock = MagicMock()
+        user_mock.telegram_id = 12345
+
+        # The function should return True on success
+        from app.bot.utils.navigation import send_main_menu
+        result = await send_main_menu(bot, 12345, app_mock, user_mock)
+        assert result is True

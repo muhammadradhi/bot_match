@@ -5,8 +5,6 @@ from __future__ import annotations
 from aiogram import Bot
 from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 
-from app.bot.utils.notifications import safe_delete_message
-
 
 async def send_screen(
     bot: Bot,
@@ -22,6 +20,6 @@ async def replace_callback_screen(
     text: str,
     keyboard: InlineKeyboardMarkup | None = None,
 ) -> Message:
-    if isinstance(callback.message, Message):
-        await safe_delete_message(callback.message)
+    # Navigation history must stay visible: send a new screen instead of
+    # deleting the previous message.
     return await send_screen(callback.bot, callback.from_user.id, text, keyboard)

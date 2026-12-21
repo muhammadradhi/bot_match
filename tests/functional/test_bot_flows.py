@@ -1529,3 +1529,101 @@ async def test_likes_menu_pagination(harness: BotHarness, make_user) -> None:
     ]
     assert [b.callback_data for b in second_page_buttons] == ["likes:page:0"]
     assert second_page_buttons[0].text == "⬅️ Kembali"
+
+
+async def test_approval_onboarding_resumes_without_public_fsm_state(
+    harness: BotHarness,
+) -> None:
+    chat_id = 531
+    user, _ = await _submit_pending_campus_outfit(harness, chat_id)
+    await _approve_latest(harness, user.id)
+
+    # The Admin Bot runs in a separate process and cannot set the Public Bot's
+    # in-memory FSM state. It only sends the onboarding photo prompt.
+    from app.bot.utils.profile_flow import send_onboarding_photo_prompt
+
+    harness.clear()
+    await send_onboarding_photo_prompt(harness.bot, chat_id, harness.services)
+    assert "Lengkapi Profil" in harness.messages[-1].text
+    assert "Kirim foto profil" in harness.messages[-1].text
+
+    harness.clear()
+    await harness.send_photo(chat_id, "photo-profile-531")
+    _assert_no_internal_error(harness)
+    assert "Pilih gender kamu:" in harness.messages[-1].text
+
+    await harness.send_message(chat_id, "Perempuan")
+    assert "nama" in harness.messages[-1].text.lower()
+
+
+async def test_likes_you_view_with_and_without_note_and_actions(
+    harness: BotHarness, make_user
+) -> None:
+    receiver = await make_user(851, name="Receiver", username="receiver_u")
+    sender_with_note = await make_user(
+        852,
+        name="Sender Note",
+        username="sender_note",
+        photo_file_id="photo-note",
+    )
+    sender_without_note = await make_user(
+        853,
+        name="Sender Plain",
+        username="sender_plain",
+        photo_file_id="photo-plain",
+    )
+    note_like = await harness.services.likes_service.like_user(
+        sender_with_note.id, receiver.id, note="Halo <i>Cantik</i>"
+    )
+    plain_like = await harness.services.likes_service.like_user(
+        sender_without_note.id, receiver.id
+    )
+    assert note_like.like_id is not None and plain_like.like_id is not None
+
+    harness.clear()
+    await harness.click(receiver.telegram_id, "menu:likes")
+    _assert_no_internal_error(harness)
+    assert any("Likes You" in m.text for m in harness.messages)
+
+    harness.clear()
+    await harness.click(receiver.telegram_id, f"likes:view:{note_like.like_id}:0")
+    _assert_no_internal_error(harness)
+    assert len(harness.photos) == 1
+    caption = harness.photos[0].caption or ""
+    assert "Sender Note" in caption
+    assert "Halo &lt;i&gt;Cantik&lt;/i&gt;" in caption
+
+    harness.clear()
+    await harness.click(receiver.telegram_id, f"likes:view:{plain_like.like_id}:0")
+    _assert_no_internal_error(harness)
+    caption = harness.photos[0].caption or ""
+    assert "Sender Plain" in caption
+    assert "Catatan dari pengirim" not in caption
+
+    harness.clear()
+    await harness.click(receiver.telegram_id, f"likes:pass:{plain_like.like_id}")
+    _assert_no_internal_error(harness)
+    harness.clear()
+    await harness.click(receiver.telegram_id, f"likes:love:{note_like.like_id}")
+    _assert_no_internal_error(harness)
+    matches = await harness.services.matching_service.list_matches(receiver.id)
+    assert len(matches) == 1
+    assert matches[0].incoming_note == "Halo <i>Cantik</i>"
+
+
+async def test_navigation_callbacks_do_not_delete_previous_messages(
+    harness: BotHarness, make_user
+) -> None:
+    alice = await make_user(861, name="Nav Alice")
+    harness.clear()
+    await harness.click(alice.telegram_id, "menu:filters")
+    await harness.click(alice.telegram_id, "menu:profile")
+    await harness.click(alice.telegram_id, "menu:matches")
+    await harness.click(alice.telegram_id, "menu:home")
+    _assert_no_internal_error(harness)
+    assert not any(
+        isinstance(request, DeleteMessage)
+        for request in harness.session.requests
+    )
+    assert any("Menu Utama" in m.text for m in harness.messages)
+    assert harness.photos

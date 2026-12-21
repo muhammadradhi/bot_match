@@ -6,7 +6,7 @@ from html import escape
 
 from aiogram import Bot, F, Router
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery
 
 from app.bot.container import AppServices
 from app.bot.keyboards.common import (
@@ -20,17 +20,12 @@ from app.bot.keyboards.discovery import (
     unmatch_confirm_keyboard,
 )
 from app.bot.utils.formatting import match_caption
-from app.bot.utils.notifications import safe_delete_message, send_profile_photo
+from app.bot.utils.notifications import send_profile_photo
 from app.bot.utils.username_gate import has_valid_username, send_username_required
 from app.core.exceptions import MatchNotFound, TelMatchError
 from app.database.models import User
 
 router = Router(name="matches")
-
-
-async def _delete_callback_message(callback: CallbackQuery) -> None:
-    if isinstance(callback.message, Message):
-        await safe_delete_message(callback.message)
 
 
 async def send_matches_list(bot: Bot, chat_id: int, user: User, app: AppServices) -> None:
@@ -83,7 +78,6 @@ async def handle_matches_menu(
         await send_username_required(callback.bot, callback.from_user.id)
         return
     await callback.answer()
-    await _delete_callback_message(callback)
     await send_matches_list(callback.bot, callback.from_user.id, user, app)
 
 
@@ -148,7 +142,6 @@ async def handle_match_view(callback: CallbackQuery, user: User, app: AppService
         await callback.answer("Match tidak ditemukan.", show_alert=True)
         return
     await callback.answer()
-    await _delete_callback_message(callback)
 
 
 @router.callback_query(F.data.startswith("match:unmatch_ask:"))
@@ -168,7 +161,6 @@ async def handle_unmatch_ask(callback: CallbackQuery, user: User, app: AppServic
         return
     name = escape(detail.other_profile.name, quote=False)
     await callback.answer()
-    await _delete_callback_message(callback)
     await callback.bot.send_message(
         callback.from_user.id,
         f"Yakin ingin Unmatch dengan {name}?\n\n"
@@ -191,7 +183,6 @@ async def handle_unmatch(callback: CallbackQuery, user: User, app: AppServices) 
         await callback.answer(str(exc), show_alert=True)
         return
     await callback.answer("Match diakhiri (Unmatch).")
-    await _delete_callback_message(callback)
     await callback.bot.send_message(
         callback.from_user.id,
         "Match telah diakhiri. Kontak pasangan tidak lagi ditampilkan.",
@@ -213,7 +204,6 @@ async def handle_match_block_ask(callback: CallbackQuery, user: User, app: AppSe
         return
     name = escape(detail.other_profile.name, quote=False)
     await callback.answer()
-    await _delete_callback_message(callback)
     await callback.bot.send_message(
         callback.from_user.id,
         f"Yakin ingin memblokir {name}?\n\n"
@@ -241,7 +231,6 @@ async def handle_match_block(callback: CallbackQuery, user: User, app: AppServic
         await callback.answer(str(exc), show_alert=True)
         return
     await callback.answer("Pengguna diblokir.")
-    await _delete_callback_message(callback)
     await callback.bot.send_message(
         callback.from_user.id,
         "Pengguna telah diblokir. Match diakhiri dan interaksi di masa depan dicegah.",

@@ -84,6 +84,51 @@ def test_profile_input_is_trimmed(settings) -> None:
     assert result.description == "halo"
 
 
+def test_faculty_choices_and_display_use_updated_name() -> None:
+    from app.bot.keyboards.reply import (
+        edit_step_keyboard,
+        filter_keyboard,
+        wizard_step_keyboard,
+    )
+    from app.bot.utils.formatting import profile_caption
+    from app.core.constants import DEFAULT_FACULTIES
+    from app.modules.profiles.schemas import ProfileInfo
+
+    new_name = "Fakultas Komunikasi dan Ilmu Sosial"
+    old_name = "Fakultas Komunikasi dan Bisnis"
+    keyboards = [
+        wizard_step_keyboard("faculty", faculties=DEFAULT_FACULTIES, years=[2024]),
+        edit_step_keyboard("faculty", faculties=DEFAULT_FACULTIES, years=[2024]),
+        filter_keyboard("faculty", faculties=DEFAULT_FACULTIES, years=[2024]),
+    ]
+    for keyboard in keyboards:
+        labels = [button.text for row in keyboard.keyboard for button in row]
+        assert new_name in labels
+        assert old_name not in labels
+
+    legacy = ProfileInfo(
+        photo_file_id="photo",
+        gender="F",
+        name="Legacy",
+        academic_year=2023,
+        faculty=old_name,
+        description=None,
+        preference="dating",
+    )
+    assert old_name in profile_caption(legacy)
+
+    current = ProfileInfo(
+        photo_file_id="photo",
+        gender="F",
+        name="Current",
+        academic_year=2023,
+        faculty=new_name,
+        description=None,
+        preference="dating",
+    )
+    assert new_name in profile_caption(current)
+
+
 def test_telegram_username_normalization() -> None:
     assert normalize_telegram_username("  @Student_01 ") == "student_01"
     assert normalize_telegram_username("valid_name") == "valid_name"

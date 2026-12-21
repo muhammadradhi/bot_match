@@ -18,7 +18,6 @@ from app.bot.states.registration import (
     ProfileWizardStates,
 )
 from app.bot.utils.navigation import send_main_menu
-from app.bot.utils.notifications import safe_delete_message
 from app.bot.utils.profile_flow import (
     DATA_KEYS,
     STEP_ORDER,
@@ -80,11 +79,6 @@ def _payload_from_data(data: dict[str, Any]) -> dict[str, Any]:
         "description": description if description else None,
         "preference": data["preference"],
     }
-
-
-async def _delete_callback_message(callback: CallbackQuery) -> None:
-    if isinstance(callback.message, Message):
-        await safe_delete_message(callback.message)
 
 
 def _extract_photo(message: Message, app: AppServices) -> str:
@@ -162,7 +156,6 @@ async def handle_wizard_callback(
             return
         await state.update_data({DATA_KEYS[step]: cleaned})
         await callback.answer()
-        await _delete_callback_message(callback)
         await continue_wizard(callback.bot, callback.from_user.id, state, app)
         return
 
@@ -172,13 +165,11 @@ async def handle_wizard_callback(
             await callback.answer("Data tidak dikenal.", show_alert=True)
             return
         await callback.answer()
-        await _delete_callback_message(callback)
         await prompt_step(callback.bot, callback.from_user.id, state, app, step)
         return
 
     if action == "pick":
         await callback.answer()
-        await _delete_callback_message(callback)
         await callback.bot.send_message(
             callback.from_user.id,
             "Pilih data yang ingin diubah:",
@@ -192,13 +183,11 @@ async def handle_wizard_callback(
             await callback.answer("Lengkapi data profil terlebih dahulu.", show_alert=True)
             return
         await callback.answer()
-        await _delete_callback_message(callback)
         await show_preview(callback.bot, callback.from_user.id, state, app)
         return
 
     if action == "cancel":
         await callback.answer()
-        await _delete_callback_message(callback)
         await _cancel_wizard(callback.bot, callback.from_user.id, state, app, user)
         return
 
@@ -216,7 +205,6 @@ async def handle_wizard_callback(
             await callback.answer(str(exc), show_alert=True)
             return
         await state.clear()
-        await _delete_callback_message(callback)
         await callback.answer("Profil tersimpan.")
         await callback.bot.send_message(
             callback.from_user.id,
@@ -443,7 +431,6 @@ async def handle_profile_menu(
         await send_username_required(callback.bot, callback.from_user.id)
         return
     await callback.answer()
-    await _delete_callback_message(callback)
     sent = await send_profile_view(callback.bot, callback.from_user.id, user.id, app)
     if not sent:
         await start_wizard(callback.bot, callback.from_user.id, state, app)
@@ -461,11 +448,9 @@ async def handle_profile_edit_menu(
     profile = await app.profile_service.get_profile(user.id)
     if profile is None:
         await callback.answer()
-        await _delete_callback_message(callback)
         await start_wizard(callback.bot, callback.from_user.id, state, app)
         return
     await callback.answer()
-    await _delete_callback_message(callback)
     await send_edit_menu(callback.bot, callback.from_user.id)
 
 
@@ -476,7 +461,6 @@ async def handle_profile_edit_text_start(
     action = (callback.data or "").split(":")[1]
     await state.set_data({})
     await callback.answer()
-    await _delete_callback_message(callback)
     if action == "photo":
         await state.set_state(ProfileEditStates.waiting_photo)
         await callback.bot.send_message(
@@ -521,7 +505,6 @@ async def handle_profile_edit_value_start(
         await callback.answer("Profil belum dibuat.", show_alert=True)
         return
     await callback.answer()
-    await _delete_callback_message(callback)
     await state.set_data({})
     await state.set_state(_EDIT_STATES[field])
     await callback.bot.send_message(
@@ -540,7 +523,6 @@ async def handle_edit_cancel(
     callback: CallbackQuery, state: FSMContext, user: User, app: AppServices
 ) -> None:
     await callback.answer()
-    await _delete_callback_message(callback)
     await _cancel_edit(callback.bot, callback.from_user.id, state, user, app)
 
 
@@ -583,7 +565,6 @@ async def handle_edit_value(callback: CallbackQuery, user: User, app: AppService
         await callback.answer(str(exc), show_alert=True)
         return
     await callback.answer("Profil diperbarui.")
-    await _delete_callback_message(callback)
     await send_profile_view(callback.bot, callback.from_user.id, user.id, app)
 
 

@@ -55,14 +55,18 @@ class ProfileService:
         self._session_factory = session_factory
         self._settings = settings
 
-    def validate_payload(self, payload: dict[str, Any]) -> ProfileInput:
+    def validate_payload(
+        self, payload: dict[str, Any], *, existing_faculty: str | None = None
+    ) -> ProfileInput:
         try:
             validated = ProfileInput.model_validate(payload)
         except PydanticValidationError as exc:
             raise ValidationError(_first_error(exc)) from exc
         if validated.academic_year not in self._settings.valid_academic_years():
             raise ValidationError("Angkatan tidak valid.")
-        if validated.faculty not in self._settings.faculties:
+        if validated.faculty not in self._settings.faculties and (
+            existing_faculty is None or validated.faculty != existing_faculty
+        ):
             raise ValidationError("Fakultas tidak valid.")
         return validated
 
@@ -134,7 +138,9 @@ class ProfileService:
                     raise ProfileNotFound("Profil belum dibuat.")
                 merged = {field: getattr(profile, field) for field in PROFILE_FIELDS}
                 merged.update(changes)
-                validated = self.validate_payload(merged)
+                validated = self.validate_payload(
+                    merged, existing_faculty=profile.faculty
+                )
                 profile.photo_file_id = validated.photo_file_id
                 profile.gender = validated.gender.value
                 profile.name = validated.name

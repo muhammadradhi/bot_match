@@ -23,9 +23,9 @@ from app.admin_bot.keyboards import (
 from app.admin_bot.navigation import replace_callback_screen, send_screen
 from app.admin_bot.states import AdminVerificationStates
 from app.bot.container import AppServices
-from app.bot.handlers.start import start_wizard
 from app.bot.utils.navigation import send_main_menu
 from app.bot.utils.notifications import safe_delete_message, send_user_notification
+from app.bot.utils.profile_flow import send_onboarding_photo_prompt
 from app.core.constants import (
     CAMPUS_OUTFIT_REJECTION_REASON_MAX_LENGTH,
     VerificationStatus,
@@ -186,7 +186,9 @@ async def handle_verification_view(
                 "Jangan putuskan pengajuan sebelum bukti dapat diperiksa."
             )
         if evidence is not None:
-            if isinstance(callback.message, Message):
+            # Previous evidence photo is a security-sensitive exception and may
+            # be removed; ordinary navigation messages are never deleted.
+            if isinstance(callback.message, Message) and callback.message.photo:
                 await safe_delete_message(callback.message)
             try:
                 await callback.bot.send_photo(
@@ -238,28 +240,23 @@ async def handle_verification_approve(
         return
 
     await callback.answer("Pengajuan disetujui.")
+    if isinstance(callback.message, Message) and callback.message.photo:
+        await safe_delete_message(callback.message)
     await send_user_notification(
         notifier_bot,
         result.telegram_id,
         _approval_notification(),
     )
 
-    # Route user to appropriate next step after approval.
-    # Per product rules: after APPROVED, if profile is complete show main menu,
-    # otherwise start onboarding wizard. Clear stale FSM states so the user
-    # does not need to manually type /start.
+    # Route the user to the appropriate next step after approval. The Admin Bot
+    # runs in a separate process from the Public Bot, so it cannot set the
+    # user's Public Bot FSM state. It only sends the next prompt; the Public
+    # Bot resumes onboarding when the user responds (photo or /start).
     profile = await app.profile_service.get_profile(result.user_id)
-
     if profile is not None:
-        # Profile complete — show main menu
-        await _route_user_after_approval(
-            notifier_bot, result.telegram_id, app, state, is_approved=True
-        )
+        await send_main_menu(notifier_bot, result.telegram_id, app)
     else:
-        # Profile incomplete — start wizard
-        await _route_user_after_approval(
-            notifier_bot, result.telegram_id, app, state, is_approved=False
-        )
+        await send_onboarding_photo_prompt(notifier_bot, result.telegram_id, app)
 
     try:
         text, keyboard = await _queue_payload(app, admin_telegram_id, page)
@@ -272,27 +269,6 @@ async def handle_verification_approve(
         )
         return
     await replace_callback_screen(callback, text, keyboard)
-
-
-async def _route_user_after_approval(
-    notifier_bot: Bot,
-    user_telegram_id: int,
-    app: AppServices,
-    state: FSMContext,
-    *,
-    is_approved: bool,
-) -> None:
-    """Route user to main menu or onboarding wizard after verification approval.
-
-    Clears stale FSM state so the user does not need to manually type /start.
-    The username gate check will be performed on the next user interaction
-    (e.g. /start, menu selection) via the normal username validation flow.
-    """
-    await state.clear()
-    if is_approved:
-        await send_main_menu(notifier_bot, user_telegram_id, app, state=state)
-    else:
-        await start_wizard(notifier_bot, user_telegram_id, state, app)
 
 
 @router.callback_query(F.data.startswith("adm:vfy:no:"))
@@ -313,6 +289,8 @@ async def handle_verification_reject_prompt(
     await state.set_state(AdminVerificationStates.waiting_rejection_reason)
     await state.update_data(verification_id=verification_id, page=page)
     await callback.answer()
+    if isinstance(callback.message, Message) and callback.message.photo:
+        await safe_delete_message(callback.message)
     await replace_callback_screen(
         callback,
         "Kirim alasan penolakan sebagai pesan teks (maksimal "

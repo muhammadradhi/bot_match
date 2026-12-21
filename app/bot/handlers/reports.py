@@ -10,17 +10,11 @@ from app.bot.container import AppServices
 from app.bot.keyboards.common import main_menu_keyboard, next_actions_keyboard
 from app.bot.keyboards.discovery import report_description_keyboard
 from app.bot.states.registration import MenuStates, ReportStates
-from app.bot.utils.notifications import safe_delete_message
 from app.core.constants import REPORT_CATEGORY_LABELS
 from app.core.exceptions import TelMatchError, ValidationError
 from app.database.models import User
 
 router = Router(name="reports")
-
-
-async def _delete_callback_message(callback: CallbackQuery) -> None:
-    if isinstance(callback.message, Message):
-        await safe_delete_message(callback.message)
 
 
 async def _finish_report(
@@ -74,7 +68,6 @@ async def handle_report_category(
     await state.set_state(ReportStates.waiting_description)
     await state.set_data({"target_id": target_id, "category": category})
     await callback.answer()
-    await _delete_callback_message(callback)
     await callback.bot.send_message(
         callback.from_user.id,
         "Kirim penjelasan singkat (opsional), atau tekan Lewati.",
@@ -93,7 +86,6 @@ async def handle_report_skip(
         await callback.answer("Sesi laporan sudah berakhir.", show_alert=True)
         return
     await callback.answer()
-    await _delete_callback_message(callback)
     await _finish_report(
         callback.bot,
         callback.from_user.id,
@@ -114,7 +106,6 @@ async def handle_report_cancel(
     await state.set_state(MenuStates.main)
     await state.set_data({})
     await callback.answer()
-    await _delete_callback_message(callback)
     await callback.bot.send_message(
         callback.from_user.id,
         "Laporan dibatalkan.\n\nKetik angka 1-6 atau tekan tombol untuk melanjutkan.",

@@ -318,8 +318,16 @@ async def test_admin_bot_menu_dashboard_and_campus_outfit_review(
     await admin_harness.click(
         ADMIN_TELEGRAM_ID, f"adm:vfy:ok:{pending_verification_id}:0"
     )
-    assert "disetujui" in admin_harness.last_notification_text()
-    assert admin_harness.notifier_session.sent_messages[-1].chat_id == pending.telegram_id
+    notification_texts = [
+        message.text or ""
+        for message in admin_harness.notifier_session.sent_messages
+    ]
+    assert any("disetujui" in text for text in notification_texts)
+    assert any("Kirim foto profil" in text for text in notification_texts)
+    assert all(
+        message.chat_id == pending.telegram_id
+        for message in admin_harness.notifier_session.sent_messages
+    )
     async with database.session_factory() as session:
         approved_row = await VerificationRepository(session).get_by_id(
             pending_verification_id
@@ -447,6 +455,20 @@ async def test_admin_bot_unknown_callback_falls_back(
     await admin_harness.login()
     await admin_harness.click(ADMIN_TELEGRAM_ID, "adm:does-not-exist")
     assert "tidak berlaku" in admin_harness.last_admin_answer()
+
+
+async def test_admin_navigation_callbacks_keep_previous_messages(
+    admin_harness: AdminHarness,
+) -> None:
+    await admin_harness.login()
+    admin_harness.clear()
+    await admin_harness.click(ADMIN_TELEGRAM_ID, "adm:dashboard")
+    await admin_harness.click(ADMIN_TELEGRAM_ID, "adm:menu")
+    assert not any(
+        isinstance(request, DeleteMessage)
+        for request in admin_harness.admin_session.requests
+    )
+    assert len(admin_harness.admin_session.sent_messages) == 2
 
 
 async def test_admin_bot_requires_login_logout_and_deletes_password_message(

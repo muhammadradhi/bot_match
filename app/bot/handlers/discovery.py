@@ -21,7 +21,6 @@ from app.bot.utils.formatting import profile_caption
 from app.bot.utils.notifications import (
     notify_incoming_like,
     notify_match,
-    safe_delete_message,
     send_profile_photo,
 )
 from app.bot.utils.username_gate import has_valid_username, send_username_required
@@ -29,11 +28,6 @@ from app.core.exceptions import TelMatchError
 from app.database.models import User
 
 router = Router(name="discovery")
-
-
-async def _delete_callback_message(callback: CallbackQuery) -> None:
-    if isinstance(callback.message, Message):
-        await safe_delete_message(callback.message)
 
 
 def _target_id_from_callback(callback: CallbackQuery, prefix: str) -> int | None:
@@ -128,7 +122,6 @@ async def handle_like(callback: CallbackQuery, user: User, app: AppServices) -> 
         await callback.answer(str(exc), show_alert=True)
         return
 
-    await _delete_callback_message(callback)
     if result.match_created and result.match_id is not None:
         await notify_match(callback.bot, app.matching_service, result.match_id)
         await callback.answer("💗 Kamu saling Love!")
@@ -160,7 +153,6 @@ async def handle_pass(callback: CallbackQuery, user: User, app: AppServices) -> 
         await callback.answer(str(exc), show_alert=True)
         return
     await callback.answer("👎 Profil di-Pass.")
-    await _delete_callback_message(callback)
     await send_next_candidate(callback.bot, callback.from_user.id, user, app)
 
 
@@ -268,7 +260,6 @@ async def handle_love_note_cancel(
 ) -> None:
     await state.clear()
     await callback.answer("Love + Note dibatalkan.")
-    await _delete_callback_message(callback)
     await send_next_candidate(callback.bot, callback.from_user.id, user, app)
 
 

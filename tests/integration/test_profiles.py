@@ -110,6 +110,29 @@ async def test_profile_update_validates_merged_payload(make_user, profile_servic
         await profile_service.update_profile(user.id, {"description": "x" * 501})
 
 
+async def test_profile_update_preserves_legacy_faculty_value(
+    make_user, profile_service, database
+) -> None:
+    from sqlalchemy import select
+
+    from app.database.models import Profile
+
+    user = await make_user(2007, name="Legacy User")
+    legacy_faculty = "Fakultas Komunikasi dan Bisnis"
+    async with database.session_factory() as session:
+        async with session.begin():
+            profile = (
+                await session.execute(
+                    select(Profile).where(Profile.user_id == user.id)
+                )
+            ).scalar_one()
+            profile.faculty = legacy_faculty
+
+    updated = await profile_service.update_profile(user.id, {"name": "Nama Baru"})
+    assert updated.name == "Nama Baru"
+    assert updated.faculty == legacy_faculty
+
+
 async def test_profile_update_missing_profile(auth_service, profile_service, make_user) -> None:
     user = await make_user(2006, create_profile=False)
     with pytest.raises(ProfileNotFound):

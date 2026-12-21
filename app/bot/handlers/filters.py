@@ -15,7 +15,6 @@ from app.bot.keyboards.common import next_actions_keyboard
 from app.bot.keyboards.discovery import filters_menu_keyboard
 from app.bot.keyboards.reply import filter_keyboard, remove_keyboard
 from app.bot.states.registration import DiscoveryFilterStates
-from app.bot.utils.notifications import safe_delete_message
 from app.bot.utils.username_gate import has_valid_username, send_username_required
 from app.core.constants import (
     ALL_FACULTIES_LABEL,
@@ -129,11 +128,6 @@ async def send_filters_summary(bot: Bot, chat_id: int, user: User, app: AppServi
     return True
 
 
-async def _delete_callback_message(callback: CallbackQuery) -> None:
-    if isinstance(callback.message, Message):
-        await safe_delete_message(callback.message)
-
-
 def _current_values(view: Any, category: str) -> list[Any]:
     return list(getattr(view, _CATEGORY_FIELDS[category]))
 
@@ -177,7 +171,6 @@ async def handle_filters_menu(
         await callback.answer(str(exc), show_alert=True)
         return
     await callback.answer()
-    await _delete_callback_message(callback)
     await callback.bot.send_message(
         callback.from_user.id,
         _format_filters(view),
@@ -199,7 +192,6 @@ async def handle_filter_category(
         await callback.answer(str(exc), show_alert=True)
         return
     await callback.answer()
-    await _delete_callback_message(callback)
     await state.set_state(_CATEGORY_STATES[category])
     await state.set_data({"category": category})
     await callback.bot.send_message(
@@ -225,7 +217,6 @@ async def handle_filter_reset(
         return
     await state.clear()
     await callback.answer("Filter direset.")
-    await _delete_callback_message(callback)
     await callback.bot.send_message(
         callback.from_user.id,
         "Filter pencarian direset ke default.",

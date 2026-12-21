@@ -204,9 +204,9 @@ async def continue_wizard(bot: Bot, chat_id: int, state: FSMContext, app: AppSer
     await show_preview(bot, chat_id, state, app)
 
 
-async def start_wizard(bot: Bot, chat_id: int, state: FSMContext, app: AppServices) -> None:
-    await state.set_state(ProfileWizardStates.waiting_photo)
-    await state.set_data({"current_step": "photo"})
+async def send_onboarding_photo_prompt(
+    bot: Bot, chat_id: int, app: AppServices
+) -> None:
     await bot.send_message(
         chat_id=chat_id,
         text=(
@@ -216,6 +216,12 @@ async def start_wizard(bot: Bot, chat_id: int, state: FSMContext, app: AppServic
         ),
         reply_markup=build_step_reply_keyboard("photo", app, include_back=False),
     )
+
+
+async def start_wizard(bot: Bot, chat_id: int, state: FSMContext, app: AppServices) -> None:
+    await state.set_state(ProfileWizardStates.waiting_photo)
+    await state.set_data({"current_step": "photo"})
+    await send_onboarding_photo_prompt(bot, chat_id, app)
 
 
 async def send_profile_view(bot: Bot, chat_id: int, user_id: int, app: AppServices) -> bool:

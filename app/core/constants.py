@@ -37,7 +37,7 @@ DEFAULT_FACULTIES: list[str] = [
     "Fakultas Informatika",
     "Fakultas Rekayasa Industri",
     "Fakultas Ekonomi dan Bisnis",
-    "Fakultas Komunikasi dan Bisnis",
+    "Fakultas Komunikasi dan Ilmu Sosial",
     "Fakultas Ilmu Terapan",
     "Fakultas Industri Kreatif",
 ]

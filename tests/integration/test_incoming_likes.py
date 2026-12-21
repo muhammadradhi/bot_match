@@ -157,3 +157,30 @@ async def test_incoming_like_block_and_username_requirement(
         await likes_service.like_user(no_username.id, receiver.id)
     with pytest.raises(UsernameRequired):
         await likes_service.list_incoming_likes(no_username.id, limit=10, offset=0)
+
+
+async def test_incoming_like_view_exposes_note(make_user, likes_service) -> None:
+    receiver = await make_user(7401, name="Receiver", username="receiver_u")
+    with_note = await make_user(7402, name="Note Sender", username="note_sender")
+    without_note = await make_user(7403, name="Plain Sender", username="plain_sender")
+
+    created = await likes_service.like_user(
+        with_note.id, receiver.id, note="Halo dari note"
+    )
+    created_plain = await likes_service.like_user(without_note.id, receiver.id)
+    assert created.like_id is not None and created_plain.like_id is not None
+
+    incoming = await likes_service.get_incoming_like(receiver.id, created.like_id)
+    assert incoming is not None and incoming.note == "Halo dari note"
+    plain = await likes_service.get_incoming_like(
+        receiver.id, created_plain.like_id
+    )
+    assert plain is not None and plain.note is None
+
+    views, total = await likes_service.list_incoming_likes(
+        receiver.id, limit=10, offset=0
+    )
+    assert total == 2
+    by_id = {view.like_id: view for view in views}
+    assert by_id[created.like_id].note == "Halo dari note"
+    assert by_id[created_plain.like_id].note is None

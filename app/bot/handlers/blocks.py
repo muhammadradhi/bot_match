@@ -6,7 +6,7 @@ from html import escape
 
 from aiogram import Bot, F, Router
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery
 
 from app.bot.container import AppServices
 from app.bot.keyboards.common import back_to_menu_keyboard
@@ -16,17 +16,12 @@ from app.bot.keyboards.moderation import (
     unblock_confirm_keyboard,
 )
 from app.bot.utils.formatting import profile_caption
-from app.bot.utils.notifications import safe_delete_message, send_profile_photo
+from app.bot.utils.notifications import send_profile_photo
 from app.core.constants import BLOCK_LIST_PAGE_SIZE
 from app.core.exceptions import TelMatchError
 from app.database.models import User
 
 router = Router(name="blocks")
-
-
-async def _delete_callback_message(callback: CallbackQuery) -> None:
-    if isinstance(callback.message, Message):
-        await safe_delete_message(callback.message)
 
 
 def _parse_int(value: str) -> int | None:
@@ -228,7 +223,6 @@ async def handle_block_list_menu(
         await callback.answer(str(exc), show_alert=True)
         return
     await callback.answer()
-    await _delete_callback_message(callback)
     if not views:
         await callback.bot.send_message(
             callback.from_user.id,
@@ -266,7 +260,6 @@ async def handle_block_list_page(
         await callback.answer(str(exc), show_alert=True)
         return
     await callback.answer()
-    await _delete_callback_message(callback)
     if not views:
         await callback.bot.send_message(
             callback.from_user.id,
@@ -309,7 +302,6 @@ async def handle_blocked_user_view(
         )
         return
     await callback.answer()
-    await _delete_callback_message(callback)
     await send_blocked_user_detail(
         callback.bot, callback.from_user.id, user, target_id, page, app
     )
@@ -335,7 +327,6 @@ async def handle_unblock_ask(
         )
         return
     await callback.answer()
-    await _delete_callback_message(callback)
     await send_unblock_confirmation(
         callback.bot, callback.from_user.id, user, target_id, page, app
     )
@@ -369,13 +360,11 @@ async def handle_unblock(
         await callback.answer(
             "Pengguna sudah tidak ada dalam daftar blokir.", show_alert=True
         )
-        await _delete_callback_message(callback)
         await send_block_list(
             callback.bot, callback.from_user.id, user, app, page=page
         )
         return
     await callback.answer("Blokir dibuka.")
-    await _delete_callback_message(callback)
     name = escape(view.profile.name, quote=False)
     await callback.bot.send_message(
         callback.from_user.id,

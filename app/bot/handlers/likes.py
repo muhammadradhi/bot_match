@@ -147,11 +147,17 @@ async def send_incoming_like_profile(
     if profile is None:
         return False
     info = ProfileInfo.from_profile(profile)
+    note = incoming.note or ""
+    caption = profile_caption(info, heading="<b>Profil Like Masuk</b>")
+    if note:
+        caption += (
+            f"\n\n<b>Catatan dari pengirim:</b>\n{escape(note, quote=False)}"
+        )
     await send_profile_photo(
         bot,
         chat_id,
         info,
-        caption=profile_caption(info, heading="<b>Profil Like Masuk</b>"),
+        caption=caption,
         reply_markup=incoming_like_profile_keyboard(like_id, page=page),
     )
     return True

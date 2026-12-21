@@ -81,7 +81,7 @@ Telegram Bot API
    CAMPUS_OUTFIT_MAX_PHOTO_BYTES=5242880
    ACADEMIC_YEAR_MIN=2018
    ACADEMIC_YEAR_MAX=2026
-   FACULTIES=Fakultas Teknik Elektro,Fakultas Informatika,Fakultas Rekayasa Industri,Fakultas Ekonomi dan Bisnis,Fakultas Komunikasi dan Bisnis,Fakultas Ilmu Terapan,Fakultas Industri Kreatif
+   FACULTIES=Fakultas Teknik Elektro,Fakultas Informatika,Fakultas Rekayasa Industri,Fakultas Ekonomi dan Bisnis,Fakultas Komunikasi dan Ilmu Sosial,Fakultas Ilmu Terapan,Fakultas Industri Kreatif
    ```
 
    Compose selalu memakai path container `CAMPUS_OUTFIT_PRIVATE_DIR=/srv/telmatch/var/private/campus_outfit` yang terpasang ke volume `campus_outfit_private`; nilai `CAMPUS_OUTFIT_PRIVATE_DIR` di `.env` tidak mengubah mount container.

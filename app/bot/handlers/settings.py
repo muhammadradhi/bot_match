@@ -4,20 +4,14 @@ from __future__ import annotations
 
 from aiogram import Bot, F, Router
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery
 
 from app.bot.container import AppServices
 from app.bot.keyboards.discovery import delete_account_confirm_keyboard, settings_keyboard
-from app.bot.utils.notifications import safe_delete_message
 from app.core.exceptions import TelMatchError
 from app.database.models import User
 
 router = Router(name="settings")
-
-
-async def _delete_callback_message(callback: CallbackQuery) -> None:
-    if isinstance(callback.message, Message):
-        await safe_delete_message(callback.message)
 
 
 async def show_settings(bot: Bot, chat_id: int, user: User, app: AppServices) -> None:
@@ -41,7 +35,6 @@ async def handle_settings_menu(
 ) -> None:
     await state.clear()
     await callback.answer()
-    await _delete_callback_message(callback)
     await show_settings(callback.bot, callback.from_user.id, user, app)
 
 
@@ -55,14 +48,12 @@ async def handle_toggle_discovery(callback: CallbackQuery, user: User, app: AppS
         await callback.answer(str(exc), show_alert=True)
         return
     await callback.answer("Pengaturan disimpan.")
-    await _delete_callback_message(callback)
     await show_settings(callback.bot, callback.from_user.id, updated, app)
 
 
 @router.callback_query(F.data == "settings:delete_ask")
 async def handle_delete_ask(callback: CallbackQuery) -> None:
     await callback.answer()
-    await _delete_callback_message(callback)
     await callback.bot.send_message(
         callback.from_user.id,
         "Hapus akun? Semua data profil, pengajuan verifikasi Campus Outfit, like, match, "
@@ -82,7 +73,6 @@ async def handle_delete_confirm(
         return
     await state.clear()
     await callback.answer("Akun dihapus.")
-    await _delete_callback_message(callback)
     await callback.bot.send_message(
         callback.from_user.id,
         "Akun kamu beserta datanya telah dihapus secara permanen.",

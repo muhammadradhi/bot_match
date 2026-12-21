@@ -20,8 +20,7 @@ from app.bot.handlers.verification import (
 from app.bot.keyboards.reply import remove_keyboard
 from app.bot.states.registration import MenuStates
 from app.bot.utils.navigation import send_main_menu
-from app.bot.utils.notifications import safe_delete_message
-from app.bot.utils.profile_flow import send_profile_view, start_wizard
+from app.bot.utils.profile_flow import continue_wizard, send_profile_view, start_wizard
 from app.bot.utils.username_gate import has_valid_username, send_username_required
 from app.core.constants import VerificationStatus
 from app.database.models import User
@@ -73,6 +72,14 @@ async def route_onboarding(
         await start_wizard(bot, chat_id, state, app)
         return
 
+    # If user has a profile, continue the wizard if they were in the middle
+    # of profile completion, rather than clearing state and sending main menu.
+    current_state = await state.get_state()
+    if current_state:
+        await continue_wizard(bot, chat_id, state, app)
+        return
+
+    # Profile exists and user is not in wizard state — show main menu.
     await state.clear()
     if previous_state is not None:
         await bot.send_message(
@@ -104,8 +111,6 @@ async def handle_main_menu(
     app: AppServices,
 ) -> None:
     await callback.answer()
-    if isinstance(callback.message, Message):
-        await safe_delete_message(callback.message)
     await route_onboarding(callback.bot, callback.from_user.id, state, user, app)
 
 
