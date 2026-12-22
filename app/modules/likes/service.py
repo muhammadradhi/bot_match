@@ -34,6 +34,13 @@ from app.modules.verification.repository import VerificationRepository
 logger = get_logger(__name__)
 
 
+def _fresh_timestamp(reference: datetime) -> datetime:
+    now = datetime.now(UTC)
+    if now <= reference:
+        return reference + timedelta(microseconds=1)
+    return now
+
+
 @dataclass(frozen=True)
 class LikeResult:
     liked: bool
@@ -131,12 +138,30 @@ class LikesService:
 
                 await likes_repo.lock_users([sender_id, receiver_id])
 
+                if await likes_repo.get_pass(sender_id, receiver_id) is not None:
+                    raise ValidationError("Kamu sudah melewati profil ini.")
+
                 existing_like = await likes_repo.get_like(sender_id, receiver_id)
+                match = await matching_repo.get_between(sender_id, receiver_id)
+
                 if existing_like is not None:
-                    match = await matching_repo.get_between(sender_id, receiver_id)
-                    if match is not None:
-                        # Existing like is retained across unmatch; do not
-                        # silently recreate the match or duplicate the like.
+                    if match is None or match.status == MatchStatus.ACTIVE.value:
+                        return LikeResult(
+                            liked=True,
+                            already_liked=True,
+                            match_created=False,
+                            match_id=match.id if match is not None else None,
+                            match_status=match.status if match is not None else None,
+                            like_id=existing_like.id,
+                            receiver_telegram_id=receiver_user.telegram_id,
+                            new_like=False,
+                        )
+
+                    # Unmatched pair: likes are retained as history. A stale
+                    # like (created before the unmatch) is refreshed when the
+                    # user actively likes again, and a fresh reciprocal like
+                    # reactivates the match.
+                    if existing_like.created_at > match.updated_at:
                         return LikeResult(
                             liked=True,
                             already_liked=True,
@@ -148,8 +173,52 @@ class LikesService:
                             new_like=False,
                         )
 
-                if await likes_repo.get_pass(sender_id, receiver_id) is not None:
-                    raise ValidationError("Kamu sudah melewati profil ini.")
+                    reliked_at = _fresh_timestamp(match.updated_at)
+                    existing_like.created_at = reliked_at
+                    existing_like.note = validated_note
+                    await session.flush()
+                    reciprocal = await likes_repo.get_like(receiver_id, sender_id)
+                    reciprocal_fresh = (
+                        reciprocal is not None
+                        and reciprocal.created_at > match.updated_at
+                    )
+                    if reciprocal_fresh:
+                        match.status = MatchStatus.ACTIVE.value
+                        match.matched_at = reliked_at
+                        match.updated_at = reliked_at
+                        await session.flush()
+                        logger.info(
+                            "match_reactivated",
+                            extra={
+                                "match_id": match.id,
+                                "user_a": sender_id,
+                                "user_b": receiver_id,
+                            },
+                        )
+                        return LikeResult(
+                            liked=True,
+                            already_liked=False,
+                            match_created=True,
+                            match_id=match.id,
+                            match_status=match.status,
+                            like_id=existing_like.id,
+                            receiver_telegram_id=receiver_user.telegram_id,
+                            new_like=False,
+                        )
+                    logger.info(
+                        "like_reliked",
+                        extra={"sender_id": sender_id, "receiver_id": receiver_id},
+                    )
+                    return LikeResult(
+                        liked=True,
+                        already_liked=False,
+                        match_created=False,
+                        match_id=match.id,
+                        match_status=match.status,
+                        like_id=existing_like.id,
+                        receiver_telegram_id=receiver_user.telegram_id,
+                        new_like=False,
+                    )
 
                 since = datetime.now(UTC) - timedelta(minutes=1)
                 recent = await likes_repo.count_likes_since(sender_id, since)
@@ -190,7 +259,42 @@ class LikesService:
                         new_like=True,
                     )
 
+                if (
+                    match is not None
+                    and match.status == MatchStatus.UNMATCHED.value
+                    and reciprocal.created_at <= match.updated_at
+                ):
+                    logger.info(
+                        "like_created",
+                        extra={"sender_id": sender_id, "receiver_id": receiver_id},
+                    )
+                    return LikeResult(
+                        liked=True,
+                        already_liked=False,
+                        match_created=False,
+                        match_id=match.id,
+                        match_status=match.status,
+                        like_id=inserted_like_id,
+                        receiver_telegram_id=receiver_user.telegram_id,
+                        new_like=False,
+                    )
+
                 match, created = await matching_repo.create_if_absent(sender_id, receiver_id)
+                if not created and match.status == MatchStatus.UNMATCHED.value:
+                    reactivated_at = _fresh_timestamp(match.updated_at)
+                    match.status = MatchStatus.ACTIVE.value
+                    match.matched_at = reactivated_at
+                    match.updated_at = reactivated_at
+                    await session.flush()
+                    created = True
+                    logger.info(
+                        "match_reactivated",
+                        extra={
+                            "match_id": match.id,
+                            "user_a": sender_id,
+                            "user_b": receiver_id,
+                        },
+                    )
                 logger.info(
                     "match_created" if created else "match_already_exists",
                     extra={
@@ -266,8 +370,18 @@ class LikesService:
                 likes_repo = LikesRepository(session)
                 if await likes_repo.has_block_between(sender_id, receiver_id):
                     raise UserBlocked("Interaksi tidak dapat dilakukan.")
-                if await likes_repo.get_like(sender_id, receiver_id) is not None:
-                    raise ValidationError("Kamu sudah menyukai profil ini.")
+                existing_like = await likes_repo.get_like(sender_id, receiver_id)
+                if existing_like is not None:
+                    match = await MatchingRepository(session).get_between(
+                        sender_id, receiver_id
+                    )
+                    like_is_stale = (
+                        match is not None
+                        and match.status == MatchStatus.UNMATCHED.value
+                        and existing_like.created_at <= match.updated_at
+                    )
+                    if not like_is_stale:
+                        raise ValidationError("Kamu sudah menyukai profil ini.")
 
                 inserted = await likes_repo.add_pass_if_absent(sender_id, receiver_id)
                 if inserted:

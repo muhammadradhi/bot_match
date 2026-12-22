@@ -493,6 +493,34 @@ async def test_admin_bot_requires_login_logout_and_deletes_password_message(
     assert "Kirim /login" in admin_harness.last_admin_text()
 
 
+async def test_admin_bot_logout_button_ends_only_current_session(
+    admin_harness: AdminHarness,
+) -> None:
+    from app.admin_bot.keyboards import main_menu_keyboard
+
+    keyboard = main_menu_keyboard()
+    buttons = [button for row in keyboard.inline_keyboard for button in row]
+    logout_button = next(button for button in buttons if button.text == "Logout Admin")
+    assert logout_button.callback_data == "adm:logout"
+
+    await admin_harness.login()
+    admin_harness.clear()
+    await admin_harness.click(ADMIN_TELEGRAM_ID, "adm:logout")
+    assert admin_harness.last_admin_answer() == "Logout berhasil."
+    assert "Logout berhasil" in admin_harness.last_admin_text()
+    assert "Kirim /login" in admin_harness.last_admin_text()
+
+    admin_harness.clear()
+    await admin_harness.click(ADMIN_TELEGRAM_ID, "adm:dashboard")
+    assert "belum masuk" in admin_harness.last_admin_answer()
+    assert admin_harness.admin_session.sent_photos == []
+
+    await admin_harness.login()
+    admin_harness.clear()
+    await admin_harness.click(ADMIN_TELEGRAM_ID, "adm:dashboard")
+    assert "Dashboard TelMatch" in admin_harness.last_admin_text()
+
+
 async def test_admin_bot_wrong_password_attempts_lock_login(
     admin_harness: AdminHarness,
 ) -> None:

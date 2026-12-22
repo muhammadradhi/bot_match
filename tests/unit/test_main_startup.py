@@ -6,8 +6,11 @@ import app.main as main_module
 
 
 class FakeToken:
+    def __init__(self, value: str = "123456:TEST-TOKEN") -> None:
+        self.value = value
+
     def get_secret_value(self) -> str:
-        return "123456:TEST-TOKEN"
+        return self.value
 
 
 class FakeVerificationService:
@@ -32,8 +35,11 @@ class FakeDatabase:
 
 
 class FakeBotSession:
+    def __init__(self) -> None:
+        self.closed = False
+
     async def close(self) -> None:
-        return None
+        self.closed = True
 
 
 class FakeBot:
@@ -99,3 +105,74 @@ async def test_startup_cleanup_runs_even_if_expiry_fails(monkeypatch) -> None:
 
     await main_module.run()
     assert events == ["expire", "cleanup", "polling"]
+
+
+async def test_startup_injects_and_closes_optional_admin_notifier(monkeypatch) -> None:
+    events: list[str] = []
+    services = SimpleNamespace(
+        verification_service=FakeVerificationService(events),
+        database=FakeDatabase(),
+    )
+    bot = FakeBot()
+    admin_bot = FakeBot()
+    dispatcher = FakeDispatcher(events)
+    tokens: list[str] = []
+    captured: dict[str, object] = {}
+
+    def create_bot(token: str) -> FakeBot:
+        tokens.append(token)
+        return admin_bot if token == "999:ADMIN-TOKEN" else bot
+
+    def create_dispatcher(app, *, admin_notifier_bot=None):
+        captured["app"] = app
+        captured["admin_notifier_bot"] = admin_notifier_bot
+        return dispatcher
+
+    settings = _fake_settings()
+    settings.admin_telegram_ids = [123]
+    settings.admin_bot_token = FakeToken("999:ADMIN-TOKEN")
+    monkeypatch.setattr(main_module, "get_settings", lambda: settings)
+    monkeypatch.setattr(main_module, "configure_logging", lambda level: None)
+    monkeypatch.setattr(main_module, "build_services", lambda _settings: services)
+    monkeypatch.setattr(main_module, "create_bot", create_bot)
+    monkeypatch.setattr(main_module, "create_dispatcher", create_dispatcher)
+
+    await main_module.run()
+    assert tokens == ["123456:TEST-TOKEN", "999:ADMIN-TOKEN"]
+    assert captured == {"app": services, "admin_notifier_bot": admin_bot}
+    assert bot.session.closed is True
+    assert admin_bot.session.closed is True
+
+
+async def test_startup_skips_admin_notifier_without_token(monkeypatch) -> None:
+    events: list[str] = []
+    services = SimpleNamespace(
+        verification_service=FakeVerificationService(events),
+        database=FakeDatabase(),
+    )
+    bot = FakeBot()
+    dispatcher = FakeDispatcher(events)
+    tokens: list[str] = []
+    captured: dict[str, object] = {}
+
+    def create_bot(token: str) -> FakeBot:
+        tokens.append(token)
+        return bot
+
+    def create_dispatcher(app, *, admin_notifier_bot=None):
+        captured["admin_notifier_bot"] = admin_notifier_bot
+        return dispatcher
+
+    settings = _fake_settings()
+    settings.admin_telegram_ids = [123]
+    settings.admin_bot_token = None
+    monkeypatch.setattr(main_module, "get_settings", lambda: settings)
+    monkeypatch.setattr(main_module, "configure_logging", lambda level: None)
+    monkeypatch.setattr(main_module, "build_services", lambda _settings: services)
+    monkeypatch.setattr(main_module, "create_bot", create_bot)
+    monkeypatch.setattr(main_module, "create_dispatcher", create_dispatcher)
+
+    await main_module.run()
+    assert tokens == ["123456:TEST-TOKEN"]
+    assert captured == {"admin_notifier_bot": None}
+    assert bot.session.closed is True

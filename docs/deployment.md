@@ -25,8 +25,8 @@ Telegram Bot API
              volume postgres_data (persisten)
 ```
 
-- Dua service bot mengakses Telegram dengan token berbeda: `bot` memakai `BOT_TOKEN` (Public Bot dan pengirim notifikasi), `admin_bot` memakai `ADMIN_BOT_TOKEN` (hanya polling update admin). Keduanya berbagi database dan private evidence volume.
-- Admin Bot memakai token Public Bot hanya untuk mengirim notifikasi hasil keputusan/moderasi; notifikasi gagal tidak membatalkan keputusan yang sudah committed.
+- Dua service bot mengakses Telegram dengan token berbeda: `bot` memakai `BOT_TOKEN` untuk Public Bot dan notifikasi pengguna, serta `ADMIN_BOT_TOKEN` (bila tersedia di `.env`) untuk mengirim notifikasi pengajuan Campus Outfit baru ke admin tanpa polling; `admin_bot` memakai `ADMIN_BOT_TOKEN` untuk polling update admin. Keduanya berbagi database dan private evidence volume.
+- Admin Bot memakai token Public Bot hanya untuk mengirim notifikasi hasil keputusan/moderasi; notifikasi gagal tidak membatalkan keputusan yang sudah committed. Notifikasi pengajuan baru dari proses Public Bot hanya memuat ID pengajuan, Telegram ID, waktu, dan tombol tinjau/antrean (tanpa foto/`file_id`); admin harus sudah memulai chat pribadi dengan Admin Bot, dan kegagalan satu pengiriman tidak memengaruhi pengajuan atau admin lain.
 - PostgreSQL tidak mempublikasikan port ke host; hanya dapat diakses melalui network internal Compose.
 - Konfigurasi sensitif diberikan melalui `.env`, bukan di dalam image.
 - Volume `postgres_data` menyimpan data PostgreSQL.
@@ -92,7 +92,7 @@ Telegram Bot API
    docker compose --env-file .env -f deployment/docker-compose.yml up --build -d
    ```
 
-   Container `bot` menjalankan `alembic upgrade head` lalu `python -m app.main`; container `admin_bot` menunggu `bot` sehat lalu menjalankan `python -m app.admin_bot.main`. Jika `ADMIN_BOT_TOKEN` hilang, `ADMIN_TELEGRAM_IDS` kosong, atau `ADMIN_BOT_PASSWORD_HASH` kosong/tidak valid, Admin Bot gagal start dengan pesan jelas tanpa menghentikan Public Bot.
+   Container `bot` menjalankan `alembic upgrade head` lalu `python -m app.main`; container `admin_bot` menunggu `bot` sehat lalu menjalankan `python -m app.admin_bot.main`. Jika `ADMIN_BOT_TOKEN` tersedia, proses Public Bot juga memakainya untuk mengirim notifikasi pengajuan Campus Outfit baru ke chat pribadi admin; tanpa token tersebut Public Bot tetap berjalan tetapi notifikasi pengajuan baru ke admin nonaktif. Jika `ADMIN_BOT_TOKEN` hilang, `ADMIN_TELEGRAM_IDS` kosong, atau `ADMIN_BOT_PASSWORD_HASH` kosong/tidak valid, Admin Bot gagal start dengan pesan jelas tanpa menghentikan Public Bot.
 
 6. Periksa status dan log:
 
@@ -119,7 +119,9 @@ Admin membuka chat pribadi dengan `@TMADMN_bot`, mengirim `/start` atau `/login`
 
 Pilih **2. Verifikasi Campus Outfit** untuk membuka antrean `PENDING_REVIEW`; admin dapat membuka detail beserta foto evidence, lalu memilih **Setujui** atau **Tolak** dengan alasan. Keputusan memakai `AdministrationService`/`VerificationService`: status di-commit dengan row lock sebelum evidence dihapus, `storage_key` dikosongkan setelah penghapusan berhasil, dan kegagalan hapus dipertahankan untuk retry. Pengguna menerima notifikasi melalui token Public Bot; kegagalan notifikasi tidak membatalkan keputusan. Pengajuan yang melewati `CAMPUS_OUTFIT_PENDING_TTL_HOURS` otomatis ditolak dan evidence dihapus.
 
-Menu Admin Bot lainnya: **1. Dashboard** (statistik), **3. Laporan** (filter terbuka/ditindak/ditolak, detail, suspend/ban/tolak), **4. Manajemen Pengguna** (cari via Telegram ID/nama profil, detail, suspend/ban/restore), dan **5. Aktivitas Admin** (riwayat `admin_audit_logs`). Semua akses dibatasi ke chat pribadi `ADMIN_TELEGRAM_IDS` dan sesi login yang masih berlaku, dengan pengecekan ulang di service. Aksi yang sudah tersimpan tidak boleh dianggap gagal hanya karena notifikasi Telegram gagal. `/logout` mengakhiri sesi; restart proses Admin Bot juga menghapus semua sesi di memori sehingga admin perlu login ulang.
+Setelah pengajuan baru berhasil di-commit, proses Public Bot mengirim notifikasi ke tiap admin melalui token Admin Bot jika `ADMIN_BOT_TOKEN` tersedia. Admin harus sudah memulai chat pribadi dengan `@TMADMN_bot` agar notifikasi dapat dikirim. Notifikasi berisi ID pengajuan, Telegram ID, waktu, dan tombol tinjau/antrean, tanpa foto, `storage_key`, atau `file_id`; kegagalan satu pengiriman dicatat dan tidak memengaruhi pengajuan atau admin lain.
+
+Menu Admin Bot lainnya: **1. Dashboard** (statistik), **3. Laporan** (filter terbuka/ditindak/ditolak, detail, suspend/ban/tolak), **4. Manajemen Pengguna** (cari via Telegram ID/nama profil, detail, suspend/ban/restore), dan **5. Aktivitas Admin** (riwayat `admin_audit_logs`). Semua akses dibatasi ke chat pribadi `ADMIN_TELEGRAM_IDS` dan sesi login yang masih berlaku, dengan pengecekan ulang di service. Aksi yang sudah tersimpan tidak boleh dianggap gagal hanya karena notifikasi Telegram gagal. `/logout` atau tombol `Logout Admin` pada menu mengakhiri sesi admin saat ini tanpa memengaruhi sesi admin lain; restart proses Admin Bot juga menghapus semua sesi di memori sehingga admin perlu login ulang.
 
 ## Operasional
 

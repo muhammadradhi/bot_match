@@ -22,6 +22,8 @@ from app.core.constants import (
     FILTER_DONE_LABEL,
     GENDER_FILTER_LABELS,
     GENDER_LABELS,
+    POST_DELETE_CREATE_LABEL,
+    POST_DELETE_LATER_LABEL,
     PREFERENCE_LABELS,
     WIZARD_BACK_LABEL,
     WIZARD_CANCEL_LABEL,
@@ -184,4 +186,18 @@ def filter_keyboard(
         resize_keyboard=True,
         one_time_keyboard=False,
         input_field_placeholder="Pilih satu atau beberapa, lalu Selesai",
+    )
+
+
+def post_delete_keyboard() -> ReplyKeyboardMarkup:
+    return ReplyKeyboardMarkup(
+        keyboard=[
+            [
+                KeyboardButton(text=POST_DELETE_CREATE_LABEL),
+                KeyboardButton(text=POST_DELETE_LATER_LABEL),
+            ]
+        ],
+        resize_keyboard=True,
+        one_time_keyboard=True,
+        input_field_placeholder="Pilih tindakan setelah penghapusan",
     )

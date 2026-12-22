@@ -68,6 +68,14 @@ def test_campus_outfit_settings_validation() -> None:
         Settings(**_base_kwargs(), campus_outfit_private_dir="   ")
 
 
+def test_optional_admin_notifier_token_is_parsed() -> None:
+    missing = Settings(**_base_kwargs())
+    assert missing.admin_bot_token is None
+    present = Settings(**_base_kwargs(), admin_bot_token="123456:ADMIN-BOT")
+    assert present.admin_bot_token is not None
+    assert present.admin_bot_token.get_secret_value() == "123456:ADMIN-BOT"
+
+
 def test_admin_password_hash_and_auth_limits_validation() -> None:
     from argon2 import PasswordHasher
 

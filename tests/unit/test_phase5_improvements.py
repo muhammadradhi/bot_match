@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 from aiogram.exceptions import TelegramAPIError
+from aiogram.types import ReplyKeyboardMarkup
 
 from app.core.constants import MatchStatus
 
@@ -57,14 +58,14 @@ class TestPhase1UX:
         assert "TelMatch" in notification
 
     @pytest.mark.asyncio
-    async def test_navigation_keyboard_includes_menu_utama(self) -> None:
-        """Test that main menu keyboard includes Menu Utama button."""
+    async def test_navigation_keyboard_is_numeric_reply_keyboard(self) -> None:
+        """The main menu uses numbered reply buttons that send real messages."""
         from app.bot.keyboards.common import main_menu_keyboard
 
         keyboard = main_menu_keyboard()
-        keyboard_rows = keyboard.inline_keyboard
-        # Menu Utama is in its own row at the bottom
-        assert any("Menu Utama" in button.text for row in keyboard_rows for button in row)
+        assert isinstance(keyboard, ReplyKeyboardMarkup)
+        labels = [button.text for row in keyboard.keyboard for button in row]
+        assert labels == ["1", "2", "3", "4", "5", "6", "7"]
 
 
 @pytest.mark.unit
@@ -84,14 +85,16 @@ class TestPhase2Navigation:
 
     @pytest.mark.asyncio
     async def test_filters_keyboard_has_menu_utama(self) -> None:
-        """Test that filters keyboard includes Menu Utama button."""
+        """Test that filters keyboard includes numeric reply buttons and Menu Utama."""
         from app.bot.keyboards.discovery import filters_menu_keyboard
 
         keyboard = filters_menu_keyboard()
-        keyboard_rows = keyboard.inline_keyboard
-        # Bottom row has Menu Utama as second button
-        bottom_row = keyboard_rows[-1]
-        assert "Menu Utama" in bottom_row[1].text
+        assert isinstance(keyboard, ReplyKeyboardMarkup)
+        labels = [button.text for row in keyboard.keyboard for button in row]
+        assert {"1", "2", "3", "4", "Reset Filter", "Mulai Cari", "Menu Utama"} <= set(
+            labels
+        )
+        assert keyboard.keyboard[-1][0].text == "Menu Utama"
 
     @pytest.mark.asyncio
     async def test_profile_keyboard_has_menu_utama(self) -> None:
@@ -102,6 +105,48 @@ class TestPhase2Navigation:
         keyboard_rows = keyboard.inline_keyboard
         # Menu Utama is in row 1, column 0
         assert "Menu Utama" in keyboard_rows[1][0].text
+
+    @pytest.mark.asyncio
+    async def test_matches_blocks_and_report_keyboards_use_numeric_replies(self) -> None:
+        from app.bot.keyboards.discovery import (
+            matches_keyboard,
+            report_categories_keyboard,
+        )
+        from app.bot.keyboards.moderation import block_list_keyboard
+
+        matches = matches_keyboard([(12, "Bob"), (13, "Carol")])
+        assert isinstance(matches, ReplyKeyboardMarkup)
+        match_labels = [button.text for row in matches.keyboard for button in row]
+        assert match_labels == ["1", "2", "Cari Profil", "Menu Utama"]
+
+        blocks = block_list_keyboard(
+            [(12, "Bob"), (13, "Carol")],
+            page=0,
+            has_prev=False,
+            has_next=True,
+        )
+        assert isinstance(blocks, ReplyKeyboardMarkup)
+        block_labels = [button.text for row in blocks.keyboard for button in row]
+        assert block_labels == [
+            "1",
+            "2",
+            "Berikutnya",
+            "Kembali",
+            "Menu Utama",
+        ]
+
+        reports = report_categories_keyboard(12)
+        assert isinstance(reports, ReplyKeyboardMarkup)
+        report_labels = [button.text for row in reports.keyboard for button in row]
+        assert report_labels == [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "Batal",
+            "Menu Utama",
+        ]
 
 
 @pytest.mark.unit

@@ -34,6 +34,11 @@ def main_menu_keyboard() -> InlineKeyboardMarkup:
                     text="5. Aktivitas Admin", callback_data="adm:activity:0"
                 )
             ],
+            [
+                InlineKeyboardButton(
+                    text="Logout Admin", callback_data="adm:logout"
+                )
+            ],
         ]
     )
 

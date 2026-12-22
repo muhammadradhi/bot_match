@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+from aiogram.types import (
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    KeyboardButton,
+    ReplyKeyboardMarkup,
+)
 
 
 def block_list_keyboard(
@@ -11,36 +16,31 @@ def block_list_keyboard(
     page: int,
     has_prev: bool,
     has_next: bool,
-) -> InlineKeyboardMarkup:
-    rows: list[list[InlineKeyboardButton]] = []
-    for index, (user_id, name) in enumerate(items, start=1):
-        label = name if len(name) <= 38 else name[:37] + "…"
-        rows.append(
-            [
-                InlineKeyboardButton(
-                    text=f"{index}. {label}",
-                    callback_data=f"blocks:view:{user_id}:{page}",
-                )
-            ]
-        )
-    paging: list[InlineKeyboardButton] = []
+) -> ReplyKeyboardMarkup:
+    numbers = [str(index) for index in range(1, len(items) + 1)]
+    rows = [
+        [KeyboardButton(text=number) for number in numbers[index : index + 2]]
+        for index in range(0, len(numbers), 2)
+    ]
+    paging: list[KeyboardButton] = []
     if has_prev:
-        paging.append(
-            InlineKeyboardButton(text="Sebelumnya", callback_data=f"blocks:page:{page - 1}")
-        )
+        paging.append(KeyboardButton(text="Sebelumnya"))
     if has_next:
-        paging.append(
-            InlineKeyboardButton(text="Berikutnya", callback_data=f"blocks:page:{page + 1}")
-        )
+        paging.append(KeyboardButton(text="Berikutnya"))
     if paging:
         rows.append(paging)
     rows.append(
         [
-            InlineKeyboardButton(text="Kembali", callback_data="menu:home"),
-            InlineKeyboardButton(text="Menu Utama", callback_data="menu:home"),
+            KeyboardButton(text="Kembali"),
+            KeyboardButton(text="Menu Utama"),
         ]
     )
-    return InlineKeyboardMarkup(inline_keyboard=rows)
+    return ReplyKeyboardMarkup(
+        keyboard=rows,
+        resize_keyboard=True,
+        one_time_keyboard=False,
+        input_field_placeholder="Pilih nomor pengguna",
+    )
 
 
 def blocked_user_detail_keyboard(

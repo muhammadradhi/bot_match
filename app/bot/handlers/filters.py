@@ -11,10 +11,12 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
 from app.bot.container import AppServices
+from app.bot.handlers.discovery import send_next_candidate
 from app.bot.keyboards.common import next_actions_keyboard
 from app.bot.keyboards.discovery import filters_menu_keyboard
 from app.bot.keyboards.reply import filter_keyboard, remove_keyboard
-from app.bot.states.registration import DiscoveryFilterStates
+from app.bot.states.registration import DiscoveryFilterStates, MenuStates
+from app.bot.utils.navigation import send_main_menu
 from app.bot.utils.username_gate import has_valid_username, send_username_required
 from app.core.constants import (
     ALL_FACULTIES_LABEL,
@@ -57,6 +59,12 @@ _CATEGORY_PROMPTS = {
     "gender": "Pilih satu atau beberapa gender partner.",
     "preference": "Pilih satu atau beberapa preferensi partner.",
 }
+_FILTER_MENU_CATEGORIES = {
+    "1": "faculty",
+    "2": "year",
+    "3": "gender",
+    "4": "preference",
+}
 _GENDER_FROM_TEXT = {
     **{label.lower(): code for code, label in GENDER_FILTER_LABELS.items()},
     **{label.lower(): code for code, label in GENDER_LABELS.items()},
@@ -96,7 +104,12 @@ def _format_filters(view: Any) -> str:
         f"Angkatan: {years}\n"
         f"Gender: {genders}\n"
         f"Preferensi: {preferences}\n\n"
-        "Filter disimpan dan dipakai saat mencari profil. Pilihan kosong berarti semua."
+        "Filter disimpan dan dipakai saat mencari profil. Pilihan kosong berarti semua.\n\n"
+        "Pilih nomor filter yang ingin diatur:\n"
+        "1. Fakultas\n"
+        "2. Angkatan\n"
+        "3. Gender\n"
+        "4. Preferensi"
     )
 
 
@@ -112,14 +125,26 @@ def _selection_text(category: str, values: list[Any]) -> str:
     return ", ".join(PREFERENCE_LABELS.get(str(value), str(value)) for value in values)
 
 
-async def send_filters_summary(bot: Bot, chat_id: int, user: User, app: AppServices) -> bool:
+async def send_filters_summary(
+    bot: Bot,
+    chat_id: int,
+    user: User,
+    app: AppServices,
+    *,
+    state: FSMContext | None = None,
+) -> bool:
     try:
         view = await app.discovery_service.get_filters(user.id)
     except TelMatchError as exc:
+        if state is not None:
+            await state.clear()
         await bot.send_message(
             chat_id, str(exc), reply_markup=next_actions_keyboard()
         )
         return False
+    if state is not None:
+        await state.set_state(MenuStates.filters)
+        await state.set_data({})
     await bot.send_message(
         chat_id,
         _format_filters(view),
@@ -171,10 +196,79 @@ async def handle_filters_menu(
         await callback.answer(str(exc), show_alert=True)
         return
     await callback.answer()
+    await state.set_state(MenuStates.filters)
+    await state.set_data({})
     await callback.bot.send_message(
         callback.from_user.id,
         _format_filters(view),
         reply_markup=filters_menu_keyboard(),
+    )
+
+
+@router.message(MenuStates.filters, F.text, ~F.text.startswith("/"))
+async def handle_filters_menu_text(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    if not has_valid_username(user.telegram_username):
+        await state.clear()
+        await send_username_required(message.bot, message.chat.id)
+        return
+    text = (message.text or "").strip()
+    category = _FILTER_MENU_CATEGORIES.get(text)
+    if category is not None:
+        try:
+            await app.discovery_service.get_filters(user.id)
+        except TelMatchError as exc:
+            await state.clear()
+            await message.answer(str(exc), reply_markup=next_actions_keyboard())
+            return
+        await state.set_state(_CATEGORY_STATES[category])
+        await state.set_data({"category": category})
+        await message.answer(
+            f"{_CATEGORY_PROMPTS[category]}\n"
+            f"Tekan {FILTER_DONE_LABEL} jika selesai atau {FILTER_BACK_LABEL} untuk kembali.",
+            reply_markup=filter_keyboard(
+                category,
+                faculties=app.settings.faculties,
+                years=app.settings.valid_academic_years(),
+            ),
+        )
+        return
+    if text == "Reset Filter":
+        try:
+            await app.discovery_service.reset_filters(user.id)
+        except TelMatchError as exc:
+            await message.answer(str(exc))
+            await send_filters_summary(
+                message.bot, message.chat.id, user, app, state=state
+            )
+            return
+        await message.answer(
+            "Filter pencarian direset ke default.",
+            reply_markup=remove_keyboard(),
+        )
+        await send_filters_summary(
+            message.bot, message.chat.id, user, app, state=state
+        )
+        return
+    if text == "Mulai Cari":
+        await state.clear()
+        await message.answer("Memuat profil...", reply_markup=remove_keyboard())
+        await send_next_candidate(message.bot, message.chat.id, user, app)
+        return
+    if text == "Menu Utama":
+        await send_main_menu(
+            message.bot, message.chat.id, app, user, state=state
+        )
+        return
+    await message.answer(
+        "Pilihan tidak dikenal. Ketik angka 1-4 atau tekan tombol menu filter."
+    )
+    await send_filters_summary(
+        message.bot, message.chat.id, user, app, state=state
     )
 
 
@@ -222,7 +316,9 @@ async def handle_filter_reset(
         "Filter pencarian direset ke default.",
         reply_markup=remove_keyboard(),
     )
-    await send_filters_summary(callback.bot, callback.from_user.id, user, app)
+    await send_filters_summary(
+        callback.bot, callback.from_user.id, user, app, state=state
+    )
 
 
 async def _close_filter_selection(
@@ -235,7 +331,9 @@ async def _close_filter_selection(
 ) -> None:
     await state.clear()
     await message.answer(notice, reply_markup=remove_keyboard())
-    await send_filters_summary(message.bot, message.chat.id, user, app)
+    await send_filters_summary(
+        message.bot, message.chat.id, user, app, state=state
+    )
 
 
 async def _handle_filter_text(

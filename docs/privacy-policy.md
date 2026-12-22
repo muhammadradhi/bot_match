@@ -16,6 +16,7 @@ Dokumen ini menjelaskan bagaimana TelMatch menangani data pada implementasi Phas
 - Persetujuan eksplisit (`consent_at`).
 - Metadata pengajuan: status (`PENDING_REVIEW`, `APPROVED`, `REJECTED`), waktu pengajuan, waktu keputusan, admin peninjau, dan alasan penolakan singkat.
 - Foto Campus Outfit yang dikirim pengguna disimpan sementara di private filesystem selama pengajuan menunggu review, dengan nama file acak dan permission ketat. Database hanya menyimpan referensi opaque (`storage_key`), bukan isi foto atau `file_id` Telegram.
+- Notifikasi pengajuan baru ke admin dikirim melalui chat pribadi Admin Bot dan memuat ID pengajuan, Telegram ID pengguna, waktu pengajuan, serta tombol untuk membuka detail/antrean. Notifikasi tidak memuat isi foto, `storage_key`, atau `file_id`.
 - Isi dan `file_id` foto tidak dicatat ke log. `storage_key` hanya dicatat bila penghapusan file gagal, agar operator dapat melakukan cleanup.
 
 ### Data profil yang ditampilkan
@@ -38,7 +39,7 @@ Tepat tujuh field: foto (referensi `file_id` Telegram), gender (`M`/`F`), nama t
 
 ## Tujuan Penggunaan Data
 
-- Membantu admin memeriksa pengajuan Campus Outfit yang dikirim secara sukarela dengan persetujuan eksplisit melalui Admin Bot `@TMADMN_bot`.
+- Membantu admin memeriksa pengajuan Campus Outfit yang dikirim secara sukarela dengan persetujuan eksplisit melalui Admin Bot `@TMADMN_bot`, termasuk memberi tahu admin bahwa ada pengajuan baru yang perlu ditinjau.
 - Menyimpan serta menampilkan profil untuk discovery dan matching.
 - Mencocokkan filter pencarian dengan kandidat yang sesuai.
 - Memberi tahu penerima adanya like masuk tanpa membocorkan identitas pengirim, lalu menampilkan profil pengirim hanya setelah penerima memilih untuk melihat.
@@ -58,7 +59,7 @@ TelMatch tidak meminta KTM, KTP, NIM, password SSO, kredensial portal akademik, 
 - Notifikasi like masuk bersifat netral dan tidak memuat nama, foto, atau username pengirim. Profil pengirim baru ditampilkan setelah penerima memilih `Mau lihat` atau membuka menu Likes You.
 - Username Telegram dan tautan chat hanya terlihat oleh pasangan match aktif dan selalu memakai nilai terbaru; Unmatch atau Block menyembunyikannya. Catatan Love + Note hanya terlihat oleh penerima setelah match aktif.
 - Pada laporan dan manajemen pengguna, admin melihat Telegram ID pengguna untuk keperluan moderasi melalui Admin Bot `@TMADMN_bot` yang hanya melayani chat pribadi `ADMIN_TELEGRAM_IDS` setelah login password.
-- Foto Campus Outfit tidak ditampilkan ke pengguna lain dan hanya diakses melalui jalur review admin di Admin Bot; bot mengirim foto dari private storage ke chat pribadi admin, bukan URL publik.
+- Foto Campus Outfit tidak ditampilkan ke pengguna lain dan hanya diakses melalui jalur review admin di Admin Bot; bot mengirim foto dari private storage ke chat pribadi admin, bukan URL publik. Notifikasi pengajuan baru ke admin hanya memuat ID pengajuan, Telegram ID, waktu, dan tombol tinjau/antrean, tanpa foto atau `file_id`.
 
 ## Verifikasi dan Keterbatasan
 
@@ -73,7 +74,7 @@ Pengajuan foto Campus Outfit berarti memproses foto pribadi. Pengguna memberikan
 - Data akun, profil, filter, like (termasuk catatan), pass, match, block, dan laporan disimpan selama akun aktif dan diperlukan untuk operasional layanan.
 - Evidence foto Campus Outfit dihapus setelah keputusan admin (`APPROVED`/`REJECTED`) berhasil di-commit, saat pengajuan melewati `CAMPUS_OUTFIT_PENDING_TTL_HOURS` (default 72 jam), atau saat akun dihapus. Jika penghapusan file gagal, referensi dipertahankan agar pembersihan dapat dicoba ulang.
 - Penghapusan dari infrastruktur Telegram tidak dijanjikan: Telegram menyimpan riwayat chat di luar kendali aplikasi.
-- Pengguna dapat menghapus akun secara permanen melalui menu Pengaturan. Penghapusan menghapus baris pengguna dan, melalui cascade database, profil, verifikasi Campus Outfit, filter, like, pass, match, block, dan laporan terkait. Evidence dihapus dari private storage. Jika Telegram ID yang sama mendaftar kembali, pengguna harus mengajukan verifikasi Campus Outfit dari awal.
+- Pengguna dapat menghapus akun secara permanen melalui menu Pengaturan. Penghapusan menghapus baris pengguna dan, melalui cascade database, profil, verifikasi Campus Outfit, filter, like, pass, match, block, dan laporan terkait. Evidence dihapus dari private storage. Setelah penghapusan berhasil, bot menawarkan pilihan `Buat Akun Baru` dan `Nanti Saja`; `Nanti Saja` tidak membuat akun, sedangkan `Buat Akun Baru` atau `/start` kapan saja dimulai sebagai akun baru. Jika Telegram ID yang sama mendaftar kembali, pengguna harus mengajukan verifikasi Campus Outfit dan mengisi profil dari awal tanpa mewarisi data akun yang sudah dihapus.
 - Laporan yang melibatkan pengguna yang dihapus ikut terhapus sesuai skema saat ini.
 - `admin_audit_logs` disimpan untuk akuntabilitas moderasi dan dapat merujuk ID pengguna yang sudah dihapus; catatan ini tidak memuat isi evidence atau kredensial.
 - Backup database tidak mencakup evidence di volume private. Backup database tetap dapat memuat data pribadi akun; simpan backup terenkripsi/terlindungi dan terapkan retensi berkala.
@@ -85,7 +86,7 @@ Pengajuan foto Campus Outfit berarti memproses foto pribadi. Pengguna memberikan
 - Log production tidak boleh memuat isi foto, `file_id` evidence, atau kredensial. `storage_key` hanya dicatat pada kegagalan cleanup.
 - Akses review Campus Outfit dan operasi admin dibatasi pada service administrasi yang memeriksa otorisasi admin; Admin Bot juga menolak chat non-pribadi, Telegram ID non-admin, dan sesi yang belum login di middleware.
 - Admin Bot mewajibkan password Argon2id dengan sesi berbatas waktu dan lockout percobaan gagal; pesan password dihapus otomatis setelah verifikasi dan tidak dicatat ke log. Public Bot tidak memiliki akses fitur admin.
-- Admin Bot memakai `ADMIN_BOT_TOKEN` untuk polling dan token Public Bot hanya untuk mengirim notifikasi hasil kepada pengguna; kegagalan notifikasi tidak membatalkan keputusan yang sudah tersimpan.
+- Admin Bot memakai `ADMIN_BOT_TOKEN` untuk polling dan token Public Bot (`BOT_TOKEN`) untuk mengirim notifikasi hasil kepada pengguna. Proses Public Bot juga dapat memakai `ADMIN_BOT_TOKEN` untuk mengirim notifikasi pengajuan baru ke admin tanpa melakukan polling; kegagalan notifikasi tidak membatalkan pengajuan, keputusan, atau aksi lain yang sudah tersimpan.
 
 ## Perubahan Kebijakan
 

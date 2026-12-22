@@ -175,6 +175,7 @@ class VerificationService:
                 submitted_at=latest.submitted_at,
                 decided_at=latest.decided_at,
                 rejection_reason=latest.rejection_reason,
+                verification_id=latest.id,
             )
 
     async def submit_campus_outfit(
@@ -244,6 +245,7 @@ class VerificationService:
             submitted_at=timestamp,
             decided_at=None,
             rejection_reason=None,
+            verification_id=verification_id,
         )
 
     def _require_admin(self, admin_telegram_id: int) -> None:

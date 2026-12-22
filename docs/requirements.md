@@ -16,6 +16,7 @@
 - Urutan keputusan: keputusan dicatat dan di-commit dengan row lock, setelah commit evidence dihapus, lalu `storage_key` dikosongkan dalam transaksi kedua. Jika penghapusan gagal, `storage_key` dipertahankan agar cleanup retry dapat menghapusnya.
 - Pengguna dapat mengecek status (`/status` atau tombol Cek Status). Penolakan menampilkan alasan dan tombol Ajukan Ulang; pengajuan ulang membuat record baru tanpa membuat akun baru.
 - Keputusan admin tersedia melalui Admin Bot `@TMADMN_bot` setelah login password Argon2id: antrean `PENDING_REVIEW`, detail dengan foto evidence, approve/reject beralasan, dan notifikasi hasil ke pengguna melalui token Public Bot. Admin Bot hanya melayani chat pribadi `ADMIN_TELEGRAM_IDS`; service tetap memvalidasi otorisasi. Keputusan memakai `AdministrationService`/`VerificationService` dengan urutan commit-before-delete evidence yang sama.
+- Setelah pengajuan baru berhasil di-commit, proses Public Bot memberi tahu admin melalui token Admin Bot bila `ADMIN_BOT_TOKEN` tersedia. Notifikasi berisi ID pengajuan, Telegram ID, waktu pengajuan, serta tombol membuka detail/antrean, tanpa foto, `storage_key`, atau `file_id`. Notifikasi hanya menjangkau admin yang sudah memulai chat pribadi dengan Admin Bot; kegagalan pengiriman ke satu admin tidak memengaruhi pengajuan atau admin lain.
 - Akun lama (termasuk yang pernah memiliki KTM `APPROVED` atau `email_verified=true`) wajib menjalani Campus Outfit Verification baru. Tidak ada backfill approval.
 
 ### Profil
@@ -31,7 +32,7 @@
 - Pengguna dapat mengatur filter partner tersimpan per pengguna: Fakultas, Angkatan, Gender, dan Preferensi. Setiap kategori mendukung multi-select; pilihan kosong berarti semua.
 - Default tanpa baris filter: semua fakultas, semua angkatan, semua gender, dan preferensi sama dengan profil viewer.
 - Discovery menampilkan satu profil kandidat per tampilan dengan field profil yang relevan tanpa membocorkan email, Telegram ID, atau username.
-- Kandidat harus terverifikasi `APPROVED`, profil lengkap, akun aktif, discovery aktif, tidak diblokir/diblokir oleh viewer, belum di-like/di-pass oleh viewer, dan cocok dengan filter efektif viewer.
+- Kandidat harus terverifikasi `APPROVED`, profil lengkap, akun aktif, discovery aktif, tidak diblokir/diblokir oleh viewer, belum di-like/di-pass oleh viewer (like historis dari match yang sudah di-Unmatch tidak menghalangi discovery kembali), dan cocok dengan filter efektif viewer.
 - Pengguna memiliki tepat tiga aksi utama discovery: `💗 Love` (like), `👎 Pass`, dan `💌 Love + Note` (like dengan catatan pengantar singkat maksimal 200 karakter). Block dan Report tetap tersedia sebagai aksi keselamatan. Pass mencegah profil muncul kembali pada discovery normal. Callback berulang ditangani idempoten dan data callback tidak dipercaya sebagai sumber kebenaran.
 - Love + Note menampilkan pratinjau sebelum dikirim dan mendukung edit, konfirmasi, serta batal. Catatan tersimpan pada like dan ditampilkan kepada penerima sebagai catatan masuk saat match aktif.
 - Pengguna yang menonaktifkan discovery tidak muncul di discovery pengguna lain dan tidak menerima like baru, tetapi tetap dapat melihat kandidat dan mengirim like.
@@ -42,7 +43,7 @@
 - Kedua pengguna menerima notifikasi match; kegagalan notifikasi tidak membatalkan match yang sudah tersimpan.
 - Pengguna dapat melihat daftar match, detail match, catatan masuk, dan melakukan unmatch dengan konfirmasi.
 - Saat match aktif, username Telegram kedua pihak otomatis ditampilkan; tautan `https://t.me/<username>` dibentuk bila pengguna lawan memiliki username. Tidak ada alur consent kontak terpisah.
-- Unmatch menandai match `unmatched` dan tidak menghapus like yang sudah ada. Unmatch/block menyembunyikan username, tautan chat, dan catatan.
+- Unmatch menandai match `unmatched` dan tidak menghapus like yang sudah ada. Unmatch/block menyembunyikan username, tautan chat, dan catatan. Setelah Unmatch, kedua pengguna dapat ditemukan kembali di discovery dan dapat mengirim Love lagi; match aktif baru terbentuk setelah kedua pihak mengirim like baru. Unmatch tidak membuat Pass atau Block.
 
 ### Likes You (Like Masuk)
 
@@ -60,9 +61,9 @@
 - Pengguna dapat melihat Daftar Blokir berhalaman, membuka detail profil yang aman, dan melakukan Unblock dengan konfirmasi. Unblock hanya menghapus blokir milik aktor, tidak mengubah blokir pihak lain, dan tidak mengembalikan match, kontak, atau catatan lama; pengguna yang di-unblock dapat ditemukan kembali sesuai aturan discovery.
 - Pengguna dapat melaporkan pengguna lain dengan kategori terkontrol dan penjelasan opsional.
 - Public Bot tidak memiliki perintah atau callback admin; fitur admin hanya ada di Admin Bot.
-- Admin Bot `@TMADMN_bot` mewajibkan login password Argon2id (`ADMIN_BOT_PASSWORD_HASH`) dengan sesi berbatas waktu, lockout percobaan gagal, dan hanya melayani chat pribadi `ADMIN_TELEGRAM_IDS`. Fitur: dashboard, antrean review Campus Outfit dengan foto, manajemen laporan (filter status, detail, suspend/ban/tolak), manajemen pengguna (cari Telegram ID/nama, detail, suspend/ban/restore), dan aktivitas audit.
+- Admin Bot `@TMADMN_bot` mewajibkan login password Argon2id (`ADMIN_BOT_PASSWORD_HASH`) dengan sesi berbatas waktu, lockout percobaan gagal, dan hanya melayani chat pribadi `ADMIN_TELEGRAM_IDS`. Fitur: dashboard, antrean review Campus Outfit dengan foto, notifikasi pengajuan baru ke admin (ID pengajuan, Telegram ID, waktu, tanpa foto/`file_id`), manajemen laporan (filter status, detail, suspend/ban/tolak), manajemen pengguna (cari Telegram ID/nama, detail, suspend/ban/restore), aktivitas audit, dan tombol `Logout Admin` pada menu untuk mengakhiri sesi admin saat ini tanpa memengaruhi admin lain.
 - Semua aksi moderasi diotorisasi di service dan dicatat di `admin_audit_logs`; kegagalan notifikasi Telegram tidak membatalkan keputusan yang sudah committed.
-- Pengguna dapat menghapus akun permanen melalui Pengaturan dengan konfirmasi; evidence Campus Outfit, profil, verifikasi, filter, like, pass, match, block, dan report terkait dihapus.
+- Pengguna dapat menghapus akun permanen melalui Pengaturan dengan konfirmasi; evidence Campus Outfit, profil, verifikasi, filter, like, pass, match, block, dan report terkait dihapus. Setelah penghapusan berhasil, bot menawarkan `Buat Akun Baru` dan `Nanti Saja`. `Nanti Saja` tidak membuat akun dan menghapus keyboard; `Buat Akun Baru` atau `/start` kapan saja membuat akun baru yang wajib mengulang verifikasi Campus Outfit dan wizard profil dari awal tanpa mewarisi data akun lama.
 
 ## Non-Functional Requirements
 
@@ -71,7 +72,7 @@
 - Keandalan: transaksi database untuk matching dan keputusan verifikasi, keputusan di-commit sebelum file dihapus, error yang diharapkan ditangani eksplisit, error tak terduga dicatat tanpa membocorkan detail internal ke pengguna, delete evidence idempoten.
 - Maintainability: modular monolith, pemisahan handler/service/repository, type hints, dokumentasi sinkron.
 - Biaya operasional: dirancang untuk VM free-tier dengan Docker Compose dan PostgreSQL; ketersediaan free-tier tertentu tidak dijamin oleh kode.
-- Kompatibilitas Telegram: pengalaman mobile-friendly dengan inline keyboard dan ReplyKeyboard singkat; long polling tanpa webhook publik.
+- Kompatibilitas Telegram: pengalaman mobile-friendly dengan inline keyboard untuk aksi/callback dan ReplyKeyboard singkat untuk pilihan serta menu bernomor context-aware (termasuk menu utama 1-7, Filter Pencarian, Match Saya, Daftar Blokir, kategori Report, dan pilihan pasca-penghapusan); long polling tanpa webhook publik.
 
 ## Perjalanan Pengguna
 
@@ -87,7 +88,7 @@
 
 ## Batas Phase 1 + Phase 2
 
-Termasuk: bot Telegram publik tanpa fitur admin dan dengan navigasi bernomor context-aware (menu utama 1-7), kewajiban username Telegram dengan gate `Cek Username Lagi`, Admin Bot terpisah `@TMADMN_bot` dengan login password Argon2id, sesi/lockout, autorisasi admin dan chat pribadi, verifikasi Campus Outfit manual dengan private evidence storage dan review UI, profil tujuh field (deskripsi opsional), wizard/edit, filter pencarian tersimpan (fakultas/angkatan/gender/preferensi), discovery dengan Love/Pass/Love + Note, like (termasuk catatan) /pass, Likes You dengan notifikasi like masuk, antrean FIFO, `Mau lihat`/`Ngga dulu`, Love/Pass dari profil like masuk, matching, notifikasi dengan reveal username terbaru otomatis, match list, unmatch, block, report, moderasi admin, audit log admin, pengaturan visibilitas, penghapusan akun, deployment Docker (Public Bot dan Admin Bot), backup/restore database.
+Termasuk: bot Telegram publik tanpa fitur admin dan dengan navigasi ReplyKeyboard bernomor context-aware (menu utama 1-7 serta layar menu utama lain), kewajiban username Telegram dengan gate `Cek Username Lagi`, pilihan `Buat Akun Baru`/`Nanti Saja` setelah penghapusan akun, Admin Bot terpisah `@TMADMN_bot` dengan login password Argon2id, sesi/lockout, autorisasi admin dan chat pribadi, tombol `Logout Admin`, notifikasi pengajuan baru ke admin melalui token Admin Bot, verifikasi Campus Outfit manual dengan private evidence storage dan review UI, profil tujuh field (deskripsi opsional), wizard/edit, filter pencarian tersimpan (fakultas/angkatan/gender/preferensi), discovery dengan Love/Pass/Love + Note, like (termasuk catatan) /pass, Likes You dengan notifikasi like masuk, antrean FIFO, `Mau lihat`/`Ngga dulu`, Love/Pass dari profil like masuk, matching, notifikasi dengan reveal username terbaru otomatis, match list, unmatch, block, report, moderasi admin, audit log admin, pengaturan visibilitas, penghapusan akun, deployment Docker (Public Bot dan Admin Bot), backup/restore database.
 
 Tidak termasuk: web/app mobile terpisah, pembayaran, AI matching/chatbot, integrasi SSO/portal akademik, verifikasi KTM, OTP email, face recognition/biometrik, relay chat anonim, analytics lanjutan, microservices, Kubernetes, atau perluasan field profil tanpa persetujuan pemilik produk.
 

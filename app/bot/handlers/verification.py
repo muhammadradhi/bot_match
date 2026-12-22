@@ -23,6 +23,7 @@ from app.bot.keyboards.reply import (
     verification_photo_keyboard,
 )
 from app.bot.states.registration import CampusOutfitVerificationStates
+from app.bot.utils.admin_notifications import notify_admins_new_verification
 from app.bot.utils.username_gate import has_valid_username, send_username_required
 from app.core.constants import VERIFICATION_STATUS_LABELS, VerificationStatus
 from app.core.exceptions import (
@@ -190,7 +191,11 @@ async def handle_consent(
 
 @router.message(CampusOutfitVerificationStates.waiting_photo)
 async def handle_campus_outfit_photo(
-    message: Message, state: FSMContext, user: User, app: AppServices
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+    admin_notifier_bot: Bot | None = None,
 ) -> None:
     if not has_valid_username(user.telegram_username):
         await state.clear()
@@ -256,7 +261,7 @@ async def handle_campus_outfit_photo(
         return
 
     try:
-        await app.verification_service.submit_campus_outfit(
+        status_view = await app.verification_service.submit_campus_outfit(
             user.id,
             buffer.getvalue(),
             consent=consent,
@@ -274,6 +279,13 @@ async def handle_campus_outfit_photo(
         await message.answer(str(exc), reply_markup=verification_photo_keyboard())
         return
 
+    await notify_admins_new_verification(
+        admin_notifier_bot,
+        app.settings.admin_telegram_ids,
+        verification_id=status_view.verification_id,
+        telegram_id=user.telegram_id,
+        submitted_at=status_view.submitted_at,
+    )
     await state.clear()
     await message.answer(
         "Ringkasan: persetujuan diberikan, foto Campus Outfit diterima.",

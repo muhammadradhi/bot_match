@@ -15,7 +15,7 @@ from app.core.exceptions import (
     ValidationError,
     VerificationRequired,
 )
-from app.database.models import CampusOutfitVerification, Like, Match, User
+from app.database.models import Block, CampusOutfitVerification, Like, Match, Pass, User
 
 
 async def test_one_sided_like_creates_no_match(make_user, likes_service, matching_service) -> None:
@@ -204,12 +204,112 @@ async def test_match_detail_unmatch_and_ownership(
     assert await matching_service.list_matches(alice.id) == []
     assert await matching_service.list_matches(bob.id) == []
 
-    stale = await likes_service.like_user(bob.id, alice.id)
-    assert stale.already_liked
-    assert stale.match_created is False
-    assert stale.match_status == "unmatched"
+    relike = await likes_service.like_user(bob.id, alice.id)
+    assert relike.liked
+    assert relike.already_liked is False
+    assert relike.match_created is False
+    assert relike.match_status == "unmatched"
+    assert await matching_service.list_matches(alice.id) == []
 
-    assert await matching_service.get_notification_data(result.match_id) is None
+    rematch = await likes_service.like_user(alice.id, bob.id)
+    assert rematch.match_created is True
+    assert rematch.match_id == result.match_id
+    assert rematch.match_status == "active"
+
+    assert await matching_service.get_notification_data(result.match_id) is not None
+
+
+async def test_unmatch_allows_rediscovery_relike_and_new_match(
+    make_user,
+    likes_service,
+    matching_service,
+    discovery_service,
+    database,
+) -> None:
+    alice = await make_user(4300, name="Alice")
+    bob = await make_user(4301, name="Bob")
+
+    await likes_service.like_user(alice.id, bob.id, note="Halo Bob")
+    created = await likes_service.like_user(bob.id, alice.id, note="Halo Alice")
+    assert created.match_created is True
+    assert created.match_id is not None
+    match_id = created.match_id
+
+    assert await matching_service.unmatch(alice.id, match_id) is True
+
+    async with database.session_factory() as session:
+        retained = (
+            await session.execute(
+                select(Like).where(
+                    Like.sender_id.in_([alice.id, bob.id]),
+                    Like.receiver_id.in_([alice.id, bob.id]),
+                )
+            )
+        ).scalars().all()
+        blocks = (await session.execute(select(Block))).scalars().all()
+        passes = (await session.execute(select(Pass))).scalars().all()
+    assert len(retained) == 2
+    assert blocks == []
+    assert passes == []
+
+    alice_candidate = await discovery_service.get_next_candidate(alice.id)
+    assert alice_candidate is not None
+    assert alice_candidate.user_id == bob.id
+    bob_candidate = await discovery_service.get_next_candidate(bob.id)
+    assert bob_candidate is not None
+    assert bob_candidate.user_id == alice.id
+
+    alice_relike = await likes_service.like_user(alice.id, bob.id)
+    assert alice_relike.liked is True
+    assert alice_relike.match_created is False
+    assert await matching_service.list_matches(alice.id) == []
+
+    bob_still_sees_alice = await discovery_service.get_next_candidate(bob.id)
+    assert bob_still_sees_alice is not None
+    assert bob_still_sees_alice.user_id == alice.id
+
+    bob_relike = await likes_service.like_user(bob.id, alice.id)
+    assert bob_relike.liked is True
+    assert bob_relike.match_created is True
+    assert bob_relike.match_id == match_id
+    assert bob_relike.match_status == "active"
+
+    matches = await matching_service.list_matches(alice.id)
+    assert len(matches) == 1
+    assert matches[0].match_id == match_id
+    assert matches[0].status == "active"
+
+    carol = await make_user(4302, name="Carol")
+    dave = await make_user(4303, name="Dave")
+    unrelated_like = await likes_service.like_user(carol.id, dave.id)
+    assert unrelated_like.new_like is True
+    assert unrelated_like.like_id is not None
+    incoming = await likes_service.get_incoming_like(dave.id, unrelated_like.like_id)
+    assert incoming is not None and incoming.sender_user_id == carol.id
+
+
+async def test_unmatch_then_block_still_prevents_discovery_and_relike(
+    make_user,
+    likes_service,
+    matching_service,
+    moderation_service,
+    discovery_service,
+) -> None:
+    alice = await make_user(4310, name="Alice")
+    bob = await make_user(4311, name="Bob")
+
+    await likes_service.like_user(alice.id, bob.id)
+    created = await likes_service.like_user(bob.id, alice.id)
+    assert created.match_id is not None
+    assert await matching_service.unmatch(alice.id, created.match_id) is True
+    assert await moderation_service.block_user(alice.id, bob.id) is True
+
+    assert await discovery_service.get_next_candidate(alice.id) is None
+    assert await discovery_service.get_next_candidate(bob.id) is None
+    with pytest.raises(UserBlocked):
+        await likes_service.like_user(alice.id, bob.id)
+    with pytest.raises(UserBlocked):
+        await likes_service.like_user(bob.id, alice.id)
 
 
 async def test_active_match_reveals_username_without_consent(

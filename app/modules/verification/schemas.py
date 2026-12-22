@@ -14,6 +14,7 @@ class VerificationStatusView:
     submitted_at: datetime | None
     decided_at: datetime | None
     rejection_reason: str | None
+    verification_id: int | None = None
 
 
 @dataclass(frozen=True)

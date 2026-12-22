@@ -9,6 +9,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
 from app.bot.container import AppServices
+from app.bot.handlers.reports import report_category_prompt
 from app.bot.keyboards.common import next_actions_keyboard
 from app.bot.keyboards.discovery import (
     candidate_keyboard,
@@ -16,7 +17,7 @@ from app.bot.keyboards.discovery import (
     love_note_preview_keyboard,
     report_categories_keyboard,
 )
-from app.bot.states.registration import LoveNoteStates
+from app.bot.states.registration import LoveNoteStates, ReportStates
 from app.bot.utils.formatting import profile_caption
 from app.bot.utils.notifications import (
     notify_incoming_like,
@@ -352,7 +353,12 @@ async def handle_block(callback: CallbackQuery, user: User, app: AppServices) ->
 
 
 @router.callback_query(F.data.startswith("disc:report:"))
-async def handle_report_start(callback: CallbackQuery, user: User, app: AppServices) -> None:
+async def handle_report_start(
+    callback: CallbackQuery,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
     target_id = _target_id_from_callback(callback, "disc:report:")
     if target_id is None:
         await callback.answer("Tombol tidak valid.", show_alert=True)
@@ -360,9 +366,11 @@ async def handle_report_start(callback: CallbackQuery, user: User, app: AppServi
     if target_id == user.id:
         await callback.answer("Kamu tidak dapat melaporkan diri sendiri.", show_alert=True)
         return
+    await state.set_state(ReportStates.waiting_category)
+    await state.set_data({"target_id": target_id})
     await callback.answer()
     await callback.bot.send_message(
         callback.from_user.id,
-        "Pilih alasan laporan:",
+        report_category_prompt(),
         reply_markup=report_categories_keyboard(target_id),
     )

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from aiogram import Dispatcher
+from aiogram import Bot, Dispatcher
 from aiogram.fsm.storage.memory import MemoryStorage
 
 from app.bot.container import AppServices
@@ -24,9 +24,12 @@ from app.bot.handlers.errors import handle_errors
 from app.bot.middlewares.user import UserContextMiddleware
 
 
-def create_dispatcher(app: AppServices) -> Dispatcher:
+def create_dispatcher(
+    app: AppServices, *, admin_notifier_bot: Bot | None = None
+) -> Dispatcher:
     dispatcher = Dispatcher(storage=MemoryStorage())
     dispatcher["app"] = app
+    dispatcher["admin_notifier_bot"] = admin_notifier_bot
 
     middleware = UserContextMiddleware(app.auth_service)
     dispatcher.message.outer_middleware(middleware)

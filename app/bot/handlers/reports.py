@@ -8,13 +8,25 @@ from aiogram.types import CallbackQuery, Message
 
 from app.bot.container import AppServices
 from app.bot.keyboards.common import main_menu_keyboard, next_actions_keyboard
-from app.bot.keyboards.discovery import report_description_keyboard
+from app.bot.keyboards.discovery import (
+    report_categories_keyboard,
+    report_description_keyboard,
+)
+from app.bot.keyboards.reply import remove_keyboard
 from app.bot.states.registration import MenuStates, ReportStates
+from app.bot.utils.navigation import send_main_menu
 from app.core.constants import REPORT_CATEGORY_LABELS
 from app.core.exceptions import TelMatchError, ValidationError
 from app.database.models import User
 
 router = Router(name="reports")
+
+
+def report_category_prompt() -> str:
+    lines = ["Pilih alasan laporan:"]
+    for index, label in enumerate(REPORT_CATEGORY_LABELS.values(), start=1):
+        lines.append(f"{index}. {label}")
+    return "\n".join(lines)
 
 
 async def _finish_report(
@@ -42,7 +54,7 @@ async def _finish_report(
     await bot.send_message(
         chat_id,
         "Laporan kamu telah dikirim dan akan ditinjau oleh tim moderasi.\n\n"
-        "Ketik angka 1-6 atau tekan tombol untuk melanjutkan.",
+        "Ketik angka 1-7 atau tekan tombol untuk melanjutkan.",
         reply_markup=main_menu_keyboard(),
     )
     return True
@@ -70,8 +82,69 @@ async def handle_report_category(
     await callback.answer()
     await callback.bot.send_message(
         callback.from_user.id,
+        "Alasan laporan dipilih.",
+        reply_markup=remove_keyboard(),
+    )
+    await callback.bot.send_message(
+        callback.from_user.id,
         "Kirim penjelasan singkat (opsional), atau tekan Lewati.",
         reply_markup=report_description_keyboard(),
+    )
+
+
+@router.message(ReportStates.waiting_category, F.text, ~F.text.startswith("/"))
+async def handle_report_category_text(
+    message: Message, state: FSMContext, user: User, app: AppServices
+) -> None:
+    data = await state.get_data()
+    target_id = data.get("target_id")
+    if not isinstance(target_id, int):
+        await state.clear()
+        await message.answer(
+            "Sesi laporan sudah berakhir. Silakan mulai lagi dari discovery.",
+            reply_markup=next_actions_keyboard(),
+        )
+        return
+    text = (message.text or "").strip()
+    if text == "Menu Utama":
+        await send_main_menu(
+            message.bot, message.chat.id, app, user, state=state
+        )
+        return
+    if text == "Batal":
+        await state.clear()
+        await state.set_state(MenuStates.main)
+        await state.set_data({})
+        await message.answer(
+            "Laporan dibatalkan.\n\n"
+            "Ketik angka 1-7 atau tekan tombol untuk melanjutkan.",
+            reply_markup=main_menu_keyboard(),
+        )
+        return
+    categories = list(REPORT_CATEGORY_LABELS)
+    if text.isdigit():
+        number = int(text)
+        if 1 <= number <= len(categories):
+            category = categories[number - 1]
+            await state.set_state(ReportStates.waiting_description)
+            await state.set_data(
+                {"target_id": target_id, "category": category}
+            )
+            await message.answer(
+                "Alasan laporan dipilih.",
+                reply_markup=remove_keyboard(),
+            )
+            await message.answer(
+                "Kirim penjelasan singkat (opsional), atau tekan Lewati.",
+                reply_markup=report_description_keyboard(),
+            )
+            return
+    await message.answer(
+        "Pilihan tidak dikenal. Ketik angka 1-5 atau tekan tombol."
+    )
+    await message.answer(
+        report_category_prompt(),
+        reply_markup=report_categories_keyboard(target_id),
     )
 
 
@@ -108,7 +181,8 @@ async def handle_report_cancel(
     await callback.answer()
     await callback.bot.send_message(
         callback.from_user.id,
-        "Laporan dibatalkan.\n\nKetik angka 1-6 atau tekan tombol untuk melanjutkan.",
+        "Laporan dibatalkan.\n\n"
+        "Ketik angka 1-7 atau tekan tombol untuk melanjutkan.",
         reply_markup=main_menu_keyboard(),
     )
 

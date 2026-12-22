@@ -69,6 +69,17 @@ async def test_wrong_password_lockout_and_expiry() -> None:
     assert ok
 
 
+async def test_logout_only_ends_current_admin_session() -> None:
+    service = AdminAuthService(_settings())
+    for telegram_id in (4, 5):
+        await service.start_login(telegram_id)
+        ok, _ = await service.submit_password(telegram_id, PASSWORD)
+        assert ok
+    await service.logout(4)
+    assert not await service.is_authenticated(4)
+    assert await service.is_authenticated(5)
+
+
 async def test_cancel_login_and_unconfigured_service() -> None:
     service = AdminAuthService(_settings(admin_bot_password_hash=""))
     assert not service.configured

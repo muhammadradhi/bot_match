@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+from aiogram.types import (
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    KeyboardButton,
+    ReplyKeyboardMarkup,
+)
 
 from app.core.constants import REPORT_CATEGORY_LABELS
 
@@ -178,51 +183,37 @@ def delete_account_confirm_keyboard() -> InlineKeyboardMarkup:
     )
 
 
-def matches_keyboard(matches: list[tuple[int, str]]) -> InlineKeyboardMarkup:
-    rows: list[list[InlineKeyboardButton]] = []
-    for index, (match_id, name) in enumerate(matches, start=1):
-        label = name if len(name) <= 38 else name[:37] + "…"
-        rows.append(
-            [
-                InlineKeyboardButton(
-                    text=f"{index}. {label}", callback_data=f"match:view:{match_id}"
-                )
-            ]
-        )
+def matches_keyboard(matches: list[tuple[int, str]]) -> ReplyKeyboardMarkup:
+    numbers = [str(index) for index in range(1, len(matches) + 1)]
+    rows = [
+        [KeyboardButton(text=number) for number in numbers[index : index + 2]]
+        for index in range(0, len(numbers), 2)
+    ]
     rows.append(
         [
-            InlineKeyboardButton(text="Cari Profil", callback_data="menu:discover"),
-            InlineKeyboardButton(text="Menu Utama", callback_data="menu:home"),
+            KeyboardButton(text="Cari Profil"),
+            KeyboardButton(text="Menu Utama"),
         ]
     )
-    return InlineKeyboardMarkup(inline_keyboard=rows)
+    return ReplyKeyboardMarkup(
+        keyboard=rows,
+        resize_keyboard=True,
+        one_time_keyboard=False,
+        input_field_placeholder="Pilih nomor match",
+    )
 
 
-def filters_menu_keyboard() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(
-                    text="1. Fakultas", callback_data="menu:filters:cat:faculty"
-                ),
-                InlineKeyboardButton(
-                    text="2. Angkatan", callback_data="menu:filters:cat:year"
-                ),
-            ],
-            [
-                InlineKeyboardButton(
-                    text="3. Gender", callback_data="menu:filters:cat:gender"
-                ),
-                InlineKeyboardButton(
-                    text="4. Preferensi", callback_data="menu:filters:cat:preference"
-                ),
-            ],
-            [InlineKeyboardButton(text="Reset Filter", callback_data="filters:reset")],
-            [
-                InlineKeyboardButton(text="Mulai Cari", callback_data="menu:discover"),
-                InlineKeyboardButton(text="Menu Utama", callback_data="menu:home"),
-            ],
-        ]
+def filters_menu_keyboard() -> ReplyKeyboardMarkup:
+    return ReplyKeyboardMarkup(
+        keyboard=[
+            [KeyboardButton(text="1"), KeyboardButton(text="2")],
+            [KeyboardButton(text="3"), KeyboardButton(text="4")],
+            [KeyboardButton(text="Reset Filter"), KeyboardButton(text="Mulai Cari")],
+            [KeyboardButton(text="Menu Utama")],
+        ],
+        resize_keyboard=True,
+        one_time_keyboard=False,
+        input_field_placeholder="Pilih nomor filter",
     )
 
 
@@ -299,28 +290,35 @@ def match_notification_keyboard(
         rows.append([InlineKeyboardButton(text=label, url=chat_url)])
     rows.append(
         [
-            InlineKeyboardButton(text="1. Lihat Match", callback_data=f"match:view:{match_id}"),
-            InlineKeyboardButton(text="2. Cari Profil", callback_data="menu:discover"),
+            InlineKeyboardButton(text="Lihat Match", callback_data=f"match:view:{match_id}"),
+            InlineKeyboardButton(text="Cari Profil", callback_data="menu:discover"),
         ]
     )
     rows.append([InlineKeyboardButton(text="Menu Utama", callback_data="menu:home")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def report_categories_keyboard(target_user_id: int) -> InlineKeyboardMarkup:
-    rows: list[list[InlineKeyboardButton]] = []
-    for index, (key, label) in enumerate(REPORT_CATEGORY_LABELS.items(), start=1):
-        rows.append(
-            [
-                InlineKeyboardButton(
-                    text=f"{index}. {label}",
-                    callback_data=f"rep:cat:{target_user_id}:{key}",
-                )
-            ]
-        )
-    rows.append([InlineKeyboardButton(text="Batal", callback_data="rep:cancel")])
-    rows.append([InlineKeyboardButton(text="Menu Utama", callback_data="menu:home")])
-    return InlineKeyboardMarkup(inline_keyboard=rows)
+def report_categories_keyboard(target_user_id: int) -> ReplyKeyboardMarkup:
+    numbers = [
+        str(index)
+        for index in range(1, len(REPORT_CATEGORY_LABELS) + 1)
+    ]
+    rows = [
+        [KeyboardButton(text=number) for number in numbers[index : index + 2]]
+        for index in range(0, len(numbers), 2)
+    ]
+    rows.append(
+        [
+            KeyboardButton(text="Batal"),
+            KeyboardButton(text="Menu Utama"),
+        ]
+    )
+    return ReplyKeyboardMarkup(
+        keyboard=rows,
+        resize_keyboard=True,
+        one_time_keyboard=False,
+        input_field_placeholder="Pilih nomor alasan laporan",
+    )
 
 
 def report_description_keyboard() -> InlineKeyboardMarkup:

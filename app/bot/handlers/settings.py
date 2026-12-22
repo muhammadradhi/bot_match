@@ -8,6 +8,7 @@ from aiogram.types import CallbackQuery
 
 from app.bot.container import AppServices
 from app.bot.keyboards.discovery import delete_account_confirm_keyboard, settings_keyboard
+from app.bot.keyboards.reply import post_delete_keyboard
 from app.core.exceptions import TelMatchError
 from app.database.models import User
 
@@ -75,5 +76,9 @@ async def handle_delete_confirm(
     await callback.answer("Akun dihapus.")
     await callback.bot.send_message(
         callback.from_user.id,
-        "Akun kamu beserta datanya telah dihapus secara permanen.",
+        "Akun kamu beserta datanya telah dihapus secara permanen.\n\n"
+        "Pilih <b>Buat Akun Baru</b> untuk mendaftar lagi dari awal atau "
+        "<b>Nanti Saja</b> jika belum ingin menggunakan TelMatch lagi. "
+        "Kamu juga dapat memulai kapan saja dengan /start.",
+        reply_markup=post_delete_keyboard(),
     )

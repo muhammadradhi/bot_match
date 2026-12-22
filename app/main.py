@@ -18,7 +18,21 @@ async def run() -> None:
 
     services = build_services(settings)
     bot = create_bot(settings.bot_token.get_secret_value())
-    dispatcher = create_dispatcher(services)
+    admin_notifier_bot = None
+    admin_ids = getattr(settings, "admin_telegram_ids", [])
+    admin_bot_token = getattr(settings, "admin_bot_token", None)
+    if admin_ids and admin_bot_token is not None:
+        token = admin_bot_token.get_secret_value().strip()
+        if token:
+            admin_notifier_bot = create_bot(token)
+        else:
+            logger.warning("admin_notifier_disabled_missing_token")
+    elif admin_ids:
+        logger.warning("admin_notifier_disabled_missing_token")
+    if admin_notifier_bot is not None:
+        dispatcher = create_dispatcher(services, admin_notifier_bot=admin_notifier_bot)
+    else:
+        dispatcher = create_dispatcher(services)
 
     logger.info(
         "bot_starting",
@@ -44,6 +58,8 @@ async def run() -> None:
     finally:
         await services.database.dispose()
         await bot.session.close()
+        if admin_notifier_bot is not None:
+            await admin_notifier_bot.session.close()
         logger.info("bot_stopped")
 
 

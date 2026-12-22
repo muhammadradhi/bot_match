@@ -42,6 +42,7 @@ class DiscoveryFilterStates(StatesGroup):
 
 
 class ReportStates(StatesGroup):
+    waiting_category = State()
     waiting_description = State()
 
 
@@ -52,3 +53,6 @@ class LoveNoteStates(StatesGroup):
 
 class MenuStates(StatesGroup):
     main = State()
+    filters = State()
+    matches = State()
+    blocks = State()

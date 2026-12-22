@@ -2,16 +2,17 @@
 
 from __future__ import annotations
 
-from sqlalchemy import delete, exists, func, select
+from sqlalchemy import and_, delete, exists, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.constants import AccountStatus, VerificationStatus
+from app.core.constants import AccountStatus, MatchStatus, VerificationStatus
 from app.database.models import (
     Block,
     CampusOutfitVerification,
     DiscoveryFilter,
     Like,
+    Match,
     Pass,
     Profile,
     User,
@@ -79,7 +80,19 @@ class DiscoveryRepository:
         genders: tuple[str, ...] = (),
         preferences: tuple[str, ...] = (),
     ) -> tuple[Profile, int] | None:
-        liked = exists().where(Like.sender_id == viewer_id, Like.receiver_id == User.id)
+        stale_unmatched_match = exists().where(
+            Match.status == MatchStatus.UNMATCHED.value,
+            or_(
+                and_(Match.user_one_id == viewer_id, Match.user_two_id == User.id),
+                and_(Match.user_one_id == User.id, Match.user_two_id == viewer_id),
+            ),
+            Match.updated_at >= Like.created_at,
+        )
+        liked = exists().where(
+            Like.sender_id == viewer_id,
+            Like.receiver_id == User.id,
+            ~stale_unmatched_match,
+        )
         passed = exists().where(Pass.sender_id == viewer_id, Pass.receiver_id == User.id)
         viewer_blocked_candidate = exists().where(
             Block.blocker_id == viewer_id, Block.blocked_id == User.id

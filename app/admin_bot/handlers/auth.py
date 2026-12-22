@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from aiogram import Router
+from aiogram import F, Router
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
-from aiogram.types import Message
+from aiogram.types import CallbackQuery, Message
 
 from app.admin_bot.auth import AdminAuthError, AdminAuthService
 from app.admin_bot.handlers.menu import send_admin_menu
@@ -51,4 +51,21 @@ async def handle_logout_command(
     await message.answer(
         "Logout berhasil. Sesi admin telah diakhiri.\n\n"
         "Kirim /login untuk masuk kembali."
+    )
+
+
+@router.callback_query(F.data == "adm:logout")
+async def handle_logout_callback(
+    callback: CallbackQuery,
+    state: FSMContext,
+    admin_telegram_id: int,
+    admin_auth: AdminAuthService,
+) -> None:
+    await admin_auth.logout(admin_telegram_id)
+    await state.clear()
+    await callback.answer("Logout berhasil.")
+    await callback.bot.send_message(
+        callback.from_user.id,
+        "Logout berhasil. Sesi admin telah diakhiri.\n\n"
+        "Kirim /login untuk masuk kembali.",
     )

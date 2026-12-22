@@ -2,31 +2,25 @@
 
 from __future__ import annotations
 
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+from aiogram.types import (
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    KeyboardButton,
+    ReplyKeyboardMarkup,
+)
 
 
-def main_menu_keyboard() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(text="1. Cari Profil", callback_data="menu:discover"),
-                InlineKeyboardButton(
-                    text="2. Filter Pencarian", callback_data="menu:filters"
-                ),
-            ],
-            [
-                InlineKeyboardButton(text="3. Profil Saya", callback_data="menu:profile"),
-                InlineKeyboardButton(text="4. Match Saya", callback_data="menu:matches"),
-            ],
-            [
-                InlineKeyboardButton(
-                    text="5. Likes You", callback_data="menu:likes"
-                ),
-                InlineKeyboardButton(text="6. Daftar Blokir", callback_data="menu:blocks"),
-            ],
-            [InlineKeyboardButton(text="7. Pengaturan", callback_data="menu:settings")],
-            [InlineKeyboardButton(text="Menu Utama", callback_data="menu:home")],
-        ]
+def main_menu_keyboard() -> ReplyKeyboardMarkup:
+    return ReplyKeyboardMarkup(
+        keyboard=[
+            [KeyboardButton(text="1"), KeyboardButton(text="2")],
+            [KeyboardButton(text="3"), KeyboardButton(text="4")],
+            [KeyboardButton(text="5"), KeyboardButton(text="6")],
+            [KeyboardButton(text="7")],
+        ],
+        resize_keyboard=True,
+        one_time_keyboard=False,
+        input_field_placeholder="Pilih menu 1-7",
     )
 
 
@@ -54,12 +48,12 @@ def next_actions_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
-                InlineKeyboardButton(text="1. Cari Profil", callback_data="menu:discover"),
+                InlineKeyboardButton(text="Cari Profil", callback_data="menu:discover"),
                 InlineKeyboardButton(
-                    text="2. Filter Pencarian", callback_data="menu:filters"
+                    text="Filter Pencarian", callback_data="menu:filters"
                 ),
             ],
-            [InlineKeyboardButton(text="5. Likes You", callback_data="menu:likes")],
+            [InlineKeyboardButton(text="Likes You", callback_data="menu:likes")],
             [InlineKeyboardButton(text="Menu Utama", callback_data="menu:home")],
         ]
     )

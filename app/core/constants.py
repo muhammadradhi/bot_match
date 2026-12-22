@@ -63,6 +63,16 @@ WIZARD_BACK_LABEL = "Kembali"
 WIZARD_CANCEL_LABEL = "Batal"
 DESCRIPTION_SKIP_LABEL = "Lewati"
 DESCRIPTION_CLEAR_LABEL = "Hapus Deskripsi"
+POST_DELETE_CREATE_LABEL = "Buat Akun Baru"
+POST_DELETE_LATER_LABEL = "Nanti Saja"
+
+
+def is_post_delete_create_text(text: str | None) -> bool:
+    return (text or "").strip() == POST_DELETE_CREATE_LABEL
+
+
+def is_post_delete_later_text(text: str | None) -> bool:
+    return (text or "").strip() == POST_DELETE_LATER_LABEL
 
 
 class Gender(StrEnum):

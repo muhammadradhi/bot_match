@@ -8,7 +8,7 @@ from typing import Any
 from aiogram import BaseMiddleware
 from aiogram.types import CallbackQuery, Message, TelegramObject
 
-from app.core.constants import AccountStatus
+from app.core.constants import AccountStatus, is_post_delete_later_text
 from app.core.logging import get_logger
 from app.modules.authentication.service import (
     AuthenticationService,
@@ -33,6 +33,14 @@ class UserContextMiddleware(BaseMiddleware):
             telegram_user = getattr(event, "from_user", None)
         if telegram_user is None or telegram_user.is_bot:
             return None
+
+        if (
+            isinstance(event, Message)
+            and is_post_delete_later_text(event.text)
+            and await self._auth_service.get_user_by_telegram_id(telegram_user.id)
+            is None
+        ):
+            return await handler(event, data)
 
         user = await self._auth_service.get_or_create_user(telegram_user.id)
         normalized_username = normalize_telegram_username(
