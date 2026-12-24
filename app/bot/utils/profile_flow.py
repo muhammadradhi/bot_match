@@ -10,12 +10,13 @@ from aiogram.fsm.state import State
 from aiogram.types import ReplyKeyboardMarkup
 
 from app.bot.container import AppServices
-from app.bot.keyboards.discovery import profile_keyboard
-from app.bot.keyboards.reply import remove_keyboard, wizard_step_keyboard
+from app.bot.keyboards.common import profile_keyboard
+from app.bot.keyboards.reply import wizard_step_keyboard
 from app.bot.keyboards.wizard import (
     wizard_preview_keyboard,
+    wizard_preview_nav_keyboard,
 )
-from app.bot.states.registration import ProfileWizardStates
+from app.bot.states.registration import MenuStates, ProfileWizardStates
 from app.bot.utils.formatting import profile_caption
 from app.bot.utils.notifications import send_profile_photo
 from app.core.constants import (
@@ -183,8 +184,11 @@ async def show_preview(bot: Bot, chat_id: int, state: FSMContext, app: AppServic
     info = profile_info_from_data(data)
     await bot.send_message(
         chat_id=chat_id,
-        text="<b>Ringkasan pilihan profil</b>\nPeriksa kembali data di bawah ini.",
-        reply_markup=remove_keyboard(),
+        text=(
+            "<b>Ringkasan pilihan profil</b>\nPeriksa kembali data di bawah ini. "
+            "Tekan Ubah Data jika ada yang perlu diperbaiki."
+        ),
+        reply_markup=wizard_preview_nav_keyboard(),
     )
     await send_profile_photo(
         bot,
@@ -224,10 +228,20 @@ async def start_wizard(bot: Bot, chat_id: int, state: FSMContext, app: AppServic
     await send_onboarding_photo_prompt(bot, chat_id, app)
 
 
-async def send_profile_view(bot: Bot, chat_id: int, user_id: int, app: AppServices) -> bool:
+async def send_profile_view(
+    bot: Bot,
+    chat_id: int,
+    user_id: int,
+    app: AppServices,
+    *,
+    state: FSMContext | None = None,
+) -> bool:
     profile = await app.profile_service.get_profile(user_id)
     if profile is None:
         return False
+    if state is not None:
+        await state.set_state(MenuStates.profile)
+        await state.set_data({})
     info = ProfileInfo.from_profile(profile)
     await send_profile_photo(
         bot,
@@ -239,9 +253,14 @@ async def send_profile_view(bot: Bot, chat_id: int, user_id: int, app: AppServic
     return True
 
 
-async def send_edit_menu(bot: Bot, chat_id: int) -> None:
+async def send_edit_menu(
+    bot: Bot, chat_id: int, state: FSMContext | None = None
+) -> None:
     from app.bot.keyboards.wizard import edit_menu_keyboard
 
+    if state is not None:
+        await state.set_state(MenuStates.profile_edit)
+        await state.set_data({})
     await bot.send_message(
         chat_id=chat_id,
         text="<b>Edit Profil</b>\n\nPilih data yang ingin diubah:",

@@ -9,6 +9,7 @@ from aiogram.types import CallbackQuery, Message
 
 from app.admin_bot.auth import AdminAuthError, AdminAuthService
 from app.admin_bot.handlers.menu import send_admin_menu
+from app.core.constants import LOGIN_ADMIN_LABEL
 
 router = Router(name="admin_auth")
 
@@ -52,6 +53,25 @@ async def handle_logout_command(
         "Logout berhasil. Sesi admin telah diakhiri.\n\n"
         "Kirim /login untuk masuk kembali."
     )
+
+
+@router.message(F.text == LOGIN_ADMIN_LABEL)
+async def handle_login_admin_text(
+    message: Message,
+    state: FSMContext,
+    admin_telegram_id: int,
+    admin_auth: AdminAuthService,
+) -> None:
+    if await admin_auth.is_authenticated(admin_telegram_id):
+        await send_admin_menu(message.bot, message.chat.id, state)
+        return
+    try:
+        await admin_auth.start_login(admin_telegram_id)
+    except AdminAuthError as exc:
+        await message.answer(str(exc))
+        return
+    await state.clear()
+    await message.answer(_LOGIN_PROMPT)
 
 
 @router.callback_query(F.data == "adm:logout")

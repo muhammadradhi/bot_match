@@ -2,9 +2,15 @@
 
 from __future__ import annotations
 
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+from aiogram.types import (
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    KeyboardButton,
+    ReplyKeyboardMarkup,
+)
 
 from app.bot.utils.formatting import report_category_label
+from app.core.constants import LOGIN_ADMIN_LABEL
 from app.modules.administration.schemas import AdminUserSummary
 from app.modules.moderation.schemas import ReportView
 from app.modules.verification.schemas import PendingCampusOutfitReview
@@ -35,13 +41,35 @@ def main_menu_keyboard() -> InlineKeyboardMarkup:
                 )
             ],
             [
-                InlineKeyboardButton(
-                    text="Logout Admin", callback_data="adm:logout"
-                )
+                InlineKeyboardButton(text="Logout Admin", callback_data="adm:logout")
             ],
         ]
     )
 
+
+def admin_reply_keyboard() -> ReplyKeyboardMarkup:
+    return ReplyKeyboardMarkup(
+        keyboard=[
+            [KeyboardButton(text="Dashboard")],
+            [KeyboardButton(text="Verifikasi Campus Outfit")],
+            [KeyboardButton(text="Laporan")],
+            [KeyboardButton(text="Manajemen Pengguna")],
+            [KeyboardButton(text="Aktivitas Admin")],
+            [KeyboardButton(text="Logout Admin")],
+        ],
+        resize_keyboard=True,
+        one_time_keyboard=False,
+        input_field_placeholder="Pilih menu admin",
+    )
+
+
+def login_keyboard() -> ReplyKeyboardMarkup:
+    return ReplyKeyboardMarkup(
+        keyboard=[[KeyboardButton(text=LOGIN_ADMIN_LABEL)]],
+        resize_keyboard=True,
+        one_time_keyboard=False,
+        input_field_placeholder="Tekan Login Admin untuk masuk",
+    )
 
 def back_menu_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[[_back_menu_button()]])

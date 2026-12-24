@@ -9,6 +9,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
 from app.bot.container import AppServices
+from app.bot.handlers.discovery import send_next_candidate
 from app.bot.keyboards.common import back_to_menu_keyboard
 from app.bot.keyboards.moderation import (
     block_list_keyboard,
@@ -20,7 +21,8 @@ from app.bot.states.registration import MenuStates
 from app.bot.utils.formatting import profile_caption
 from app.bot.utils.navigation import send_main_menu
 from app.bot.utils.notifications import send_profile_photo
-from app.core.constants import BLOCK_LIST_PAGE_SIZE
+from app.bot.utils.username_gate import has_valid_username, send_username_required
+from app.core.constants import BLOCK_LIST_PAGE_SIZE, MAIN_MENU_LABEL, NAV_DISCOVER_LABEL
 from app.core.exceptions import TelMatchError
 from app.database.models import User
 
@@ -240,84 +242,31 @@ async def handle_block_list_menu(
     )
 
 
-@router.message(MenuStates.blocks, F.text, ~F.text.startswith("/"))
-async def handle_block_list_text(
+@router.message(MenuStates.blocks, F.text == MAIN_MENU_LABEL)
+async def handle_blocks_main_menu(
     message: Message,
     state: FSMContext,
     user: User,
     app: AppServices,
 ) -> None:
-    text = (message.text or "").strip()
-    if text in {"Kembali", "Menu Utama"}:
-        await send_main_menu(
-            message.bot, message.chat.id, app, user, state=state
-        )
-        return
-    data = await state.get_data()
-    blocked_ids = data.get("blocked_ids")
-    page = data.get("page", 0)
-    if not isinstance(page, int):
-        page = 0
-    if text == "Sebelumnya":
-        await send_block_list(
-            message.bot,
-            message.chat.id,
-            user,
-            app,
-            page=max(0, page - 1),
-            state=state,
-        )
-        return
-    if text == "Berikutnya":
-        await send_block_list(
-            message.bot,
-            message.chat.id,
-            user,
-            app,
-            page=page + 1,
-            state=state,
-        )
-        return
-    if isinstance(blocked_ids, list) and text.isdigit():
-        number = int(text)
-        if 1 <= number <= len(blocked_ids):
-            target_id = blocked_ids[number - 1]
-            if isinstance(target_id, int):
-                await state.clear()
-                await message.answer(
-                    "Memuat detail pengguna...", reply_markup=remove_keyboard()
-                )
-                shown = await send_blocked_user_detail(
-                    message.bot,
-                    message.chat.id,
-                    user,
-                    target_id,
-                    page,
-                    app,
-                )
-                if shown:
-                    return
-                await message.answer("Pengguna tidak ditemukan.")
-                await send_block_list(
-                    message.bot,
-                    message.chat.id,
-                    user,
-                    app,
-                    page=page,
-                    state=state,
-                )
-                return
-    await message.answer(
-        "Pilihan tidak dikenal. Pilih nomor pengguna yang tersedia atau tekan tombol."
+    await send_main_menu(
+        message.bot, message.chat.id, app, user, state=state
     )
-    await send_block_list(
-        message.bot,
-        message.chat.id,
-        user,
-        app,
-        page=page,
-        state=state,
-    )
+
+
+@router.message(MenuStates.blocks, F.text == NAV_DISCOVER_LABEL)
+async def handle_blocks_discover_label(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    await state.clear()
+    if not has_valid_username(user.telegram_username):
+        await send_username_required(message.bot, message.chat.id)
+        return
+    await message.answer("Memuat profil...", reply_markup=remove_keyboard())
+    await send_next_candidate(message.bot, message.chat.id, user, app)
 
 
 @router.callback_query(F.data.startswith("blocks:page:"))

@@ -65,6 +65,45 @@ DESCRIPTION_SKIP_LABEL = "Lewati"
 DESCRIPTION_CLEAR_LABEL = "Hapus Deskripsi"
 POST_DELETE_CREATE_LABEL = "Buat Akun Baru"
 POST_DELETE_LATER_LABEL = "Nanti Saja"
+START_LABEL = "Start"
+LOGIN_ADMIN_LABEL = "Login Admin"
+MAIN_MENU_LABEL = "Menu Utama"
+NAV_DISCOVER_LABEL = "Cari Profil"
+NAV_FILTERS_LABEL = "Filter Pencarian"
+NAV_PROFILE_LABEL = "Profil Saya"
+NAV_MATCHES_LABEL = "Match Saya"
+NAV_LIKES_LABEL = "Likes You"
+NAV_BLOCKS_LABEL = "Daftar Blokir"
+NAV_SETTINGS_LABEL = "Pengaturan"
+EDIT_PROFILE_LABEL = "Edit Profil"
+BACK_TO_LIST_LABEL = "Kembali ke Daftar"
+BACK_TO_PROFILE_LABEL = "Kembali ke Profil"
+BACK_TO_PREVIEW_LABEL = "Kembali ke Preview"
+EDIT_WIZARD_LABEL = "Ubah Data"
+PROFILE_FIELD_LABELS: dict[str, str] = {
+    "photo": "Foto",
+    "gender": "Gender",
+    "name": "Nama",
+    "year": "Angkatan",
+    "faculty": "Fakultas",
+    "description": "Deskripsi",
+    "preference": "Preferensi",
+}
+ADMIN_BACK_TO_MENU_LABEL = "Kembali ke Menu"
+ADMIN_LOGOUT_LABEL = "Logout Admin"
+
+GLOBAL_NAVIGATION_LABELS: frozenset[str] = frozenset(
+    {
+        MAIN_MENU_LABEL,
+        NAV_DISCOVER_LABEL,
+        NAV_FILTERS_LABEL,
+        NAV_PROFILE_LABEL,
+        NAV_MATCHES_LABEL,
+        NAV_LIKES_LABEL,
+        NAV_BLOCKS_LABEL,
+        NAV_SETTINGS_LABEL,
+    }
+)
 
 
 def is_post_delete_create_text(text: str | None) -> bool:
@@ -73,6 +112,14 @@ def is_post_delete_create_text(text: str | None) -> bool:
 
 def is_post_delete_later_text(text: str | None) -> bool:
     return (text or "").strip() == POST_DELETE_LATER_LABEL
+
+
+def is_start_text(text: str | None) -> bool:
+    return (text or "").strip() == START_LABEL
+
+
+def is_login_admin_text(text: str | None) -> bool:
+    return (text or "").strip() == LOGIN_ADMIN_LABEL
 
 
 class Gender(StrEnum):

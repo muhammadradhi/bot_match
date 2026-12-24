@@ -22,6 +22,7 @@ class ProfileWizardStates(StatesGroup):
     waiting_description = State()
     waiting_preference = State()
     preview = State()
+    pick = State()
 
 
 class ProfileEditStates(StatesGroup):
@@ -53,6 +54,14 @@ class LoveNoteStates(StatesGroup):
 
 class MenuStates(StatesGroup):
     main = State()
+    discover = State()
+    likes = State()
+    like_profile = State()
+    profile = State()
+    profile_edit = State()
+    settings = State()
     filters = State()
     matches = State()
+    match_detail = State()
     blocks = State()
+    block_detail = State()

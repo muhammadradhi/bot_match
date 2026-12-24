@@ -1,0 +1,232 @@
+# TelMatch — Manual End-to-End QA Playbook
+
+Dokumen ini untuk pengujian langsung melalui Telegram oleh project owner.
+Isi kolom **Actual Result** dan **Status** secara manual (`PASS` / `FAIL` / `BLOCKED`).
+
+## 0. Kondisi Environment Saat Ini (hasil pemeriksaan read-only)
+
+- Entry point Public Bot: `.venv/bin/python -m app.main`
+- Entry point Admin Bot: `.venv/bin/python -m app.admin_bot.main`
+- Virtualenv: `/home/alek/BOT/.venv` (Python 3.14.10, aiogram 3.34.0, SQLAlchemy 2.1.10, Alembic 1.20.1)
+- Database aplikasi: PostgreSQL lokal aktif di `127.0.0.1:5432`, koneksi berhasil, revision Alembic `f6a7b8c9d0e1` (head), 11 tabel termasuk `admin_audit_logs`.
+- Docker tidak tersedia di mesin ini; gunakan PostgreSQL lokal (bukan Docker Compose).
+- Private storage: `var/private/campus_outfit` ada, permission `0700`, kosong.
+- Konfigurasi wajib terdeteksi: `BOT_TOKEN`, `ADMIN_BOT_TOKEN`, `ADMIN_BOT_PASSWORD_HASH`, `ADMIN_TELEGRAM_IDS` (1 admin), `DATABASE_URL`, `FACULTIES` (7), `ACADEMIC_YEARS` (9 tahun).
+- Test database terpisah BELUM tersedia; default test memakai `127.0.0.1:55432/telmatch_test` yang tidak listen. Gunakan database test terpisah sebelum menjalankan functional/integration test.
+
+## A. Startup
+
+Jalankan dari dua terminal berbeda. Jangan jalankan instance kedua untuk bot yang sama.
+
+| ID | Langkah | Expected Result | Actual Result | Status |
+|---|---|---|---|---|
+| S-01 | Terminal 1: `cd /home/alek/BOT && .venv/bin/python -m app.main` | Log `bot_starting` muncul; bot aktif polling; tidak ada traceback. | | |
+| S-02 | Terminal 2: `cd /home/alek/BOT && .venv/bin/python -m app.admin_bot.main` | Log `admin_bot_starting` muncul; bot admin aktif; tidak ada traceback. | | |
+| S-03 | Kirim `/start` ke `@TelMatch_Bot` dari akun Telegram yang belum pernah terdaftar | Bot membalas; tidak ada error internal. | | |
+| S-04 | Kirim `/start` ke `@TMADMN_bot` dari akun Telegram admin yang terdaftar di `ADMIN_TELEGRAM_IDS` | Bot meminta login/password atau menampilkan menu admin jika sesi masih aktif. | | |
+| S-05 | Cek log kedua terminal | Tidak ada token, password, file_id foto, atau isi evidence yang tercetak di log. | | |
+| S-06 | Hentikan masing-masing bot dengan `Ctrl+C` di terminalnya | Muncul log `bot_stopped` / `admin_bot_stopped`; proses berhenti bersih. | | |
+| S-07 | Cek tidak ada instance ganda: `pgrep -af "python -m app"` sebelum start ulang | Tidak ada proses lama yang masih berjalan sebelum start baru. | | |
+
+Catatan: jika PostgreSQL lokal belum aktif, cek dengan `pg_isready -h 127.0.0.1 -p 5432` lalu nyalakan service PostgreSQL. Jangan menjalankan migration tanpa backup dan persetujuan; schema saat ini sudah di head.
+
+## B. Fresh Account (Akun A)
+
+Prasyarat: akun Telegram A **punya username** (Settings → Username), belum pernah `/start` ke `@TelMatch_Bot`.
+
+| ID | Langkah di Telegram | Expected Result | Actual Result | Status |
+|---|---|---|---|---|
+| F-01 | Kirim `/start` | Muncul penjelasan **Verifikasi Campus Outfit** (syarat foto, tujuan, akses, penyimpanan, penghapusan) dengan tombol `Saya Setuju` / `Batal`. | | |
+| F-02 | Tekan `Saya Setuju` | Bot meminta kirim **foto Campus Outfit** sebagai foto biasa; tombol `Batal`. | | |
+| F-03 | Kirim teks biasa (bukan foto) | Bot menolak dan meminta kirim foto biasa (bukan dokumen/teks). | | |
+| F-04 | Kirim foto seragam merah/putih Telkom University dengan pose peace dan tulisan Telkom University terlihat (wajah boleh terlihat/tertutup) | Bot menerima foto; muncul status **Sedang diperiksa**; admin menerima notifikasi pengajuan baru. | | |
+| F-05 | Coba kirim `/status` | Status verifikasi tetap **Sedang diperiksa**; tombol `Cek Status` tersedia. | | |
+| F-06 | Di `@TMADMN_bot`, login admin lalu buka **Verifikasi Campus Outfit** | Antrean menampilkan pengajuan baru (ID pengajuan + Telegram ID). | | |
+| F-07 | Klik item antrean | Detail menampilkan data pengajuan dan **foto evidence** dapat dilihat; tombol `Setujui` / `Tolak` muncul. | | |
+| F-08 | Tekan `Setujui` | Admin melihat konfirmasi; pengajuan hilang dari antrean; Akun A menerima notifikasi disetujui dan diminta melengkapi profil / menerima prompt foto profil. | | |
+| F-09 | Kembali ke Akun A, kirim `/start` (jika prompt onboarding tidak otomatis) | Bot memulai wizard profil: **Kirim foto profil kamu**. | | |
+| F-10 | Kirim foto profil | Lanjut ke pilihan gender. | | |
+| F-11 | Pilih `Laki-laki` atau `Perempuan` | Lanjut ke input nama. | | |
+| F-12 | Ketik nama (2–50 karakter) | Nama diterima, lanjut ke pilihan angkatan. | | |
+| F-13 | Pilih salah satu angkatan pada tombol | Lanjut ke pilihan fakultas. | | |
+| F-14 | Pilih salah satu fakultas | Lanjut ke input deskripsi (opsional). | | |
+| F-15 | Ketik deskripsi singkat (≤500 karakter) atau tekan `Lewati` | Lanjut ke pilihan preferensi. | | |
+| F-16 | Pilih `Dating` / `Just Friend` / `Study Buddy` | Muncul **Preview Profil** dengan tombol `Simpan Profil`, `Batal`, dan `Ubah Data`. | | |
+| F-17 | Tekan `Ubah Data`, ubah satu field (mis. Nama), kembali ke preview | Perubahan tercermin di preview; alur tidak macet. | | |
+| F-18 | Tekan `Simpan Profil` | Bot konfirmasi profil dibuat dan menampilkan **Menu Utama** dengan tombol angka 1–7. | | |
+| F-19 | Kirim `/start` lagi | Bot masuk ke **Menu Utama**, bukan mengulang onboarding/verifikasi. | | |
+
+### Skenario Rejection & Resubmission (gunakan akun fresh lain atau akun sebelum approval)
+
+| ID | Langkah di Telegram | Expected Result | Actual Result | Status |
+|---|---|---|---|---|
+| R-01 | Kirim `/start`, setuju, kirim foto Campus Outfit | Status **Sedang diperiksa**. | | |
+| R-02 | Admin buka detail pengajuan lalu tekan `Tolak` | Admin diminta mengirim alasan penolakan (maks 500 karakter). | | |
+| R-03 | Admin kirim alasan penolakan | Pengajuan hilang dari antrean; pengguna menerima notifikasi ditolak beserta alasan. | | |
+| R-04 | Pengguna buka `/status` | Status **Ditolak** + alasan tampil; tombol `Ajukan Ulang` tersedia. | | |
+| R-05 | Tekan `Ajukan Ulang`, beri consent, kirim foto baru | Pengajuan baru berstatus **Sedang diperiksa**; evidence lama tidak tersisa di storage (hanya 1 file baru). | | |
+| R-06 | Admin setujui pengajuan ulang | Pengguna dapat lanjut onboarding profil. | | |
+
+## C. Account Recovery
+
+| ID | Langkah di Telegram | Expected Result | Actual Result | Status |
+|---|---|---|---|---|
+| C-01 | Akun terverifikasi dan berprofil: buka `Pengaturan` → `Hapus Akun` → `Ya, Hapus Akun` | Akun dihapus; muncul pesan dengan tombol `Buat Akun Baru` / `Nanti Saja`. | | |
+| C-02 | Pilih `Nanti Saja` | Bot menyatakan tidak masuk proses pendaftaran dan menampilkan tombol `Start`. | | |
+| C-03 | Tekan tombol `Start` | Bot menjalankan entry flow `/start` (penjelasan Campus Outfit), bukan loop onboarding lama. | | |
+| C-04 | Ulangi hapus akun, lalu pilih `Buat Akun Baru` | Akun baru dibuat dari identitas Telegram yang sama; masuk consent Campus Outfit; tidak ada sisa profil lama. | | |
+| C-05 | Saat berstatus `PENDING_REVIEW`, kirim `/start` dari akun tersebut | Bot menampilkan status verifikasi, bukan membuat pengajuan baru. | | |
+| C-06 | Batal di tengah consent (`Batal`) lalu tekan `Start` beberapa kali | Tidak terjadi loop; flow consent dimulai ulang dengan benar. | | |
+| C-07 | Setelah hapus akun, kirim `/start` langsung | Flow dimulai layaknya akun baru; tidak muncul error/user lama. | | |
+
+## D. Public Bot Navigation
+
+Gunakan akun yang sudah approved dan berprofil.
+
+| ID | Langkah di Telegram | Expected Result | Actual Result | Status |
+|---|---|---|---|---|
+| N-01 | Tekan tombol `1`–`7` di Menu Utama | Bubble text terkirim; halaman sesuai: 1 Cari Profil, 2 Filter, 3 Profil Saya, 4 Match Saya, 5 Likes You, 6 Daftar Blokir, 7 Pengaturan. | | |
+| N-02 | Kirim angka `9` di Menu Utama | Pesan pilihan tidak dikenal; menu utama tetap tersedia. | | |
+| N-03 | Dari halaman mana pun, tekan tombol ReplyKeyboard `Menu Utama` | Kembali ke Menu Utama dan tombol angka 1–7 muncul. | | |
+| N-04 | Tekan `Cari Profil` | Halaman discovery terbuka (profil kandidat atau pesan belum ada kandidat). | | |
+| N-05 | Tekan `Filter Pencarian` | Ringkasan filter dan tombol kategori 1–4, `Reset Filter`, `Mulai Cari`, `Menu Utama` tampil. | | |
+| N-06 | Tekan `Profil Saya` | Profil sendiri tampil dengan tombol navigasi + `Edit Profil`. | | |
+| N-07 | Tekan `Match Saya` | Daftar match atau pesan belum ada match tampil. | | |
+| N-08 | Tekan `Likes You` | Daftar like masuk (atau pesan belum ada like) tampil. | | |
+| N-09 | Tekan `Daftar Blokir` | Daftar blokir (atau pesan belum ada) tampil. | | |
+| N-10 | Tekan `Pengaturan` | Status visibilitas discovery + tombol toggle dan `Hapus Akun` tampil. | | |
+| N-11 | Tekan `Kembali` / `Batal` pada langkah wizard/filter yang relevan | Kembali ke langkah/halaman sebelumnya atau membatalkan flow; tidak nyangkut di state. | | |
+| N-12 | Periksa apakah tombol navigasi diedit/dihapus pesannya | Pesan navigasi tetap tampil sebagai riwayat chat; tidak ada loop pesan berulang. | | |
+
+## E. Profile dan Wizard
+
+| ID | Langkah di Telegram | Expected Result | Actual Result | Status |
+|---|---|---|---|---|
+| P-01 | Buka `3. Profil Saya` | Tujuh field tampil: Foto, Gender, Nama, Angkatan, Fakultas, Deskripsi, Preferensi. | | |
+| P-02 | Tekan `Edit Profil` | Menu pilihan field: Foto, Gender, Nama, Angkatan, Fakultas, Deskripsi, Preferensi, `Kembali ke Profil`. | | |
+| P-03 | Edit `Foto` → kirim foto baru | Foto profil diperbarui; kembali ke tampilan profil. | | |
+| P-04 | Edit `Gender` → pilih lawan | Gender berubah. | | |
+| P-05 | Edit `Nama` → nama valid baru | Nama berubah. | | |
+| P-06 | Edit `Nama` → teks 1 karakter | Ditolak dengan pesan validasi; state edit tetap menunggu input valid. | | |
+| P-07 | Edit `Angkatan` → pilih tahun | Angkatan berubah. | | |
+| P-08 | Edit `Fakultas` → pilih fakultas | Fakultas berubah. | | |
+| P-09 | Edit `Deskripsi` → ketik deskripsi baru | Deskripsi berubah. | | |
+| P-10 | Edit `Deskripsi` → tekan `Hapus Deskripsi` | Deskripsi menjadi kosong. | | |
+| P-11 | Edit `Preferensi` → pilih mode lain | Preferensi berubah. | | |
+| P-12 | Edit field lalu tekan `Batal` | Edit dibatalkan; kembali ke profil tanpa perubahan tersimpan. | | |
+| P-13 | Wizard awal: di langkah deskripsi tekan `Lewati` | Deskripsi kosong; lanjut ke preferensi. | | |
+| P-14 | Wizard awal: tekan `Kembali` di langkah tertentu | Kembali ke langkah sebelumnya; data yang sudah diisi tidak hilang. | | |
+| P-15 | Wizard awal: tekan `Batal` | Wizard dibatalkan; Menu Utama muncul. | | |
+| P-16 | Di wizard, tekan `Kembali` pada langkah pertama (foto) | Pesan tidak ada langkah sebelumnya; tidak crash. | | |
+
+## F. Discovery dan Filter
+
+Gunakan minimal dua akun approved+berprofil (Akun A dan Akun B) dengan preferensi yang kompatibel.
+
+| ID | Langkah di Telegram | Expected Result | Actual Result | Status |
+|---|---|---|---|---|
+| D-01 | Buka `2. Filter Pencarian` | Ringkasan filter saat ini tampil. | | |
+| D-02 | Pilih `1` (Fakultas), pilih satu/beberapa, tekan `Selesai` | Filter fakultas tersimpan dan tampil di ringkasan. | | |
+| D-03 | Pilih `2` (Angkatan), pilih tahun, tekan `Selesai` | Filter angkatan tersimpan. | | |
+| D-04 | Pilih `3` (Gender), pilih `Laki-laki`/`Perempuan`/`Semua Gender` | Filter gender tersimpan; toggle pilihan bekerja. | | |
+| D-05 | Pilih `4` (Preferensi), pilih mode, tekan `Selesai` | Filter preferensi tersimpan. | | |
+| D-06 | Tekan `Reset Filter` | Semua filter kembali default (Semua). | | |
+| D-07 | Tekan `Mulai Cari` | Discovery menampilkan kandidat sesuai filter, atau pesan kosong yang jelas. | | |
+| D-08 | Set filter yang tidak cocok dengan kandidat mana pun, lalu `Mulai Cari` | Pesan belum ada profil cocok; tidak error. | | |
+| D-09 | Pastikan kandidat yang sudah di-Love/Pass tidak muncul lagi | Kandidat tidak berulang. | | |
+| D-10 | Blokir satu kandidat lalu buka discovery lagi | Kandidat terblokir tidak muncul (dua arah). | | |
+| D-11 | Pastikan akun belum approved / belum lengkap profil / discovery nonaktif tidak muncul | Kandidat tidak eligible tidak muncul. | | |
+| D-12 | Periksa tampilan kandidat | Tidak ada email, Telegram ID, atau username yang ditampilkan sebelum match. | | |
+
+## G. Like, Note, Match, Block
+
+Gunakan Akun A dan Akun B yang saling eligible di discovery.
+
+| ID | Langkah di Telegram | Expected Result | Actual Result | Status |
+|---|---|---|---|---|
+| L-01 | Akun A tekan `💗 Love` pada profil Akun B | Konfirmasi Love tersimpan; kandidat berikutnya tampil. | | |
+| L-02 | Akun B menerima notifikasi like masuk | Notifikasi netral tanpa identitas pengirim, dengan tombol `💗 Mau lihat` dan `🙈 Ngga dulu`. | | |
+| L-03 | Akun B tekan `🙈 Ngga dulu` | Like tetap tersimpan; tidak membuat Pass; Akun B masih bisa membuka Likes You nanti. | | |
+| L-04 | Akun B buka `5. Likes You` | Pengirim tampil di daftar FIFO; tombol `💗 Mau lihat (1)` tersedia. | | |
+| L-05 | Akun B tekan `💗 Mau lihat (1)` | Profil pengirim tampil dengan tombol `💗 Love` / `👎 Pass`. | | |
+| L-06 | Akun B tekan `💗 Love` | Mutual match terjadi; kedua akun menerima notifikasi match; username/chat link tampil otomatis. | | |
+| L-07 | Akun A/B buka `4. Match Saya` → pilih match | Detail match menampilkan username terbaru dan tombol `💬 Buka Chat @username`. | | |
+| L-08 | Akun tanpa username pada akun target (jika diuji) | Penjelasan bahwa pasangan belum punya username tampil; tidak ada crash. | | |
+| L-09 | Love + Note: Akun A pilih kandidat → `💌 Love + Note` → tulis note ≤200 karakter | Preview menampilkan tujuan dan isi pesan; pilihan kirim/ubah/batal. | | |
+| L-10 | Love + Note: tulis note >200 karakter | Ditolak dengan pesan validasi; bisa menulis ulang. | | |
+| L-11 | Love + Note: tekan `✏️ Ubah Pesan` lalu kirim note baru | Preview terbaru tampil; note lama tidak terkirim. | | |
+| L-12 | Love + Note: tekan `Batal` | Kembali ke discovery; tidak ada like terkirim. | | |
+| L-13 | Love + Note: tekan `💌 Kirim Love + Note` | Like dengan note tersimpan; penerima melihat note saat membuka profil/menjadi match. | | |
+| L-14 | Love + Note pada akun yang sudah saling love | Match/notifikasi sesuai aturan; tidak duplikat. | | |
+| L-15 | Akun A `Pass` pada kandidat | Kandidat di-Pass; tidak muncul lagi di discovery normal. | | |
+| L-16 | Akun B seperti sudah Love A, lalu Akun A Pass B | Pass tidak menghapus Like masuk milik B; tidak membuat match. | | |
+| L-17 | Match detail → `💔 Unmatch` → konfirmasi `Ya, Unmatch` | Match tidak aktif; username/chat link hilang dari kedua sisi; riwayat like tetap ada. | | |
+| L-18 | Setelah unmatch, cari ulang lalu Love lagi | Bisa menemukan dan Like lagi sesuai aturan; tidak error; tidak menggandakan match. | | |
+| L-19 | Match detail → `🚫 Blokir` → konfirmasi `Ya, Blokir Pengguna` | Match di-unmatch; blokir dua arah mencegah like/match/interaksi baru. | | |
+| L-20 | Buka `6. Daftar Blokir` → pilih pengguna → buka blokir | Pengguna hilang dari daftar blokir; tidak otomatis membuat like/match. | | |
+| L-21 | Aktifkan beberapa like masuk (≤5) lalu buka Likes You; jika >5 uji `Lanjut ➡️`/`⬅️ Kembali` | Urutan FIFO dan pagination benar; callback lama/stale aman. | | |
+| L-22 | Tekan callback `Mau lihat`/`Love` yang sudah tidak berlaku (mis. setelah dihapus/diproses) | Jawaban aman (alert "sudah tidak berlaku"), tidak crash. | | |
+
+## H. Admin Bot
+
+Prasyarat: akun admin ada di `ADMIN_TELEGRAM_IDS`; password admin diketahui owner.
+
+| ID | Langkah di Telegram | Expected Result | Actual Result | Status |
+|---|---|---|---|---|
+| A-01 | Dari chat pribadi `@TMADMN_bot`, kirim `/start` atau `/login` | Bot meminta password admin. | | |
+| A-02 | Kirim password salah 1x | Ditolak; pesan password dihapus otomatis; diminta mencoba lagi. | | |
+| A-03 | Kirim password salah sampai batas percobaan | Setelah batas (default 5x) akun terkunci sementara (default 15 menit) dengan pesan jelas. | | |
+| A-04 | Tunggu/unlock atau gunakan sesi baru, kirim password benar | Login berhasil; pesan password dihapus otomatis; menu admin muncul dengan tombol `Dashboard`, `Verifikasi Campus Outfit`, `Laporan`, `Manajemen Pengguna`, `Aktivitas Admin`, `Logout Admin`. | | |
+| A-05 | Tekan `Dashboard` atau angka `1` | Statistik pengguna, verifikasi, laporan, suspend/ban tampil. | | |
+| A-06 | Tekan `Verifikasi Campus Outfit` atau angka `2` | Antrean pengajuan `PENDING_REVIEW` tampil. | | |
+| A-07 | Buka detail pengajuan lalu `Setujui` | Evidence terhapus setelah keputusan; pengguna menerima notifikasi. | | |
+| A-08 | Buka detail pengajuan lain lalu `Tolak` dan kirim alasan | Pengguna menerima alasan; evidence terhapus; antrean diperbarui. | | |
+| A-09 | Tekan `Laporan` atau angka `3` | Daftar laporan terbuka dengan filter `Terbuka`/`Ditindak`/`Ditolak`. | | |
+| A-10 | Buka detail laporan lalu uji `Tolak` / `Suspend` / `Ban` | Status laporan dan akun target berubah sesuai aksi; audit log tercatat. | | |
+| A-11 | Tekan `Manajemen Pengguna` atau angka `4` → `Cari Pengguna` | Prompt pencarian muncul; cari berdasarkan Telegram ID/nama. | | |
+| A-12 | Buka detail pengguna lalu uji `Suspend`, `Ban`, `Pulihkan` | Konfirmasi muncul; status akun berubah; pengguna tidak bisa memakai Public Bot saat suspend/ban. | | |
+| A-13 | Tekan `Aktivitas Admin` atau angka `5` | Riwayat tindakan admin tampil (keputusan verifikasi, moderasi, dll). | | |
+| A-14 | Tekan `Logout Admin` | Logout berhasil; sesi diakhiri; keyboard admin dihapus. | | |
+| A-15 | Setelah logout, kirim `/menu` atau `/admin` | Ditolak; diminta login ulang. | | |
+| A-16 | Setelah logout, tekan callback lama (mis. `Dashboard` dari pesan sebelumnya) | Ditolak dengan pesan sesi berakhir; tidak ada data admin yang tampil. | | |
+| A-17 | Dari akun non-admin kirim `/start` ke `@TMADMN_bot` | Akses ditolak. | | |
+| A-18 | From Public Bot account, pastikan tidak ada command admin seperti `/admin`, `/login` admin | Public Bot tidak mengeksekusi fitur admin; fallback/bot biasa menangani. | | |
+
+## I. Regression dan UX Checklist
+
+| ID | Pemeriksaan | Expected Result | Actual Result | Status |
+|---|---|---|---|---|
+| X-01 | Semua tombol ReplyKeyboard mengirim label dan membuka halaman tepat | Tidak ada tombol mati/salah halaman. | | |
+| X-02 | Router/handler tidak saling menangkap pesan salah | Input wizard tidak memicu navigasi yang tidak dimaksud. | | |
+| X-03 | FSM tidak nyangkut setelah batal/back/pindah menu | State bersih; menu utama berfungsi. | | |
+| X-04 | Tidak ada pesan duplikat atau notifikasi like/match duplikat | Satu aksi = satu notifikasi. | | |
+| X-05 | Tidak ada navigation looping | Pesan tidak berulang tanpa henti. | | |
+| X-06 | Keyboard tidak hilang saat dibutuhkan | ReplyKeyboard muncul di halaman yang tepat. | | |
+| X-07 | Semua callback dijawab (`callback.answer`) | Tidak ada spinner loading berkepanjangan di Telegram. | | |
+| X-08 | Username/contact tidak bocor sebelum mutual match | Tidak tampil di discovery/likes list/notifikasi like. | | |
+| X-09 | Tidak ada command/fitur admin di Public Bot | Public Bot hanya fitur pengguna. | | |
+| X-10 | Pesan error tidak membocorkan stack trace/internal ID | Pesan ramah pengguna. | | |
+
+## J. Format Bug Report untuk Owner
+
+Kirim bug report dengan format berikut agar bisa langsung dianalisis dan diperbaiki:
+
+| Field | Isi |
+|---|---|
+| Bug ID | |
+| Scenario | |
+| Steps to reproduce | |
+| Expected behavior | |
+| Actual behavior | |
+| Screenshot/teks pesan | |
+| Waktu kejadian (perkiraan) | |
+
+Setelah menerima bug report, OpenCode akan mengisi Root cause, Files affected, Fix, Regression tests, dan Retest result.
+
+## K. Automated Test Blocker (saat ini)
+
+- `ruff check app scripts tests`: PASS.
+- `pytest --collect-only`: 205 test terkumpul, 0 error.
+- `pytest tests/unit`: 57 passed tanpa PostgreSQL.
+- Functional/integration test: BLOCKED karena `TEST_DATABASE_URL` default menunjuk `127.0.0.1:55432/telmatch_test` yang tidak ada dan Docker tidak terpasang.
+- Jangan arahkan test ke database aplikasi (`telmatch`) karena fixture mereset schema `public`. Siapkan database PostgreSQL test terpisah terlebih dahulu, lalu jalankan dengan `TEST_DATABASE_URL` yang menunjuk database test tersebut.

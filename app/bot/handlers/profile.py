@@ -9,11 +9,14 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
 from app.bot.container import AppServices
+from app.bot.handlers.discovery import send_next_candidate
+from app.bot.handlers.settings import show_settings
 from app.bot.keyboards.reply import edit_step_keyboard, remove_keyboard
 from app.bot.keyboards.wizard import (
     wizard_pick_keyboard,
 )
 from app.bot.states.registration import (
+    MenuStates,
     ProfileEditStates,
     ProfileWizardStates,
 )
@@ -36,7 +39,10 @@ from app.core.constants import (
     DESCRIPTION_CLEAR_LABEL,
     DESCRIPTION_SKIP_LABEL,
     GENDER_LABELS,
+    MAIN_MENU_LABEL,
     MAX_PHOTO_BYTES,
+    NAV_DISCOVER_LABEL,
+    NAV_SETTINGS_LABEL,
     PREFERENCE_LABELS,
     WIZARD_BACK_LABEL,
     WIZARD_CANCEL_LABEL,
@@ -242,6 +248,20 @@ async def _wizard_navigation(
             )
             return True
         await prompt_step(message.bot, message.chat.id, state, app, prev)
+        return True
+    if text == MAIN_MENU_LABEL:
+        await state.set_state(MenuStates.main)
+        await state.set_data({})
+        await send_main_menu(message.bot, message.chat.id, app, user, state=state)
+        return True
+    if text == NAV_DISCOVER_LABEL:
+        await state.clear()
+        await message.answer("Memuat profil...", reply_markup=remove_keyboard())
+        await send_next_candidate(message.bot, message.chat.id, user, app)
+        return True
+    if text == NAV_SETTINGS_LABEL:
+        await state.clear()
+        await show_settings(message.bot, message.chat.id, user, app)
         return True
     return False
 
@@ -767,3 +787,46 @@ async def handle_edit_faculty_invalid(message: Message) -> None:
 @router.message(ProfileEditStates.waiting_preference)
 async def handle_edit_preference_invalid(message: Message) -> None:
     await message.answer("Pilih preferensi menggunakan tombol yang tersedia.")
+
+
+@router.message(MenuStates.profile, F.text == MAIN_MENU_LABEL)
+async def handle_profile_main_menu_label(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    await state.set_state(MenuStates.main)
+    await state.set_data({})
+    await send_main_menu(message.bot, message.chat.id, app, user, state=state)
+
+
+@router.message(MenuStates.profile, F.text == NAV_DISCOVER_LABEL)
+async def handle_profile_discover_label(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    await state.clear()
+    if not has_valid_username(user.telegram_username):
+        await state.clear()
+        await send_username_required(message.bot, message.chat.id)
+        return
+    await message.answer("Memuat profil...", reply_markup=remove_keyboard())
+    await send_next_candidate(message.bot, message.chat.id, user, app)
+
+
+@router.message(MenuStates.profile, F.text == NAV_SETTINGS_LABEL)
+async def handle_profile_settings_label(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    await state.clear()
+    if not has_valid_username(user.telegram_username):
+        await state.clear()
+        await send_username_required(message.bot, message.chat.id)
+        return
+    await show_settings(message.bot, message.chat.id, user, app)

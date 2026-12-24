@@ -7,21 +7,20 @@ from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
+from app.admin_bot.auth import AdminAuthService
 from app.admin_bot.handlers import activity, reports, users, verification
-from app.admin_bot.keyboards import (
-    back_menu_keyboard,
-    main_menu_keyboard,
-)
+from app.admin_bot.keyboards import admin_reply_keyboard, back_menu_keyboard, main_menu_keyboard
 from app.admin_bot.navigation import replace_callback_screen, send_screen
 from app.admin_bot.states import AdminMenuStates
 from app.bot.container import AppServices
+from app.bot.keyboards.reply import remove_keyboard
 from app.core.exceptions import TelMatchError
 
 router = Router(name="admin_menu")
 
 _MENU_TEXT = (
     "<b>@TMADMN_bot • Panel Admin TelMatch</b>\n\n"
-    "Ketik angka 1-5 atau tekan tombol menu:\n"
+    "Pilih menu di bawah ini (ketik angka 1-5 atau tekan tombol):\n"
     "1. Dashboard — ringkasan statistik\n"
     "2. Verifikasi Campus Outfit — tinjau pengajuan foto\n"
     "3. Laporan — kelola laporan pengguna\n"
@@ -50,7 +49,9 @@ async def send_admin_menu(
     if state is not None:
         await state.set_state(AdminMenuStates.main)
         await state.set_data({})
-    await bot.send_message(chat_id, _MENU_TEXT, reply_markup=main_menu_keyboard())
+    await bot.send_message(
+        chat_id, _MENU_TEXT, reply_markup=admin_reply_keyboard()
+    )
 
 
 async def _send_dashboard_screen(
@@ -90,6 +91,96 @@ async def handle_admin_menu_callback(
     await replace_callback_screen(callback, _MENU_TEXT, main_menu_keyboard())
     await state.set_state(AdminMenuStates.main)
     await state.set_data({})
+
+
+@router.message(F.text == "Dashboard")
+async def handle_admin_dashboard_text(
+    message: Message,
+    state: FSMContext,
+    app: AppServices,
+    admin_telegram_id: int,
+) -> None:
+    await state.clear()
+    try:
+        stats = await app.admin_service.get_stats(admin_telegram_id)
+    except TelMatchError as exc:
+        await message.answer(str(exc), reply_markup=back_menu_keyboard())
+        return
+    await message.answer(_dashboard_text(stats), reply_markup=back_menu_keyboard())
+
+
+@router.message(F.text == "Verifikasi Campus Outfit")
+async def handle_admin_verifikasi_text(
+    message: Message,
+    state: FSMContext,
+    app: AppServices,
+    admin_telegram_id: int,
+) -> None:
+    await state.clear()
+    try:
+        await verification.send_verification_queue_screen(
+            message.bot, message.chat.id, app, admin_telegram_id, 0
+        )
+    except TelMatchError as exc:
+        await message.answer(str(exc), reply_markup=back_menu_keyboard())
+
+
+@router.message(F.text == "Laporan")
+async def handle_admin_laporan_text(
+    message: Message,
+    state: FSMContext,
+    app: AppServices,
+    admin_telegram_id: int,
+) -> None:
+    await state.clear()
+    try:
+        await reports.send_reports_screen(
+            message.bot, message.chat.id, app, admin_telegram_id, "open", 0
+        )
+    except TelMatchError as exc:
+        await message.answer(str(exc), reply_markup=back_menu_keyboard())
+
+
+@router.message(F.text == "Manajemen Pengguna")
+async def handle_admin_usr_text(
+    message: Message,
+    state: FSMContext,
+    app: AppServices,
+) -> None:
+    await state.clear()
+    await users.send_users_menu_screen(message.bot, message.chat.id)
+
+
+@router.message(F.text == "Aktivitas Admin")
+async def handle_admin_activity_text(
+    message: Message,
+    state: FSMContext,
+    app: AppServices,
+    admin_telegram_id: int,
+) -> None:
+    await state.clear()
+    try:
+        await activity.send_activity_screen(
+            message.bot, message.chat.id, app, admin_telegram_id, 0
+        )
+    except TelMatchError as exc:
+        await message.answer(str(exc), reply_markup=back_menu_keyboard())
+
+
+@router.message(F.text == "Logout Admin")
+async def handle_admin_logout_text(
+    message: Message,
+    state: FSMContext,
+    admin_telegram_id: int,
+    admin_auth: AdminAuthService,
+) -> None:
+    await admin_auth.logout(admin_telegram_id)
+    await state.clear()
+    await message.answer(
+        "Logout berhasil. Sesi admin telah diakhiri.\n\n"
+        "Kirim /login untuk masuk kembali.",
+        reply_markup=remove_keyboard(),
+    )
 
 
 @router.callback_query(F.data == "adm:dashboard")

@@ -1,17 +1,49 @@
 from __future__ import annotations
 
 import asyncio
+import itertools
 import os
 import subprocess
 import sys
 from collections.abc import AsyncIterator, Awaitable, Callable
+from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import pytest
 import pytest_asyncio
+from aiogram import Bot, Dispatcher
+from aiogram.client.default import DefaultBotProperties
+from aiogram.client.session.base import BaseSession
+from aiogram.enums import ParseMode
+from aiogram.methods import (
+    AnswerCallbackQuery,
+    DeleteMessage,
+    EditMessageText,
+    GetFile,
+    SendMessage,
+    SendPhoto,
+)
+from aiogram.methods.base import TelegramMethod
+from aiogram.types import (
+    CallbackQuery,
+    Chat,
+    File,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    Message,
+    PhotoSize,
+    ReplyKeyboardMarkup,
+    ReplyKeyboardRemove,
+    Update,
+)
+from aiogram.types import User as TgUser
 from argon2 import PasswordHasher
 from sqlalchemy import text
+from sqlalchemy.pool import NullPool
 
+from app.bot.container import build_services
+from app.bot.dispatcher import create_dispatcher
 from app.core.config import Settings
 from app.core.database import Database
 from app.database.models import User
@@ -205,3 +237,267 @@ async def make_user(
         return refreshed
 
     return _make
+
+
+class FakeSession(BaseSession):
+    def __init__(self) -> None:
+        super().__init__()
+        self.requests: list[TelegramMethod[Any]] = []
+        self._ids = itertools.count(1000)
+
+    async def close(self) -> None:
+        return None
+
+    async def stream_content(  # noqa: ASYNC109
+        self,
+        url: str,
+        headers: dict[str, Any] | None = None,
+        timeout: int = 30,
+        chunk_size: int = 65536,
+        raise_for_status: bool = True,
+    ) -> Any:
+        yield VALID_PHOTO_BYTES
+
+    def _next_id(self) -> int:
+        return next(self._ids)
+
+    async def make_request(  # noqa: ASYNC109
+        self, bot: Bot, method: TelegramMethod[Any], timeout: int | None = None
+    ) -> Any:
+        self.requests.append(method)
+        now = datetime.now(UTC)
+        if isinstance(method, GetFile):
+            return File(
+                file_id=method.file_id,
+                file_unique_id="unique-file",
+                file_size=len(VALID_PHOTO_BYTES),
+                file_path="photos/campus_outfit.jpg",
+            )
+        if isinstance(method, SendMessage):
+            return Message(
+                message_id=self._next_id(),
+                date=now,
+                chat=Chat(id=int(method.chat_id), type="private"),
+                text=method.text,
+            )
+        if isinstance(method, SendPhoto):
+            file_id = method.photo if isinstance(method.photo, str) else "input-file"
+            return Message(
+                message_id=self._next_id(),
+                date=now,
+                chat=Chat(id=int(method.chat_id), type="private"),
+                caption=method.caption,
+                photo=[PhotoSize(file_id=file_id, file_unique_id="uniq", width=800, height=800)],
+            )
+        if isinstance(method, AnswerCallbackQuery):
+            return True
+        if isinstance(method, DeleteMessage):
+            return True
+        if isinstance(method, EditMessageText):
+            return Message(
+                message_id=method.message_id if isinstance(method.message_id, int) else 1,
+                date=now,
+                chat=Chat(id=1, type="private"),
+                text=method.text,
+            )
+        raise AssertionError(f"Unexpected Telegram method: {type(method).__name__}")
+
+    @property
+    def messages(self) -> list[SendMessage]:
+        return [r for r in self.requests if isinstance(r, SendMessage)]
+
+    @property
+    def photos(self) -> list[SendPhoto]:
+        return [r for r in self.requests if isinstance(r, SendPhoto)]
+
+    @property
+    def callback_answers(self) -> list[AnswerCallbackQuery]:
+        return [r for r in self.requests if isinstance(r, AnswerCallbackQuery)]
+
+    def clear(self) -> None:
+        self.requests.clear()
+
+
+class BotHarness:
+    def __init__(self, bot: Bot, dispatcher: Dispatcher, session: FakeSession, services) -> None:
+        self.bot = bot
+        self.dispatcher = dispatcher
+        self.session = session
+        self.services = services
+        self._update_ids = itertools.count(1)
+        self.usernames: dict[int, str] = {}
+
+    def clear(self) -> None:
+        self.session.requests.clear()
+
+    @property
+    def messages(self) -> list[SendMessage]:
+        return [r for r in self.session.requests if isinstance(r, SendMessage)]
+
+    @property
+    def photos(self) -> list[SendPhoto]:
+        return [r for r in self.session.requests if isinstance(r, SendPhoto)]
+
+    @property
+    def callback_answers(self) -> list[AnswerCallbackQuery]:
+        return [r for r in self.session.requests if isinstance(r, AnswerCallbackQuery)]
+
+    async def _tg_user(self, chat_id: int, username: str | None = None) -> TgUser:
+        if username is not None:
+            resolved = username or None
+        else:
+            resolved = self.usernames.get(chat_id)
+            if resolved is None:
+                user = await self.services.auth_service.get_user_by_telegram_id(chat_id)
+                resolved = user.telegram_username if user is not None else None
+        return TgUser(id=chat_id, is_bot=False, first_name="Tester", username=resolved)
+
+    async def send_message(
+        self,
+        chat_id: int,
+        text: str,
+        *,
+        username: str | None = None,
+        chat_type: str = "private",
+        chat_id_override: int | None = None,
+    ) -> None:
+        update_id = next(self._update_ids)
+        message = Message(
+            message_id=update_id,
+            date=datetime.now(UTC),
+            chat=Chat(
+                id=chat_id_override if chat_id_override is not None else chat_id,
+                type=chat_type,
+            ),
+            from_user=await self._tg_user(chat_id, username),
+            text=text,
+        )
+        await self.dispatcher.feed_update(self.bot, Update(update_id=update_id, message=message))
+
+    async def send_photo(
+        self,
+        chat_id: int,
+        file_id: str,
+        *,
+        file_size: int = 1024,
+        username: str | None = None,
+    ) -> None:
+        update_id = next(self._update_ids)
+        message = Message(
+            message_id=update_id,
+            date=datetime.now(UTC),
+            chat=Chat(id=chat_id, type="private"),
+            from_user=await self._tg_user(chat_id, username),
+            photo=[
+                PhotoSize(file_id="small-id", file_unique_id="small", width=90, height=90),
+                PhotoSize(
+                    file_id=file_id,
+                    file_unique_id="large",
+                    width=800,
+                    height=800,
+                    file_size=file_size,
+                ),
+            ],
+        )
+        await self.dispatcher.feed_update(self.bot, Update(update_id=update_id, message=message))
+
+    async def click(
+        self,
+        chat_id: int,
+        data: str,
+        *,
+        username: str | None = None,
+        chat_type: str = "private",
+        chat_id_override: int | None = None,
+    ) -> None:
+        update_id = next(self._update_ids)
+        user = await self._tg_user(chat_id, username)
+        stub = Message(
+            message_id=update_id,
+            date=datetime.now(UTC),
+            chat=Chat(
+                id=chat_id_override if chat_id_override is not None else chat_id,
+                type=chat_type,
+            ),
+            from_user=user,
+            text="stub",
+        )
+        callback = CallbackQuery(
+            id=str(update_id),
+            from_user=user,
+            chat_instance="test-chat-instance",
+            data=data,
+            message=stub,
+        )
+        await self.dispatcher.feed_update(
+            self.bot, Update(update_id=update_id, callback_query=callback)
+        )
+
+
+def _reply_labels(request: SendMessage | SendPhoto) -> list[str]:
+    markup = getattr(request, "reply_markup", None)
+    if isinstance(markup, ReplyKeyboardMarkup):
+        return [button.text for row in markup.keyboard for button in row]
+    return []
+
+
+def _inline_buttons(request: SendMessage | SendPhoto) -> list[InlineKeyboardButton]:
+    markup = getattr(request, "reply_markup", None)
+    if isinstance(markup, InlineKeyboardMarkup):
+        return [button for row in markup.inline_keyboard for button in row]
+    return []
+
+
+def _has_remove_keyboard(request: SendMessage | SendPhoto) -> bool:
+    return isinstance(getattr(request, "reply_markup", None), ReplyKeyboardRemove)
+
+
+def _all_sent_text(harness: BotHarness) -> str:
+    parts: list[str] = []
+    for request in harness.session.requests:
+        if isinstance(request, SendMessage) and request.text:
+            parts.append(request.text)
+        if isinstance(request, SendPhoto) and request.caption:
+            parts.append(request.caption)
+        if isinstance(request, AnswerCallbackQuery) and request.text:
+            parts.append(request.text)
+    return "\n".join(parts)
+
+
+def _assert_no_internal_error(harness: BotHarness) -> None:
+    assert "Terjadi kesalahan" not in _all_sent_text(harness)
+
+
+@pytest.fixture(scope="session")
+def harness(migrated_database: None, settings: Settings, tmp_path_factory) -> BotHarness:
+    db = Database(TEST_DATABASE_URL, poolclass=NullPool)
+    storage = PrivateFileStorage(tmp_path_factory.mktemp("campus_outfit_harness"))
+    services = build_services(settings, database=db, storage=storage)
+    session = FakeSession()
+    bot = Bot(
+        token="123456:TEST-TOKEN",
+        session=session,
+        default=DefaultBotProperties(parse_mode=ParseMode.HTML),
+    )
+    dispatcher = create_dispatcher(services)
+    return BotHarness(bot, dispatcher, session, services)
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def reset_functional_state(request: pytest.FixtureRequest) -> Any:
+    if "functional" not in request.node.path.parts:
+        yield
+        return
+    request.getfixturevalue("database")
+    harness = request.getfixturevalue("harness")
+    harness.clear()
+    memory = getattr(harness.dispatcher.storage, "storage", None)
+    if isinstance(memory, dict):
+        memory.clear()
+    root = harness.services.storage._root
+    if root.exists():
+        for path in root.iterdir():
+            if path.is_file():
+                path.unlink()
+    yield
+

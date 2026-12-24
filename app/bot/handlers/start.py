@@ -17,15 +17,27 @@ from app.bot.handlers.verification import (
     send_verification_intro,
     send_verification_status,
 )
+from app.bot.keyboards.common import main_menu_keyboard, start_keyboard
 from app.bot.keyboards.reply import remove_keyboard
 from app.bot.states.registration import MenuStates, ProfileWizardStates
 from app.bot.utils.navigation import send_main_menu
 from app.bot.utils.profile_flow import continue_wizard, send_profile_view, start_wizard
 from app.bot.utils.username_gate import has_valid_username, send_username_required
 from app.core.constants import (
+    MAIN_MENU_LABEL,
+    NAV_BLOCKS_LABEL,
+    NAV_DISCOVER_LABEL,
+    NAV_FILTERS_LABEL,
+    NAV_LIKES_LABEL,
+    NAV_MATCHES_LABEL,
+    NAV_PROFILE_LABEL,
+    NAV_SETTINGS_LABEL,
+    WIZARD_BACK_LABEL,
+    WIZARD_CANCEL_LABEL,
     VerificationStatus,
     is_post_delete_create_text,
     is_post_delete_later_text,
+    is_start_text,
 )
 from app.database.models import User
 
@@ -138,22 +150,6 @@ async def handle_post_delete_create_account(
     await route_onboarding(message.bot, message.chat.id, state, user, app)
 
 
-@router.message(StateFilter(None), F.text.func(is_post_delete_later_text))
-async def handle_post_delete_later(
-    message: Message,
-    state: FSMContext,
-) -> None:
-    if message.chat.type != "private":
-        await message.answer("Gunakan bot ini melalui chat pribadi.")
-        return
-    await state.clear()
-    await message.answer(
-        "Baik. Kamu tidak masuk ke proses pendaftaran. Ketik /start kapan saja "
-        "untuk membuat akun baru.",
-        reply_markup=remove_keyboard(),
-    )
-
-
 @router.message(MenuStates.main, F.text.regexp(r"^\d+$"))
 async def handle_main_menu_number(
     message: Message,
@@ -207,6 +203,163 @@ async def handle_main_menu_number(
         await show_settings(message.bot, message.chat.id, user, app)
 
 
+@router.message(MenuStates.main, F.text == MAIN_MENU_LABEL)
+async def handle_main_menu_label(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    await state.clear()
+    await send_main_menu(message.bot, message.chat.id, app, user, state=state)
+
+
+@router.message(MenuStates.main, F.text == NAV_DISCOVER_LABEL)
+async def handle_discover_label(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    await state.clear()
+    if not has_valid_username(user.telegram_username):
+        await state.clear()
+        await send_username_required(message.bot, message.chat.id)
+        return
+    await message.answer("Memuat profil...", reply_markup=remove_keyboard())
+    await send_next_candidate(message.bot, message.chat.id, user, app)
+
+
+@router.message(MenuStates.main, F.text == NAV_FILTERS_LABEL)
+async def handle_filters_label(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    await state.clear()
+    if not has_valid_username(user.telegram_username):
+        await state.clear()
+        await send_username_required(message.bot, message.chat.id)
+        return
+    await send_filters_summary(
+        message.bot, message.chat.id, user, app, state=state
+    )
+
+
+@router.message(MenuStates.main, F.text == NAV_PROFILE_LABEL)
+async def handle_profile_label(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    await state.clear()
+    if not has_valid_username(user.telegram_username):
+        await state.clear()
+        await send_username_required(message.bot, message.chat.id)
+        return
+    await message.answer("Memuat profil...", reply_markup=remove_keyboard())
+    shown = await send_profile_view(message.bot, message.chat.id, user.id, app)
+    if not shown:
+        await start_wizard(message.bot, message.chat.id, state, app)
+
+
+@router.message(MenuStates.main, F.text == NAV_MATCHES_LABEL)
+async def handle_matches_label(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    await state.clear()
+    if not has_valid_username(user.telegram_username):
+        await state.clear()
+        await send_username_required(message.bot, message.chat.id)
+        return
+    await send_matches_list(
+        message.bot, message.chat.id, user, app, state=state
+    )
+
+
+@router.message(MenuStates.main, F.text == NAV_LIKES_LABEL)
+async def handle_likes_label(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    await state.clear()
+    if not has_valid_username(user.telegram_username):
+        await state.clear()
+        await send_username_required(message.bot, message.chat.id)
+        return
+    from app.bot.handlers.likes import send_incoming_likes_list
+
+    await message.answer(
+        "Memuat Likes You...", reply_markup=remove_keyboard()
+    )
+    await send_incoming_likes_list(message.bot, message.chat.id, user, app)
+
+
+@router.message(MenuStates.main, F.text == NAV_BLOCKS_LABEL)
+async def handle_blocks_label(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    await state.clear()
+    if not has_valid_username(user.telegram_username):
+        await state.clear()
+        await send_username_required(message.bot, message.chat.id)
+        return
+    await send_block_list(
+        message.bot, message.chat.id, user, app, state=state
+    )
+
+
+@router.message(MenuStates.main, F.text == NAV_SETTINGS_LABEL)
+async def handle_settings_label(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    await state.clear()
+    if not has_valid_username(user.telegram_username):
+        await state.clear()
+        await send_username_required(message.bot, message.chat.id)
+        return
+    await show_settings(message.bot, message.chat.id, user, app)
+
+
+@router.message(MenuStates.main, F.text == WIZARD_BACK_LABEL)
+async def handle_wizard_back_label(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    await state.set_state(MenuStates.main)
+    await state.set_data({})
+    await send_main_menu(message.bot, message.chat.id, app, user, state=state)
+
+
+@router.message(MenuStates.main, F.text == WIZARD_CANCEL_LABEL)
+async def handle_wizard_cancel_label(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    await state.clear()
+    await message.answer(
+        "Pembuatan profil dibatalkan.\n\nKetik angka 1-7 atau tekan tombol untuk melanjutkan.",
+        reply_markup=main_menu_keyboard(),
+    )
+
+
 @router.message(MenuStates.main, ~F.text.startswith("/"))
 async def handle_main_menu_invalid(
     message: Message,
@@ -216,3 +369,41 @@ async def handle_main_menu_invalid(
 ) -> None:
     await message.answer("Pilihan tidak dikenal. Ketik angka 1-7 atau tekan tombol menu.")
     await send_main_menu(message.bot, message.chat.id, app, user, state=state)
+
+
+@router.message(StateFilter(None), F.text.func(is_post_delete_later_text))
+async def handle_post_delete_later(
+    message: Message,
+    state: FSMContext,
+) -> None:
+    if message.chat.type != "private":
+        await message.answer("Gunakan bot ini melalui chat pribadi.")
+        return
+    await state.clear()
+    keyboard = start_keyboard()
+    await message.answer(
+        "Baik. Kamu tidak masuk ke proses pendaftaran. Ketik /start kapan saja "
+        "untuk membuat akun baru.",
+        reply_markup=keyboard,
+    )
+
+
+@router.message(StateFilter(None), F.text.func(is_start_text))
+async def handle_start_text(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    """Tombol ReplyKeyboard \"Start\" menjalankan entry flow yang sama dengan /start.
+
+    Mematuhi status registrasi dan verifikasi pengguna: tidak melewati verifikasi,
+    tidak membuat submission baru secara tidak sengaja, dan tidak membuat akun
+    duplikat (akun yang sudah dihapus tidak dipulihkan; middleware menanggani
+    identitas baru).
+    """
+    if message.chat.type != "private":
+        await message.answer("Gunakan bot ini melalui chat pribadi.")
+        return
+    await state.clear()
+    await route_onboarding(message.bot, message.chat.id, state, user, app)

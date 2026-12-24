@@ -99,12 +99,12 @@ class TestPhase2Navigation:
     @pytest.mark.asyncio
     async def test_profile_keyboard_has_menu_utama(self) -> None:
         """Test that profile keyboard includes Menu Utama button."""
-        from app.bot.keyboards.discovery import profile_keyboard
+        from app.bot.keyboards.common import profile_keyboard
 
         keyboard = profile_keyboard()
-        keyboard_rows = keyboard.inline_keyboard
-        # Menu Utama is in row 1, column 0
-        assert "Menu Utama" in keyboard_rows[1][0].text
+        keyboard_rows = keyboard.keyboard
+        # Menu Utama is in row 4, column 1 (ReplyKeyboardMarkup structure)
+        assert "Menu Utama" in keyboard_rows[4][1].text
 
     @pytest.mark.asyncio
     async def test_matches_blocks_and_report_keyboards_use_numeric_replies(self) -> None:

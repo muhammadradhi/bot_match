@@ -4,9 +4,22 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+from aiogram.types import (
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    KeyboardButton,
+    ReplyKeyboardMarkup,
+)
 
-from app.core.constants import GENDER_LABELS, PREFERENCE_LABELS
+from app.core.constants import (
+    BACK_TO_PREVIEW_LABEL,
+    BACK_TO_PROFILE_LABEL,
+    EDIT_WIZARD_LABEL,
+    GENDER_LABELS,
+    PREFERENCE_LABELS,
+    PROFILE_FIELD_LABELS,
+    WIZARD_CANCEL_LABEL,
+)
 
 
 def _chunk_buttons(
@@ -67,32 +80,44 @@ def preference_keyboard(prefix: str, *, back_callback: str | None = None) -> Inl
 def wizard_preview_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
-            [
-                InlineKeyboardButton(text="Ubah Data", callback_data="wz:pick"),
-                InlineKeyboardButton(text="Simpan Profil", callback_data="wz:confirm"),
-            ],
+            [InlineKeyboardButton(text="Simpan Profil", callback_data="wz:confirm")],
             [InlineKeyboardButton(text="Batal", callback_data="wz:cancel")],
         ]
     )
 
 
-def wizard_pick_keyboard() -> InlineKeyboardMarkup:
-    fields = [
-        ("Foto", "photo"),
-        ("Gender", "gender"),
-        ("Nama", "name"),
-        ("Angkatan", "year"),
-        ("Fakultas", "faculty"),
-        ("Deskripsi", "description"),
-        ("Preferensi", "preference"),
+def wizard_preview_nav_keyboard() -> ReplyKeyboardMarkup:
+    return ReplyKeyboardMarkup(
+        keyboard=[[KeyboardButton(text=EDIT_WIZARD_LABEL)]],
+        resize_keyboard=True,
+        one_time_keyboard=False,
+        input_field_placeholder="Pilih navigasi profil",
+    )
+
+
+def wizard_pick_keyboard() -> ReplyKeyboardMarkup:
+    rows = [
+        [
+            KeyboardButton(text=PROFILE_FIELD_LABELS[field])
+            for field in ("photo", "gender", "name")
+        ],
+        [
+            KeyboardButton(text=PROFILE_FIELD_LABELS[field])
+            for field in ("year", "faculty")
+        ],
+        [
+            KeyboardButton(text=PROFILE_FIELD_LABELS[field])
+            for field in ("description", "preference")
+        ],
+        [KeyboardButton(text=BACK_TO_PREVIEW_LABEL)],
+        [KeyboardButton(text=WIZARD_CANCEL_LABEL)],
     ]
-    buttons = [
-        InlineKeyboardButton(text=label, callback_data=f"wz:goto:{field}")
-        for label, field in fields
-    ]
-    rows = _chunk_buttons(buttons, 3)
-    rows.append([InlineKeyboardButton(text="Kembali ke Preview", callback_data="wz:show_preview")])
-    return InlineKeyboardMarkup(inline_keyboard=rows)
+    return ReplyKeyboardMarkup(
+        keyboard=rows,
+        resize_keyboard=True,
+        one_time_keyboard=False,
+        input_field_placeholder="Pilih data yang ingin diubah",
+    )
 
 
 def wizard_cancel_keyboard(*, back_callback: str | None = None) -> InlineKeyboardMarkup:
@@ -103,21 +128,28 @@ def wizard_cancel_keyboard(*, back_callback: str | None = None) -> InlineKeyboar
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def edit_menu_keyboard() -> InlineKeyboardMarkup:
-    fields = [
-        ("Foto", "edit:photo"),
-        ("Gender", "edit:gender"),
-        ("Nama", "edit:name"),
-        ("Angkatan", "edit:year"),
-        ("Fakultas", "edit:faculty"),
-        ("Deskripsi", "edit:description"),
-        ("Preferensi", "edit:preference"),
+def edit_menu_keyboard() -> ReplyKeyboardMarkup:
+    rows = [
+        [
+            KeyboardButton(text=PROFILE_FIELD_LABELS[field])
+            for field in ("photo", "gender", "name")
+        ],
+        [
+            KeyboardButton(text=PROFILE_FIELD_LABELS[field])
+            for field in ("year", "faculty")
+        ],
+        [
+            KeyboardButton(text=PROFILE_FIELD_LABELS[field])
+            for field in ("description", "preference")
+        ],
+        [KeyboardButton(text=BACK_TO_PROFILE_LABEL)],
     ]
-    rows = _chunk_buttons(
-        [InlineKeyboardButton(text=label, callback_data=data) for label, data in fields], 2
+    return ReplyKeyboardMarkup(
+        keyboard=rows,
+        resize_keyboard=True,
+        one_time_keyboard=False,
+        input_field_placeholder="Pilih data yang ingin diubah",
     )
-    rows.append([InlineKeyboardButton(text="Kembali ke Profil", callback_data="menu:profile")])
-    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def edit_value_keyboard(

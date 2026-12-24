@@ -26,13 +26,8 @@ def candidate_keyboard(user_id: int) -> InlineKeyboardMarkup:
             ],
             [
                 InlineKeyboardButton(text="🚫 Blokir", callback_data=f"disc:block:{user_id}"),
-                InlineKeyboardButton(
-                    text="⚠️ Laporkan", callback_data=f"disc:report:{user_id}"
-                ),
-            ],
-            [
-                InlineKeyboardButton(text="Filter Pencarian", callback_data="menu:filters"),
                 InlineKeyboardButton(text="Menu Utama", callback_data="menu:home"),
+                InlineKeyboardButton(text="⚠️ Laporkan", callback_data=f"disc:report:{user_id}"),
             ],
         ]
     )
@@ -85,17 +80,7 @@ def incoming_likes_list_keyboard(
         )
     if pagination:
         rows.append(pagination)
-    rows.append([InlineKeyboardButton(text="Menu Utama", callback_data="menu:home")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
-
-
-def likes_menu_actions_keyboard() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [InlineKeyboardButton(text="Likes You", callback_data="menu:likes")],
-            [InlineKeyboardButton(text="Menu Utama", callback_data="menu:home")],
-        ]
-    )
 
 
 def incoming_like_profile_keyboard(like_id: int, *, page: int) -> InlineKeyboardMarkup:
@@ -108,11 +93,6 @@ def incoming_like_profile_keyboard(like_id: int, *, page: int) -> InlineKeyboard
                 InlineKeyboardButton(
                     text="👎 Pass", callback_data=f"likes:pass:{like_id}"
                 ),
-            ],
-            [
-                InlineKeyboardButton(
-                    text="⬅️ Kembali", callback_data=f"likes:page:{page}"
-                )
             ],
         ]
     )
@@ -150,22 +130,12 @@ def love_note_preview_keyboard(target_user_id: int) -> InlineKeyboardMarkup:
     )
 
 
-def profile_keyboard() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [InlineKeyboardButton(text="Edit Profil", callback_data="profile:edit")],
-            [InlineKeyboardButton(text="Menu Utama", callback_data="menu:home")],
-        ]
-    )
-
-
 def settings_keyboard(*, discovery_enabled: bool) -> InlineKeyboardMarkup:
     toggle_label = "Sembunyikan dari Discovery" if discovery_enabled else "Tampilkan di Discovery"
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [InlineKeyboardButton(text=toggle_label, callback_data="settings:toggle_discovery")],
             [InlineKeyboardButton(text="Hapus Akun", callback_data="settings:delete_ask")],
-            [InlineKeyboardButton(text="Menu Utama", callback_data="menu:home")],
         ]
     )
 
@@ -243,8 +213,6 @@ def match_detail_keyboard(
                 ),
             ]
         )
-    rows.append([InlineKeyboardButton(text="Match Saya", callback_data="menu:matches")])
-    rows.append([InlineKeyboardButton(text="Menu Utama", callback_data="menu:home")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 

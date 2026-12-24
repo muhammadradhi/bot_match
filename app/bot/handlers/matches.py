@@ -26,6 +26,7 @@ from app.bot.utils.formatting import match_caption
 from app.bot.utils.navigation import send_main_menu
 from app.bot.utils.notifications import send_profile_photo
 from app.bot.utils.username_gate import has_valid_username, send_username_required
+from app.core.constants import MAIN_MENU_LABEL, NAV_DISCOVER_LABEL, NAV_LIKES_LABEL
 from app.core.exceptions import MatchNotFound, TelMatchError
 from app.database.models import User
 
@@ -104,59 +105,50 @@ async def handle_matches_menu(
     )
 
 
-@router.message(MenuStates.matches, F.text, ~F.text.startswith("/"))
-async def handle_matches_menu_text(
+@router.message(MenuStates.matches, F.text == MAIN_MENU_LABEL)
+async def handle_matches_main_menu(
     message: Message,
     state: FSMContext,
     user: User,
     app: AppServices,
 ) -> None:
-    text = (message.text or "").strip()
-    if text == "Menu Utama":
-        await send_main_menu(
-            message.bot, message.chat.id, app, user, state=state
-        )
+    await send_main_menu(
+        message.bot, message.chat.id, app, user, state=state
+    )
+
+
+@router.message(MenuStates.matches, F.text == NAV_DISCOVER_LABEL)
+async def handle_matches_discover_label(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    await state.clear()
+    if not has_valid_username(user.telegram_username):
+        await send_username_required(message.bot, message.chat.id)
         return
-    if text == "Cari Profil":
-        await state.clear()
-        if not has_valid_username(user.telegram_username):
-            await send_username_required(message.bot, message.chat.id)
-            return
-        await message.answer("Memuat profil...", reply_markup=remove_keyboard())
-        await send_next_candidate(message.bot, message.chat.id, user, app)
+    await message.answer("Memuat profil...", reply_markup=remove_keyboard())
+    await send_next_candidate(message.bot, message.chat.id, user, app)
+
+
+@router.message(MenuStates.matches, F.text == NAV_LIKES_LABEL)
+async def handle_matches_likes_label(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    await state.clear()
+    if not has_valid_username(user.telegram_username):
+        await send_username_required(message.bot, message.chat.id)
         return
-    data = await state.get_data()
-    match_ids = data.get("match_ids")
-    if not isinstance(match_ids, list):
-        await send_matches_list(
-            message.bot, message.chat.id, user, app, state=state
-        )
-        return
-    if text.isdigit():
-        number = int(text)
-        if 1 <= number <= len(match_ids):
-            match_id = match_ids[number - 1]
-            if isinstance(match_id, int):
-                await state.clear()
-                await message.answer(
-                    "Memuat detail match...", reply_markup=remove_keyboard()
-                )
-                found = await send_match_detail(
-                    message.bot, message.chat.id, user, match_id, app
-                )
-                if found:
-                    return
-                await message.answer("Match tidak ditemukan.")
-                await send_matches_list(
-                    message.bot, message.chat.id, user, app, state=state
-                )
-                return
+    from app.bot.handlers.likes import send_incoming_likes_list
+
     await message.answer(
-        "Pilihan tidak dikenal. Pilih nomor match yang tersedia atau tekan tombol."
+        "Memuat Likes You...", reply_markup=remove_keyboard()
     )
-    await send_matches_list(
-        message.bot, message.chat.id, user, app, state=state
-    )
+    await send_incoming_likes_list(message.bot, message.chat.id, user, app)
 
 
 def _contact_note(detail) -> str:

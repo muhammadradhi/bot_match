@@ -2,11 +2,27 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from aiogram.types import (
     InlineKeyboardButton,
     InlineKeyboardMarkup,
     KeyboardButton,
     ReplyKeyboardMarkup,
+)
+
+from app.core.constants import (
+    BACK_TO_LIST_LABEL,
+    EDIT_PROFILE_LABEL,
+    MAIN_MENU_LABEL,
+    NAV_BLOCKS_LABEL,
+    NAV_DISCOVER_LABEL,
+    NAV_FILTERS_LABEL,
+    NAV_LIKES_LABEL,
+    NAV_MATCHES_LABEL,
+    NAV_PROFILE_LABEL,
+    NAV_SETTINGS_LABEL,
+    START_LABEL,
 )
 
 
@@ -24,6 +40,81 @@ def main_menu_keyboard() -> ReplyKeyboardMarkup:
     )
 
 
+def start_keyboard() -> ReplyKeyboardMarkup:
+    return ReplyKeyboardMarkup(
+        keyboard=[[KeyboardButton(text=START_LABEL)]],
+        resize_keyboard=True,
+        one_time_keyboard=False,
+        input_field_placeholder="Tekan Start untuk memulai",
+    )
+
+
+def navigation_reply_keyboard(
+    *,
+    back_label: str | None = None,
+    extra_labels: Sequence[str] = (),
+) -> ReplyKeyboardMarkup:
+    rows: list[list[KeyboardButton]] = []
+    if back_label is not None:
+        rows.append([KeyboardButton(text=back_label)])
+    if extra_labels:
+        rows.append([KeyboardButton(text=label) for label in extra_labels])
+    rows.extend(
+        [
+            [
+                KeyboardButton(text=NAV_DISCOVER_LABEL),
+                KeyboardButton(text=NAV_FILTERS_LABEL),
+            ],
+            [
+                KeyboardButton(text=NAV_PROFILE_LABEL),
+                KeyboardButton(text=NAV_MATCHES_LABEL),
+            ],
+            [
+                KeyboardButton(text=NAV_LIKES_LABEL),
+                KeyboardButton(text=NAV_BLOCKS_LABEL),
+            ],
+            [
+                KeyboardButton(text=NAV_SETTINGS_LABEL),
+                KeyboardButton(text=MAIN_MENU_LABEL),
+            ],
+        ]
+    )
+    return ReplyKeyboardMarkup(
+        keyboard=rows,
+        resize_keyboard=True,
+        one_time_keyboard=False,
+        input_field_placeholder="Gunakan tombol navigasi",
+    )
+
+
+def discovery_nav_keyboard() -> ReplyKeyboardMarkup:
+    return navigation_reply_keyboard()
+
+
+def likes_nav_keyboard() -> ReplyKeyboardMarkup:
+    return navigation_reply_keyboard()
+
+
+def like_profile_nav_keyboard() -> ReplyKeyboardMarkup:
+    return navigation_reply_keyboard(back_label=BACK_TO_LIST_LABEL)
+
+
+def match_detail_nav_keyboard() -> ReplyKeyboardMarkup:
+    return navigation_reply_keyboard(back_label=BACK_TO_LIST_LABEL)
+
+
+def block_detail_nav_keyboard() -> ReplyKeyboardMarkup:
+    return navigation_reply_keyboard(back_label=BACK_TO_LIST_LABEL)
+
+
+def settings_nav_keyboard() -> ReplyKeyboardMarkup:
+    return navigation_reply_keyboard()
+
+
+def profile_keyboard() -> ReplyKeyboardMarkup:
+    return navigation_reply_keyboard(extra_labels=(EDIT_PROFILE_LABEL,))
+
+
 def username_required_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
@@ -36,30 +127,28 @@ def username_required_keyboard() -> InlineKeyboardMarkup:
     )
 
 
-def back_to_menu_keyboard() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [InlineKeyboardButton(text="Menu Utama", callback_data="menu:home")]
-        ]
-    )
-
-
-def next_actions_keyboard() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(text="Cari Profil", callback_data="menu:discover"),
-                InlineKeyboardButton(
-                    text="Filter Pencarian", callback_data="menu:filters"
-                ),
-            ],
-            [InlineKeyboardButton(text="Likes You", callback_data="menu:likes")],
-            [InlineKeyboardButton(text="Menu Utama", callback_data="menu:home")],
-        ]
-    )
-
-
 def back_keyboard(callback_data: str, label: str = "Kembali") -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[[InlineKeyboardButton(text=label, callback_data=callback_data)]]
+    )
+
+
+def back_to_menu_keyboard() -> ReplyKeyboardMarkup:
+    return ReplyKeyboardMarkup(
+        keyboard=[[KeyboardButton(text="Menu Utama")]],
+        resize_keyboard=True,
+        one_time_keyboard=False,
+        input_field_placeholder="Kembali ke menu utama",
+    )
+
+
+def next_actions_keyboard() -> ReplyKeyboardMarkup:
+    return ReplyKeyboardMarkup(
+        keyboard=[
+            [KeyboardButton(text="Cari Profil")],
+            [KeyboardButton(text="Menu Utama")],
+        ],
+        resize_keyboard=True,
+        one_time_keyboard=False,
+        input_field_placeholder="Pilih aksi berikutnya",
     )

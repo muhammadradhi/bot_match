@@ -27,6 +27,7 @@ from app.core.constants import (
     FILTER_DONE_LABEL,
     GENDER_FILTER_LABELS,
     GENDER_LABELS,
+    MAIN_MENU_LABEL,
     PREFERENCE_LABELS,
 )
 from app.core.exceptions import TelMatchError
@@ -205,70 +206,176 @@ async def handle_filters_menu(
     )
 
 
-@router.message(MenuStates.filters, F.text, ~F.text.startswith("/"))
-async def handle_filters_menu_text(
+@router.message(MenuStates.filters, F.text == MAIN_MENU_LABEL)
+async def handle_filters_main_menu(
     message: Message,
     state: FSMContext,
     user: User,
     app: AppServices,
 ) -> None:
-    if not has_valid_username(user.telegram_username):
-        await state.clear()
-        await send_username_required(message.bot, message.chat.id)
-        return
-    text = (message.text or "").strip()
-    category = _FILTER_MENU_CATEGORIES.get(text)
-    if category is not None:
-        try:
-            await app.discovery_service.get_filters(user.id)
-        except TelMatchError as exc:
-            await state.clear()
-            await message.answer(str(exc), reply_markup=next_actions_keyboard())
-            return
-        await state.set_state(_CATEGORY_STATES[category])
-        await state.set_data({"category": category})
-        await message.answer(
-            f"{_CATEGORY_PROMPTS[category]}\n"
-            f"Tekan {FILTER_DONE_LABEL} jika selesai atau {FILTER_BACK_LABEL} untuk kembali.",
-            reply_markup=filter_keyboard(
-                category,
-                faculties=app.settings.faculties,
-                years=app.settings.valid_academic_years(),
-            ),
-        )
-        return
-    if text == "Reset Filter":
-        try:
-            await app.discovery_service.reset_filters(user.id)
-        except TelMatchError as exc:
-            await message.answer(str(exc))
-            await send_filters_summary(
-                message.bot, message.chat.id, user, app, state=state
-            )
-            return
-        await message.answer(
-            "Filter pencarian direset ke default.",
-            reply_markup=remove_keyboard(),
-        )
-        await send_filters_summary(
-            message.bot, message.chat.id, user, app, state=state
-        )
-        return
-    if text == "Mulai Cari":
-        await state.clear()
-        await message.answer("Memuat profil...", reply_markup=remove_keyboard())
-        await send_next_candidate(message.bot, message.chat.id, user, app)
-        return
-    if text == "Menu Utama":
-        await send_main_menu(
-            message.bot, message.chat.id, app, user, state=state
-        )
-        return
+    await send_main_menu(
+        message.bot, message.chat.id, app, user, state=state
+    )
+
+
+@router.message(MenuStates.filters, F.text == FILTER_BACK_LABEL)
+async def handle_filters_back_label(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    await state.clear()
     await message.answer(
-        "Pilihan tidak dikenal. Ketik angka 1-4 atau tekan tombol menu filter."
+        "Kembali ke filter pencarian.",
+        reply_markup=remove_keyboard(),
     )
     await send_filters_summary(
         message.bot, message.chat.id, user, app, state=state
+    )
+
+
+@router.message(MenuStates.filters, F.text == "Mulai Cari")
+async def handle_filters_start_filter(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    await state.clear()
+    await message.answer("Memuat profil...", reply_markup=remove_keyboard())
+    await send_next_candidate(message.bot, message.chat.id, user, app)
+
+
+@router.message(MenuStates.filters, F.text == "Reset Filter")
+async def handle_filters_reset_label(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    try:
+        await app.discovery_service.reset_filters(user.id)
+    except TelMatchError as exc:
+        await message.answer(str(exc))
+        return
+    await message.answer(
+        "Filter pencarian direset ke default.",
+        reply_markup=remove_keyboard(),
+    )
+    await send_filters_summary(
+        message.bot, message.chat.id, user, app, state=state
+    )
+
+
+@router.message(MenuStates.filters, F.text == "1")
+async def handle_filter_faculty_number(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    category = "faculty"
+    if category is None:
+        await message.answer("Pilihan tidak dikenal.")
+        return
+    try:
+        await app.discovery_service.get_filters(user.id)
+    except TelMatchError as exc:
+        await state.clear()
+        await message.answer(str(exc), reply_markup=next_actions_keyboard())
+        return
+    await state.set_state(DiscoveryFilterStates.waiting_faculty)
+    await state.set_data({"category": category})
+    await message.answer(
+        f"{_CATEGORY_PROMPTS[category]}\n"
+        f"Tekan {FILTER_DONE_LABEL} jika selesai atau {FILTER_BACK_LABEL} untuk kembali.",
+        reply_markup=filter_keyboard(
+            category,
+            faculties=app.settings.faculties,
+            years=app.settings.valid_academic_years(),
+        ),
+    )
+
+
+@router.message(MenuStates.filters, F.text == "2")
+async def handle_filter_year_number(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    category = "year"
+    try:
+        await app.discovery_service.get_filters(user.id)
+    except TelMatchError as exc:
+        await state.clear()
+        await message.answer(str(exc), reply_markup=next_actions_keyboard())
+        return
+    await state.set_state(DiscoveryFilterStates.waiting_year)
+    await state.set_data({"category": category})
+    await message.answer(
+        f"{_CATEGORY_PROMPTS[category]}\n"
+        f"Tekan {FILTER_DONE_LABEL} jika selesai atau {FILTER_BACK_LABEL} untuk kembali.",
+        reply_markup=filter_keyboard(
+            category,
+            faculties=app.settings.faculties,
+            years=app.settings.valid_academic_years(),
+        ),
+    )
+
+
+@router.message(MenuStates.filters, F.text == "3")
+async def handle_filter_gender_number(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    category = "gender"
+    try:
+        await app.discovery_service.get_filters(user.id)
+    except TelMatchError as exc:
+        await state.clear()
+        await message.answer(str(exc), reply_markup=next_actions_keyboard())
+        return
+    await state.set_state(DiscoveryFilterStates.waiting_gender)
+    await state.set_data({"category": category})
+    await message.answer(
+        f"{_CATEGORY_PROMPTS[category]}\n"
+        f"Tekan {FILTER_DONE_LABEL} jika selesai atau {FILTER_BACK_LABEL} untuk kembali.",
+        reply_markup=filter_keyboard(
+            category,
+            faculties=app.settings.faculties,
+            years=app.settings.valid_academic_years(),
+        ),
+    )
+
+
+@router.message(MenuStates.filters, F.text == "4")
+async def handle_filter_preference_number(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    category = "preference"
+    try:
+        await app.discovery_service.get_filters(user.id)
+    except TelMatchError as exc:
+        await state.clear()
+        await message.answer(str(exc), reply_markup=next_actions_keyboard())
+        return
+    await state.set_state(DiscoveryFilterStates.waiting_preference)
+    await state.set_data({"category": category})
+    await message.answer(
+        f"{_CATEGORY_PROMPTS[category]}\n"
+        f"Tekan {FILTER_DONE_LABEL} jika selesai atau {FILTER_BACK_LABEL} untuk kembali.",
+        reply_markup=filter_keyboard(
+            category,
+            faculties=app.settings.faculties,
+            years=app.settings.valid_academic_years(),
+        ),
     )
 
 

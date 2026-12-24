@@ -550,3 +550,60 @@ async def test_admin_bot_main_menu_numeric_navigation(
     await admin_harness.send_text(ADMIN_TELEGRAM_ID, "1")
     assert "Dashboard TelMatch" in admin_harness.last_admin_text()
     assert "Total pengguna terdaftar: 1" in admin_harness.last_admin_text()
+
+
+async def test_admin_logout_ends_session_and_blocks_old_callbacks(
+    admin_harness: AdminHarness,
+) -> None:
+    await admin_harness.login()
+    admin_harness.clear()
+    await admin_harness.click(ADMIN_TELEGRAM_ID, "adm:logout")
+    assert admin_harness.last_admin_answer() == "Logout berhasil."
+    assert "Kirim /login" in admin_harness.last_admin_text()
+
+    # Callback lama setelah logout tidak boleh memberikan akses.
+    await admin_harness.click(ADMIN_TELEGRAM_ID, "adm:dashboard")
+    assert "belum masuk" in admin_harness.last_admin_answer()
+    assert admin_harness.admin_session.sent_photos == []
+
+    # Login ulang kembali berfungsi.
+    await admin_harness.login()
+    await admin_harness.click(ADMIN_TELEGRAM_ID, "adm:dashboard")
+    assert "Dashboard TelMatch" in admin_harness.last_admin_text()
+
+
+async def test_admin_unknown_message_shows_login_keyboard_when_not_logged_in(
+    admin_harness: AdminHarness,
+) -> None:
+    from aiogram.types import ReplyKeyboardMarkup
+
+    await admin_harness.send_text(ADMIN_TELEGRAM_ID, "/menu")
+    assert "Kirim /login" in admin_harness.last_admin_text()
+    markup = admin_harness.admin_session.sent_messages[-1].reply_markup
+    assert isinstance(markup, ReplyKeyboardMarkup)
+    labels = [button.text for row in markup.keyboard for button in row]
+    assert labels == ["Login Admin"]
+
+
+async def test_admin_login_admin_replykeyboard_starts_login(admin_harness: AdminHarness) -> None:
+    from aiogram.types import ReplyKeyboardMarkup
+
+    # Not logged in: tombol ReplyKeyboard "Login Admin" memulai alur login.
+    await admin_harness.send_text(ADMIN_TELEGRAM_ID, "Login Admin")
+    prompt = admin_harness.last_admin_text()
+    assert "Kirim kata sandi admin" in prompt
+
+    # Login tetap melalui mekanisme autentikasi yang sudah ada (kata sandi).
+    await admin_harness.send_text(ADMIN_TELEGRAM_ID, ADMIN_BOT_PASSWORD)
+    assert "Login berhasil" in admin_harness.last_admin_text()
+    assert any(
+        isinstance(request, DeleteMessage)
+        for request in admin_harness.admin_session.requests
+    )
+
+    # Menu setelah login menggunakan ReplyKeyboard navigasi.
+    menu_markup = admin_harness.admin_session.sent_messages[-1].reply_markup
+    assert isinstance(menu_markup, ReplyKeyboardMarkup)
+    menu_labels = [button.text for row in menu_markup.keyboard for button in row]
+    assert "Dashboard" in menu_labels
+    assert "Logout Admin" in menu_labels

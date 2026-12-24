@@ -10,10 +10,11 @@ from aiogram.exceptions import TelegramAPIError
 from aiogram.types import CallbackQuery, Message, TelegramObject
 
 from app.admin_bot.auth import AdminAuthService
-from app.admin_bot.keyboards import main_menu_keyboard
+from app.admin_bot.keyboards import admin_reply_keyboard, login_keyboard
 from app.admin_bot.states import AdminMenuStates
 from app.bot.utils.notifications import safe_delete_message
 from app.core.config import Settings
+from app.core.constants import LOGIN_ADMIN_LABEL
 from app.core.logging import get_logger
 
 logger = get_logger(__name__)
@@ -133,7 +134,7 @@ class AdminAuthorizationMiddleware(BaseMiddleware):
                         await fsm_state.set_data({})
                     await event.answer(
                         "Login berhasil.\n\nKetik angka 1-5 atau tekan tombol menu admin:",
-                        reply_markup=main_menu_keyboard(),
+                        reply_markup=admin_reply_keyboard(),
                     )
                     return None
                 if await self._auth.is_pending_login(telegram_id):
@@ -143,11 +144,13 @@ class AdminAuthorizationMiddleware(BaseMiddleware):
                 await event.answer(message + suffix)
                 return None
 
-        if command in _LOGIN_COMMANDS:
+        if command in _LOGIN_COMMANDS or text.strip() == LOGIN_ADMIN_LABEL:
             return await handler(event, data)
 
         if not await self._auth.is_authenticated(telegram_id):
-            await event.answer(_LOGIN_REQUIRED_TEXT)
+            await event.answer(
+                _LOGIN_REQUIRED_TEXT, reply_markup=login_keyboard()
+            )
             return None
 
         return await handler(event, data)
