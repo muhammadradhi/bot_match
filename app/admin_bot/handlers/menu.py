@@ -9,23 +9,25 @@ from aiogram.types import CallbackQuery, Message
 
 from app.admin_bot.auth import AdminAuthService
 from app.admin_bot.handlers import activity, reports, users, verification
-from app.admin_bot.keyboards import admin_reply_keyboard, back_menu_keyboard, main_menu_keyboard
-from app.admin_bot.navigation import replace_callback_screen, send_screen
+from app.admin_bot.keyboards import admin_reply_keyboard
+from app.admin_bot.navigation import (
+    perform_admin_logout,
+    replace_callback_screen,
+    send_screen,
+)
 from app.admin_bot.states import AdminMenuStates
 from app.bot.container import AppServices
-from app.bot.keyboards.reply import remove_keyboard
 from app.core.exceptions import TelMatchError
 
 router = Router(name="admin_menu")
 
 _MENU_TEXT = (
-    "<b>@TMADMN_bot • Panel Admin TelMatch</b>\n\n"
-    "Pilih menu di bawah ini (ketik angka 1-5 atau tekan tombol):\n"
-    "1. Dashboard — ringkasan statistik\n"
-    "2. Verifikasi Campus Outfit — tinjau pengajuan foto\n"
-    "3. Laporan — kelola laporan pengguna\n"
-    "4. Manajemen Pengguna — cari dan moderasi akun\n"
-    "5. Aktivitas Admin — riwayat tindakan admin"
+    "<b>Panel Admin TelMatch</b>\n\n"
+    "1. Dashboard\n"
+    "2. Verifikasi Campus Outfit\n"
+    "3. Laporan\n"
+    "4. Manajemen Pengguna\n"
+    "5. Aktivitas Admin"
 )
 
 
@@ -43,12 +45,16 @@ def _dashboard_text(stats) -> str:
     )
 
 
+async def _set_main(state: FSMContext) -> None:
+    await state.set_state(AdminMenuStates.main)
+    await state.set_data({})
+
+
 async def send_admin_menu(
     bot: Bot, chat_id: int, state: FSMContext | None = None
 ) -> None:
     if state is not None:
-        await state.set_state(AdminMenuStates.main)
-        await state.set_data({})
+        await _set_main(state)
     await bot.send_message(
         chat_id, _MENU_TEXT, reply_markup=admin_reply_keyboard()
     )
@@ -58,14 +64,15 @@ async def _send_dashboard_screen(
     bot: Bot, chat_id: int, app: AppServices, admin_telegram_id: int
 ) -> None:
     stats = await app.admin_service.get_stats(admin_telegram_id)
-    await send_screen(bot, chat_id, _dashboard_text(stats), back_menu_keyboard())
+    await send_screen(
+        bot, chat_id, _dashboard_text(stats), admin_reply_keyboard()
+    )
 
 
 @router.message(Command("menu", "admin"))
 async def handle_admin_menu_command(
     message: Message, state: FSMContext, admin_telegram_id: int
 ) -> None:
-    await state.clear()
     await send_admin_menu(message.bot, message.chat.id, state)
 
 
@@ -73,13 +80,7 @@ async def handle_admin_menu_command(
 async def handle_admin_cancel(
     message: Message, state: FSMContext, admin_telegram_id: int
 ) -> None:
-    await state.clear()
-    await state.set_state(AdminMenuStates.main)
-    await state.set_data({})
-    await message.answer(
-        "Tindakan dibatalkan.\n\nKetik angka 1-5 atau tekan tombol menu.",
-        reply_markup=main_menu_keyboard(),
-    )
+    await send_admin_menu(message.bot, message.chat.id, state)
 
 
 @router.callback_query(F.data == "adm:menu")
@@ -87,99 +88,97 @@ async def handle_admin_menu_callback(
     callback: CallbackQuery, state: FSMContext, admin_telegram_id: int
 ) -> None:
     await callback.answer()
-    await state.clear()
-    await replace_callback_screen(callback, _MENU_TEXT, main_menu_keyboard())
-    await state.set_state(AdminMenuStates.main)
-    await state.set_data({})
+    await _set_main(state)
+    await replace_callback_screen(
+        callback, _MENU_TEXT, admin_reply_keyboard()
+    )
 
 
-@router.message(F.text == "Dashboard")
+@router.message(AdminMenuStates.main, F.text == "Dashboard")
 async def handle_admin_dashboard_text(
     message: Message,
     state: FSMContext,
     app: AppServices,
     admin_telegram_id: int,
 ) -> None:
-    await state.clear()
+    await _set_main(state)
     try:
         stats = await app.admin_service.get_stats(admin_telegram_id)
     except TelMatchError as exc:
-        await message.answer(str(exc), reply_markup=back_menu_keyboard())
+        await message.answer(str(exc), reply_markup=admin_reply_keyboard())
         return
-    await message.answer(_dashboard_text(stats), reply_markup=back_menu_keyboard())
+    await message.answer(
+        _dashboard_text(stats), reply_markup=admin_reply_keyboard()
+    )
 
 
-@router.message(F.text == "Verifikasi Campus Outfit")
+@router.message(AdminMenuStates.main, F.text == "Verifikasi Campus Outfit")
 async def handle_admin_verifikasi_text(
     message: Message,
     state: FSMContext,
     app: AppServices,
     admin_telegram_id: int,
 ) -> None:
-    await state.clear()
+    await _set_main(state)
     try:
         await verification.send_verification_queue_screen(
             message.bot, message.chat.id, app, admin_telegram_id, 0
         )
     except TelMatchError as exc:
-        await message.answer(str(exc), reply_markup=back_menu_keyboard())
+        await message.answer(str(exc), reply_markup=admin_reply_keyboard())
 
 
-@router.message(F.text == "Laporan")
+@router.message(AdminMenuStates.main, F.text == "Laporan")
 async def handle_admin_laporan_text(
     message: Message,
     state: FSMContext,
     app: AppServices,
     admin_telegram_id: int,
 ) -> None:
-    await state.clear()
+    await _set_main(state)
     try:
         await reports.send_reports_screen(
             message.bot, message.chat.id, app, admin_telegram_id, "open", 0
         )
     except TelMatchError as exc:
-        await message.answer(str(exc), reply_markup=back_menu_keyboard())
+        await message.answer(str(exc), reply_markup=admin_reply_keyboard())
 
 
-@router.message(F.text == "Manajemen Pengguna")
+@router.message(AdminMenuStates.main, F.text == "Manajemen Pengguna")
 async def handle_admin_usr_text(
     message: Message,
     state: FSMContext,
     app: AppServices,
 ) -> None:
-    await state.clear()
+    await _set_main(state)
     await users.send_users_menu_screen(message.bot, message.chat.id)
 
 
-@router.message(F.text == "Aktivitas Admin")
+@router.message(AdminMenuStates.main, F.text == "Aktivitas Admin")
 async def handle_admin_activity_text(
     message: Message,
     state: FSMContext,
     app: AppServices,
     admin_telegram_id: int,
 ) -> None:
-    await state.clear()
+    await _set_main(state)
     try:
         await activity.send_activity_screen(
             message.bot, message.chat.id, app, admin_telegram_id, 0
         )
     except TelMatchError as exc:
-        await message.answer(str(exc), reply_markup=back_menu_keyboard())
+        await message.answer(str(exc), reply_markup=admin_reply_keyboard())
 
 
-@router.message(F.text == "Logout Admin")
+@router.message(AdminMenuStates.main, F.text == "Logout Admin")
 async def handle_admin_logout_text(
     message: Message,
     state: FSMContext,
     admin_telegram_id: int,
     admin_auth: AdminAuthService,
 ) -> None:
-    await admin_auth.logout(admin_telegram_id)
-    await state.clear()
-    await message.answer(
-        "Logout berhasil. Sesi admin telah diakhiri.\n\n"
-        "Kirim /login untuk masuk kembali.",
-        reply_markup=remove_keyboard(),
+    await perform_admin_logout(
+        message.bot, message.chat.id, admin_telegram_id, admin_auth, state
     )
 
 
@@ -190,7 +189,7 @@ async def handle_admin_dashboard(
     app: AppServices,
     admin_telegram_id: int,
 ) -> None:
-    await state.clear()
+    await _set_main(state)
     try:
         stats = await app.admin_service.get_stats(admin_telegram_id)
     except TelMatchError as exc:
@@ -198,7 +197,7 @@ async def handle_admin_dashboard(
         return
     await callback.answer()
     await replace_callback_screen(
-        callback, _dashboard_text(stats), back_menu_keyboard()
+        callback, _dashboard_text(stats), admin_reply_keyboard()
     )
 
 
@@ -211,10 +210,12 @@ async def handle_admin_menu_number(
 ) -> None:
     number = int((message.text or "").strip())
     if number not in range(1, 6):
-        await message.answer("Pilihan tidak dikenal. Ketik angka 1-5 atau tekan tombol menu.")
+        await message.answer(
+            "Pilihan tidak dikenal. Ketik angka 1-5 atau tekan tombol menu."
+        )
         await send_admin_menu(message.bot, message.chat.id, state)
         return
-    await state.clear()
+    await _set_main(state)
     try:
         if number == 1:
             await _send_dashboard_screen(
@@ -236,7 +237,7 @@ async def handle_admin_menu_number(
             )
     except TelMatchError as exc:
         await send_screen(
-            message.bot, message.chat.id, str(exc), back_menu_keyboard()
+            message.bot, message.chat.id, str(exc), admin_reply_keyboard()
         )
 
 
@@ -246,5 +247,7 @@ async def handle_admin_menu_invalid(
     state: FSMContext,
     admin_telegram_id: int,
 ) -> None:
-    await message.answer("Pilihan tidak dikenal. Ketik angka 1-5 atau tekan tombol menu.")
+    await message.answer(
+        "Pilihan tidak dikenal. Ketik angka 1-5 atau tekan tombol menu."
+    )
     await send_admin_menu(message.bot, message.chat.id, state)

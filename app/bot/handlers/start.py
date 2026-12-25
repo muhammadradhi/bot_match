@@ -18,7 +18,6 @@ from app.bot.handlers.verification import (
     send_verification_status,
 )
 from app.bot.keyboards.common import main_menu_keyboard, start_keyboard
-from app.bot.keyboards.reply import remove_keyboard
 from app.bot.states.registration import MenuStates, ProfileWizardStates
 from app.bot.utils.navigation import send_main_menu
 from app.bot.utils.profile_flow import continue_wizard, send_profile_view, start_wizard
@@ -68,7 +67,6 @@ async def route_onboarding(
     if not has_valid_username(user.telegram_username):
         await send_username_required(bot, chat_id)
         return
-    previous_state = await state.get_state()
     status = await app.verification_service.get_status(user.id)
     if status is None or status.status is None:
         await send_verification_intro(bot, chat_id, state, app)
@@ -78,12 +76,6 @@ async def route_onboarding(
         VerificationStatus.REJECTED.value,
     }:
         await state.clear()
-        if previous_state is not None:
-            await bot.send_message(
-                chat_id=chat_id,
-                text="Memuat status verifikasi.",
-                reply_markup=remove_keyboard(),
-            )
         await send_verification_status(bot, chat_id, user, app)
         return
 
@@ -103,12 +95,6 @@ async def route_onboarding(
 
     # Profile exists and user is not in wizard state — show main menu.
     await state.clear()
-    if previous_state is not None and previous_state != MenuStates.main.state:
-        await bot.send_message(
-            chat_id=chat_id,
-            text="Memuat menu utama.",
-            reply_markup=remove_keyboard(),
-        )
     await send_main_menu(bot, chat_id, app, user, state=state)
 
 
@@ -170,17 +156,16 @@ async def handle_main_menu_number(
         await message.answer("Pilihan tidak dikenal. Ketik angka 1-7 atau tekan tombol menu.")
         await send_main_menu(message.bot, message.chat.id, app, user, state=state)
         return
-    await state.clear()
     if action == "discover":
-        await message.answer("Memuat profil...", reply_markup=remove_keyboard())
-        await send_next_candidate(message.bot, message.chat.id, user, app)
+        await send_next_candidate(message.bot, message.chat.id, user, app, state=state)
     elif action == "filters":
         await send_filters_summary(
             message.bot, message.chat.id, user, app, state=state
         )
     elif action == "profile":
-        await message.answer("Memuat profil...", reply_markup=remove_keyboard())
-        shown = await send_profile_view(message.bot, message.chat.id, user.id, app)
+        shown = await send_profile_view(
+            message.bot, message.chat.id, user.id, app, state=state
+        )
         if not shown:
             await start_wizard(message.bot, message.chat.id, state, app)
     elif action == "matches":
@@ -190,17 +175,15 @@ async def handle_main_menu_number(
     elif action == "likes":
         from app.bot.handlers.likes import send_incoming_likes_list
 
-        await message.answer(
-            "Memuat Likes You...", reply_markup=remove_keyboard()
+        await send_incoming_likes_list(
+            message.bot, message.chat.id, user, app, state=state
         )
-        await send_incoming_likes_list(message.bot, message.chat.id, user, app)
     elif action == "blocks":
         await send_block_list(
             message.bot, message.chat.id, user, app, state=state
         )
     else:
-        await message.answer("Memuat pengaturan...", reply_markup=remove_keyboard())
-        await show_settings(message.bot, message.chat.id, user, app)
+        await show_settings(message.bot, message.chat.id, user, app, state=state)
 
 
 @router.message(MenuStates.main, F.text == MAIN_MENU_LABEL)
@@ -221,13 +204,11 @@ async def handle_discover_label(
     user: User,
     app: AppServices,
 ) -> None:
-    await state.clear()
     if not has_valid_username(user.telegram_username):
         await state.clear()
         await send_username_required(message.bot, message.chat.id)
         return
-    await message.answer("Memuat profil...", reply_markup=remove_keyboard())
-    await send_next_candidate(message.bot, message.chat.id, user, app)
+    await send_next_candidate(message.bot, message.chat.id, user, app, state=state)
 
 
 @router.message(MenuStates.main, F.text == NAV_FILTERS_LABEL)
@@ -237,7 +218,6 @@ async def handle_filters_label(
     user: User,
     app: AppServices,
 ) -> None:
-    await state.clear()
     if not has_valid_username(user.telegram_username):
         await state.clear()
         await send_username_required(message.bot, message.chat.id)
@@ -254,13 +234,13 @@ async def handle_profile_label(
     user: User,
     app: AppServices,
 ) -> None:
-    await state.clear()
     if not has_valid_username(user.telegram_username):
         await state.clear()
         await send_username_required(message.bot, message.chat.id)
         return
-    await message.answer("Memuat profil...", reply_markup=remove_keyboard())
-    shown = await send_profile_view(message.bot, message.chat.id, user.id, app)
+    shown = await send_profile_view(
+        message.bot, message.chat.id, user.id, app, state=state
+    )
     if not shown:
         await start_wizard(message.bot, message.chat.id, state, app)
 
@@ -272,7 +252,6 @@ async def handle_matches_label(
     user: User,
     app: AppServices,
 ) -> None:
-    await state.clear()
     if not has_valid_username(user.telegram_username):
         await state.clear()
         await send_username_required(message.bot, message.chat.id)
@@ -289,17 +268,15 @@ async def handle_likes_label(
     user: User,
     app: AppServices,
 ) -> None:
-    await state.clear()
     if not has_valid_username(user.telegram_username):
         await state.clear()
         await send_username_required(message.bot, message.chat.id)
         return
     from app.bot.handlers.likes import send_incoming_likes_list
 
-    await message.answer(
-        "Memuat Likes You...", reply_markup=remove_keyboard()
+    await send_incoming_likes_list(
+        message.bot, message.chat.id, user, app, state=state
     )
-    await send_incoming_likes_list(message.bot, message.chat.id, user, app)
 
 
 @router.message(MenuStates.main, F.text == NAV_BLOCKS_LABEL)
@@ -309,7 +286,6 @@ async def handle_blocks_label(
     user: User,
     app: AppServices,
 ) -> None:
-    await state.clear()
     if not has_valid_username(user.telegram_username):
         await state.clear()
         await send_username_required(message.bot, message.chat.id)
@@ -326,12 +302,11 @@ async def handle_settings_label(
     user: User,
     app: AppServices,
 ) -> None:
-    await state.clear()
     if not has_valid_username(user.telegram_username):
         await state.clear()
         await send_username_required(message.bot, message.chat.id)
         return
-    await show_settings(message.bot, message.chat.id, user, app)
+    await show_settings(message.bot, message.chat.id, user, app, state=state)
 
 
 @router.message(MenuStates.main, F.text == WIZARD_BACK_LABEL)
@@ -353,7 +328,8 @@ async def handle_wizard_cancel_label(
     user: User,
     app: AppServices,
 ) -> None:
-    await state.clear()
+    await state.set_state(MenuStates.main)
+    await state.set_data({})
     await message.answer(
         "Pembuatan profil dibatalkan.\n\nKetik angka 1-7 atau tekan tombol untuk melanjutkan.",
         reply_markup=main_menu_keyboard(),

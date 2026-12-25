@@ -7,7 +7,6 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
 from app.bot.container import AppServices
-from app.bot.keyboards.common import back_to_menu_keyboard
 from app.bot.states.registration import ProfileWizardStates
 from app.bot.utils.navigation import send_main_menu
 from app.bot.utils.profile_flow import (
@@ -16,7 +15,7 @@ from app.bot.utils.profile_flow import (
     validate_step_value,
 )
 from app.bot.utils.username_gate import has_valid_username, send_username_required
-from app.core.constants import MAX_PHOTO_BYTES
+from app.core.constants import GLOBAL_NAVIGATION_LABELS, MAX_PHOTO_BYTES
 from app.core.exceptions import ValidationError
 from app.database.models import User
 
@@ -39,8 +38,7 @@ async def handle_unmatched_message(
     current_state = await state.get_state()
     if current_state is not None:
         await message.answer(
-            "Gunakan tombol pada pesan sebelumnya, atau ketik /start untuk memulai ulang.",
-            reply_markup=back_to_menu_keyboard(),
+            "Gunakan tombol pada pesan sebelumnya, atau ketik /start untuk memulai ulang."
         )
         return
     if not await app.verification_service.is_approved(user.id):
@@ -73,6 +71,12 @@ async def handle_unmatched_message(
             await continue_wizard(message.bot, message.chat.id, state, app)
             return
         await start_wizard(message.bot, message.chat.id, state, app)
+        return
+    nav_label = (message.text or "").strip()
+    if nav_label in GLOBAL_NAVIGATION_LABELS:
+        from app.bot.handlers.navigation import dispatch_navigation_label
+
+        await dispatch_navigation_label(message, state, user, app, nav_label)
         return
     await send_main_menu(message.bot, message.chat.id, app, user, state=state)
 

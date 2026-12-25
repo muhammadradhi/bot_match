@@ -10,23 +10,41 @@ from aiogram.types import CallbackQuery, Message
 
 from app.bot.container import AppServices
 from app.bot.handlers.reports import report_category_prompt
-from app.bot.keyboards.common import discovery_nav_keyboard
 from app.bot.keyboards.discovery import (
-    candidate_keyboard,
+    discovery_actions_keyboard,
+    discovery_empty_keyboard,
+    discovery_options_keyboard,
     love_note_input_keyboard,
     love_note_preview_keyboard,
     report_categories_keyboard,
 )
 from app.bot.states.registration import LoveNoteStates, MenuStates, ReportStates
 from app.bot.utils.formatting import profile_caption
+from app.bot.utils.navigation import send_main_menu
 from app.bot.utils.notifications import (
     notify_incoming_like,
     notify_match,
     send_profile_photo,
 )
 from app.bot.utils.username_gate import has_valid_username, send_username_required
+from app.core.constants import (
+    DISCOVERY_BACK_LABEL,
+    DISCOVERY_BLOCK_LABEL,
+    DISCOVERY_FILTER_EMPTY_LABEL,
+    DISCOVERY_FILTER_LABEL,
+    DISCOVERY_HOME_LABEL,
+    DISCOVERY_LOVE_LABEL,
+    DISCOVERY_NOTE_LABEL,
+    DISCOVERY_OPTIONS_LABEL,
+    DISCOVERY_PASS_LABEL,
+    DISCOVERY_REPORT_LABEL,
+    LOVE_NOTE_EDIT_LABEL,
+    LOVE_NOTE_SEND_LABEL,
+    WIZARD_CANCEL_LABEL,
+)
 from app.core.exceptions import TelMatchError
 from app.database.models import User
+from app.modules.profiles.schemas import ProfileInfo
 
 router = Router(name="discovery")
 
@@ -47,18 +65,17 @@ async def send_next_candidate(
     user: User,
     app: AppServices,
     *,
-    state: FSMContext | None = None,
+    state: FSMContext,
 ) -> None:
-    if state is not None:
-        await state.set_state(MenuStates.discover)
-        await state.set_data({})
+    await state.set_state(MenuStates.discover)
+    await state.set_data({})
     try:
         candidate = await app.discovery_service.get_next_candidate(user.id)
     except TelMatchError as exc:
         await bot.send_message(
             chat_id,
             escape(str(exc)),
-            reply_markup=discovery_nav_keyboard(),
+            reply_markup=discovery_empty_keyboard(),
         )
         return
     if candidate is None:
@@ -66,20 +83,42 @@ async def send_next_candidate(
             chat_id,
             "Belum ada profil baru yang bisa ditampilkan saat ini. "
             "Coba lagi nanti atau ubah preferensi kamu.",
-            reply_markup=discovery_nav_keyboard(),
+            reply_markup=discovery_empty_keyboard(),
         )
         return
+    await state.set_data({"candidate_user_id": candidate.user_id})
     await send_profile_photo(
         bot,
         chat_id,
         candidate,
         caption=profile_caption(candidate),
-        reply_markup=candidate_keyboard(candidate.user_id),
+        reply_markup=discovery_actions_keyboard(),
     )
-    await bot.send_message(
+
+
+def _candidate_id_from_data(data: dict) -> int | None:
+    value = data.get("candidate_user_id")
+    return value if isinstance(value, int) else None
+
+
+async def _render_candidate(
+    bot: Bot,
+    chat_id: int,
+    target_id: int,
+    app: AppServices,
+    state: FSMContext,
+) -> None:
+    profile = await app.profile_service.get_profile(target_id)
+    if profile is None:
+        raise TelMatchError("Profil ini sudah tidak tersedia.")
+    await state.set_state(MenuStates.discover)
+    await state.set_data({"candidate_user_id": target_id})
+    await send_profile_photo(
+        bot,
         chat_id,
-        "Gunakan tombol navigasi di bawah atau pilih aksi pada profil.",
-        reply_markup=discovery_nav_keyboard(),
+        ProfileInfo.from_profile(profile),
+        caption=profile_caption(ProfileInfo.from_profile(profile)),
+        reply_markup=discovery_actions_keyboard(),
     )
 
 
@@ -113,6 +152,141 @@ async def _send_love_note_preview(
     )
 
 
+async def _perform_like(
+    bot: Bot,
+    chat_id: int,
+    user: User,
+    app: AppServices,
+    state: FSMContext,
+    target_id: int,
+) -> tuple[str, str]:
+    try:
+        result = await app.likes_service.like_user(user.id, target_id)
+    except TelMatchError as exc:
+        return "error", str(exc)
+    if result.match_created and result.match_id is not None:
+        await notify_match(bot, app.matching_service, result.match_id)
+        return "match", "💗 Kamu saling Love!"
+    if result.already_liked and result.match_status == "unmatched":
+        status, text = "already_unmatched", "Profil ini sudah pernah match sebelumnya."
+    else:
+        status, text = "liked", "💗 Love tersimpan."
+    if (
+        result.new_like
+        and result.like_id is not None
+        and result.receiver_telegram_id is not None
+    ):
+        await notify_incoming_like(bot, result.receiver_telegram_id, result.like_id)
+    return status, text
+
+
+async def _perform_pass(
+    user: User,
+    app: AppServices,
+    state: FSMContext,
+    bot: Bot,
+    chat_id: int,
+    target_id: int,
+) -> str | None:
+    try:
+        await app.likes_service.pass_user(user.id, target_id)
+    except TelMatchError as exc:
+        return str(exc)
+    await send_next_candidate(bot, chat_id, user, app, state=state)
+    return None
+
+
+async def _perform_block(
+    user: User,
+    app: AppServices,
+    state: FSMContext,
+    bot: Bot,
+    chat_id: int,
+    target_id: int,
+) -> str | None:
+    try:
+        await app.moderation_service.block_user(user.id, target_id)
+    except TelMatchError as exc:
+        return str(exc)
+    await send_next_candidate(bot, chat_id, user, app, state=state)
+    return None
+
+
+async def _start_report(
+    bot: Bot,
+    chat_id: int,
+    user: User,
+    target_id: int,
+    state: FSMContext,
+) -> str | None:
+    if target_id == user.id:
+        return "Kamu tidak dapat melaporkan diri sendiri."
+    await state.set_state(ReportStates.waiting_category)
+    await state.set_data({"target_id": target_id})
+    await bot.send_message(
+        chat_id,
+        report_category_prompt(),
+        reply_markup=report_categories_keyboard(target_id),
+    )
+    return None
+
+
+async def _cancel_love_note(
+    bot: Bot,
+    chat_id: int,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    await state.clear()
+    await send_next_candidate(bot, chat_id, user, app, state=state)
+
+
+async def _send_love_note_from_state(
+    bot: Bot,
+    chat_id: int,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+    *,
+    expected_target: int | None = None,
+) -> tuple[str, str]:
+    data = await state.get_data()
+    state_target = data.get("target_id")
+    note = data.get("note")
+    current_state = await state.get_state()
+    if (
+        current_state != LoveNoteStates.confirm.state
+        or not isinstance(state_target, int)
+        or not isinstance(note, str)
+        or (expected_target is not None and state_target != expected_target)
+    ):
+        await state.clear()
+        return (
+            "invalid",
+            "Sesi Love + Note tidak valid. Mulai lagi dari Cari Profil.",
+        )
+    await state.clear()
+    try:
+        result = await app.likes_service.like_user(user.id, state_target, note=note)
+    except TelMatchError as exc:
+        return "error", str(exc)
+    if result.match_created and result.match_id is not None:
+        await notify_match(bot, app.matching_service, result.match_id)
+        return "match", "💗 Kamu saling Love!"
+    if result.already_liked and result.match_status == "unmatched":
+        status, text = "already_unmatched", "Profil ini sudah pernah match sebelumnya."
+    else:
+        status, text = "sent", "💌 Love + Note terkirim."
+    if (
+        result.new_like
+        and result.like_id is not None
+        and result.receiver_telegram_id is not None
+    ):
+        await notify_incoming_like(bot, result.receiver_telegram_id, result.like_id)
+    return status, text
+
+
 @router.callback_query(F.data == "menu:discover")
 async def handle_discover_menu(
     callback: CallbackQuery, state: FSMContext, user: User, app: AppServices
@@ -139,28 +313,13 @@ async def handle_like(
     if target_id is None:
         await callback.answer("Tombol tidak valid.", show_alert=True)
         return
-    try:
-        result = await app.likes_service.like_user(user.id, target_id)
-    except TelMatchError as exc:
-        await callback.answer(str(exc), show_alert=True)
+    status, text = await _perform_like(
+        callback.bot, callback.from_user.id, user, app, state, target_id
+    )
+    if status == "error":
+        await callback.answer(text, show_alert=True)
         return
-
-    if result.match_created and result.match_id is not None:
-        await notify_match(callback.bot, app.matching_service, result.match_id)
-        await callback.answer("💗 Kamu saling Love!")
-        return
-    if result.already_liked and result.match_status == "unmatched":
-        await callback.answer("Profil ini sudah pernah match sebelumnya.")
-    else:
-        await callback.answer("💗 Love tersimpan.")
-    if (
-        result.new_like
-        and result.like_id is not None
-        and result.receiver_telegram_id is not None
-    ):
-        await notify_incoming_like(
-            callback.bot, result.receiver_telegram_id, result.like_id
-        )
+    await callback.answer(text)
     await send_next_candidate(
         callback.bot, callback.from_user.id, user, app, state=state
     )
@@ -177,15 +336,13 @@ async def handle_pass(
     if target_id is None:
         await callback.answer("Tombol tidak valid.", show_alert=True)
         return
-    try:
-        await app.likes_service.pass_user(user.id, target_id)
-    except TelMatchError as exc:
-        await callback.answer(str(exc), show_alert=True)
+    error = await _perform_pass(
+        user, app, state, callback.bot, callback.from_user.id, target_id
+    )
+    if error is not None:
+        await callback.answer(error, show_alert=True)
         return
     await callback.answer("👎 Profil di-Pass.")
-    await send_next_candidate(
-        callback.bot, callback.from_user.id, user, app, state=state
-    )
 
 
 @router.callback_query(F.data.startswith("disc:lovenote:"))
@@ -220,7 +377,12 @@ async def handle_love_note_text(
         await state.set_data({})
         await message.answer(
             "Sesi Love + Note tidak valid. Mulai lagi dari Cari Profil.",
-            reply_markup=discovery_nav_keyboard(),
+            reply_markup=discovery_empty_keyboard(),
+        )
+        return
+    if (message.text or "").strip() == WIZARD_CANCEL_LABEL:
+        await _cancel_love_note(
+            message.bot, message.chat.id, state, user, app
         )
         return
     raw_text = message.text or ""
@@ -242,7 +404,7 @@ async def handle_love_note_text(
         await state.set_data({})
         await message.answer(
             "Profil tujuan tidak ditemukan.",
-            reply_markup=discovery_nav_keyboard(),
+            reply_markup=discovery_empty_keyboard(),
         )
         return
     await state.update_data(note=note, profile_name=profile.name)
@@ -264,7 +426,7 @@ async def handle_love_note_non_text(
         await state.set_data({})
         await message.answer(
             "Sesi Love + Note tidak valid. Mulai lagi dari Cari Profil.",
-            reply_markup=discovery_nav_keyboard(),
+            reply_markup=discovery_empty_keyboard(),
         )
         return
     await _send_love_note_prompt(message.bot, message.chat.id, target_id)
@@ -296,10 +458,9 @@ async def handle_love_note_edit(
 async def handle_love_note_cancel(
     callback: CallbackQuery, state: FSMContext, user: User, app: AppServices
 ) -> None:
-    await state.clear()
     await callback.answer("Love + Note dibatalkan.")
-    await send_next_candidate(
-        callback.bot, callback.from_user.id, user, app, state=state
+    await _cancel_love_note(
+        callback.bot, callback.from_user.id, state, user, app
     )
 
 
@@ -311,47 +472,72 @@ async def handle_love_note_send(
     app: AppServices,
 ) -> None:
     target_id = _target_id_from_callback(callback, "ln:send:")
-    data = await state.get_data()
-    state_target = data.get("target_id")
-    note = data.get("note")
-    current_state = await state.get_state()
-    if (
-        target_id is None
-        or current_state != LoveNoteStates.confirm.state
-        or state_target != target_id
-        or not isinstance(note, str)
-    ):
-        await state.clear()
-        await callback.answer(
-            "Sesi Love + Note tidak valid. Mulai lagi dari Cari Profil.", show_alert=True
-        )
+    if target_id is None:
+        await callback.answer("Tombol tidak valid.", show_alert=True)
         return
-    await state.clear()
-    try:
-        result = await app.likes_service.like_user(user.id, target_id, note=note)
-    except TelMatchError as exc:
-        await callback.answer(str(exc), show_alert=True)
-        return
-
-    await callback.answer("💌 Love + Note terkirim.")
-    if result.match_created and result.match_id is not None:
-        await notify_match(callback.bot, app.matching_service, result.match_id)
-        return
-    if result.already_liked and result.match_status == "unmatched":
-        await callback.answer("Profil ini sudah pernah match sebelumnya.")
-    else:
-        pass
-    if (
-        result.new_like
-        and result.like_id is not None
-        and result.receiver_telegram_id is not None
-    ):
-        await notify_incoming_like(
-            callback.bot, result.receiver_telegram_id, result.like_id
-        )
-    await send_next_candidate(
-        callback.bot, callback.from_user.id, user, app, state=None
+    status, text = await _send_love_note_from_state(
+        callback.bot,
+        callback.from_user.id,
+        state,
+        user,
+        app,
+        expected_target=target_id,
     )
+    if status in {"invalid", "error"}:
+        await callback.answer(text, show_alert=True)
+        return
+    await callback.answer(text)
+    await send_next_candidate(
+        callback.bot, callback.from_user.id, user, app, state=state
+    )
+
+
+@router.message(LoveNoteStates.confirm, F.text == LOVE_NOTE_SEND_LABEL)
+async def handle_love_note_send_label(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    status, text = await _send_love_note_from_state(
+        message.bot, message.chat.id, state, user, app
+    )
+    if status in {"invalid", "error"}:
+        await message.answer(text, reply_markup=discovery_empty_keyboard())
+        return
+    await message.answer(text)
+    await send_next_candidate(
+        message.bot, message.chat.id, user, app, state=state
+    )
+
+
+@router.message(LoveNoteStates.confirm, F.text == LOVE_NOTE_EDIT_LABEL)
+async def handle_love_note_edit_label(
+    message: Message,
+    state: FSMContext,
+) -> None:
+    data = await state.get_data()
+    target_id = data.get("target_id")
+    if not isinstance(target_id, int):
+        await state.clear()
+        await message.answer(
+            "Sesi Love + Note tidak valid. Mulai lagi dari Cari Profil.",
+            reply_markup=discovery_empty_keyboard(),
+        )
+        return
+    await state.set_state(LoveNoteStates.waiting_note)
+    await state.set_data({"target_id": target_id})
+    await _send_love_note_prompt(message.bot, message.chat.id, target_id)
+
+
+@router.message(LoveNoteStates.confirm, F.text == WIZARD_CANCEL_LABEL)
+async def handle_love_note_cancel_label(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    await _cancel_love_note(message.bot, message.chat.id, state, user, app)
 
 
 @router.message(LoveNoteStates.confirm)
@@ -372,7 +558,7 @@ async def handle_love_note_confirm_reminder(
         await state.set_data({})
         await message.answer(
             "Sesi Love + Note tidak valid. Mulai lagi dari Cari Profil.",
-            reply_markup=discovery_nav_keyboard(),
+            reply_markup=discovery_empty_keyboard(),
         )
         return
     await _send_love_note_preview(
@@ -391,15 +577,13 @@ async def handle_block(
     if target_id is None:
         await callback.answer("Tombol tidak valid.", show_alert=True)
         return
-    try:
-        await app.moderation_service.block_user(user.id, target_id)
-    except TelMatchError as exc:
-        await callback.answer(str(exc), show_alert=True)
+    error = await _perform_block(
+        user, app, state, callback.bot, callback.from_user.id, target_id
+    )
+    if error is not None:
+        await callback.answer(error, show_alert=True)
         return
     await callback.answer("Pengguna telah diblokir.", show_alert=True)
-    await send_next_candidate(
-        callback.bot, callback.from_user.id, user, app, state=state
-    )
 
 
 @router.callback_query(F.data.startswith("disc:report:"))
@@ -413,14 +597,181 @@ async def handle_report_start(
     if target_id is None:
         await callback.answer("Tombol tidak valid.", show_alert=True)
         return
-    if target_id == user.id:
-        await callback.answer("Kamu tidak dapat melaporkan diri sendiri.", show_alert=True)
-        return
-    await state.set_state(ReportStates.waiting_category)
-    await state.set_data({"target_id": target_id})
-    await callback.answer()
-    await callback.bot.send_message(
-        callback.from_user.id,
-        report_category_prompt(),
-        reply_markup=report_categories_keyboard(target_id),
+    error = await _start_report(
+        callback.bot, callback.from_user.id, user, target_id, state
     )
+    if error is not None:
+        await callback.answer(error, show_alert=True)
+        return
+    await callback.answer()
+
+
+@router.message(MenuStates.discover, F.text == DISCOVERY_LOVE_LABEL)
+async def handle_discovery_love(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    target_id = _candidate_id_from_data(await state.get_data())
+    if target_id is None:
+        await message.answer(
+            "Profil sudah tidak tersedia. Memuat profil berikutnya.",
+            reply_markup=discovery_empty_keyboard(),
+        )
+        await send_next_candidate(message.bot, message.chat.id, user, app, state=state)
+        return
+    status, text = await _perform_like(
+        message.bot, message.chat.id, user, app, state, target_id
+    )
+    if status == "error":
+        await message.answer(text)
+        return
+    if status == "match":
+        await message.answer(text)
+    elif status == "already_unmatched":
+        await message.answer(text)
+    await send_next_candidate(
+        message.bot, message.chat.id, user, app, state=state
+    )
+
+
+@router.message(MenuStates.discover, F.text == DISCOVERY_PASS_LABEL)
+async def handle_discovery_pass(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    target_id = _candidate_id_from_data(await state.get_data())
+    if target_id is None:
+        await send_next_candidate(message.bot, message.chat.id, user, app, state=state)
+        return
+    error = await _perform_pass(
+        user, app, state, message.bot, message.chat.id, target_id
+    )
+    if error is not None:
+        await message.answer(error)
+
+
+@router.message(MenuStates.discover, F.text == DISCOVERY_NOTE_LABEL)
+async def handle_discovery_note(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    target_id = _candidate_id_from_data(await state.get_data())
+    if target_id is None:
+        await message.answer(
+            "Profil sudah tidak tersedia. Memuat profil berikutnya.",
+            reply_markup=discovery_empty_keyboard(),
+        )
+        await send_next_candidate(message.bot, message.chat.id, user, app, state=state)
+        return
+    if target_id == user.id:
+        await message.answer("Kamu tidak dapat mengirim Love + Note ke dirimu sendiri.")
+        return
+    await state.set_state(LoveNoteStates.waiting_note)
+    await state.set_data({"target_id": target_id})
+    await _send_love_note_prompt(message.bot, message.chat.id, target_id)
+
+
+@router.message(MenuStates.discover, F.text == DISCOVERY_OPTIONS_LABEL)
+async def handle_discovery_options(
+    message: Message,
+    state: FSMContext,
+) -> None:
+    if _candidate_id_from_data(await state.get_data()) is None:
+        await message.answer(
+            "Pilih Cari Profil untuk melihat profil berikutnya.",
+            reply_markup=discovery_empty_keyboard(),
+        )
+        return
+    await message.answer(
+        "Pilih opsi untuk profil ini:",
+        reply_markup=discovery_options_keyboard(),
+    )
+
+
+@router.message(MenuStates.discover, F.text == DISCOVERY_HOME_LABEL)
+async def handle_discovery_home(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    await send_main_menu(message.bot, message.chat.id, app, user, state=state)
+
+
+@router.message(MenuStates.discover, F.text == DISCOVERY_BLOCK_LABEL)
+async def handle_discovery_block(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    target_id = _candidate_id_from_data(await state.get_data())
+    if target_id is None:
+        await send_next_candidate(message.bot, message.chat.id, user, app, state=state)
+        return
+    error = await _perform_block(
+        user, app, state, message.bot, message.chat.id, target_id
+    )
+    if error is not None:
+        await message.answer(error)
+        return
+    await message.answer("Pengguna telah diblokir.")
+
+
+@router.message(MenuStates.discover, F.text == DISCOVERY_REPORT_LABEL)
+async def handle_discovery_report(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    target_id = _candidate_id_from_data(await state.get_data())
+    if target_id is None:
+        await send_next_candidate(message.bot, message.chat.id, user, app, state=state)
+        return
+    error = await _start_report(
+        message.bot, message.chat.id, user, target_id, state
+    )
+    if error is not None:
+        await message.answer(error)
+
+
+@router.message(MenuStates.discover, F.text.in_({
+    DISCOVERY_FILTER_LABEL,
+    DISCOVERY_FILTER_EMPTY_LABEL,
+}))
+async def handle_discovery_filter(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    from app.bot.handlers.filters import send_filters_summary
+
+    await send_filters_summary(message.bot, message.chat.id, user, app, state=state)
+
+
+@router.message(MenuStates.discover, F.text == DISCOVERY_BACK_LABEL)
+async def handle_discovery_back(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    target_id = _candidate_id_from_data(await state.get_data())
+    if target_id is None:
+        await send_next_candidate(message.bot, message.chat.id, user, app, state=state)
+        return
+    try:
+        await _render_candidate(
+            message.bot, message.chat.id, target_id, app, state
+        )
+    except TelMatchError as exc:
+        await message.answer(escape(str(exc)))
+        await send_next_candidate(message.bot, message.chat.id, user, app, state=state)

@@ -97,14 +97,45 @@ class TestPhase2Navigation:
         assert keyboard.keyboard[-1][0].text == "Menu Utama"
 
     @pytest.mark.asyncio
-    async def test_profile_keyboard_has_menu_utama(self) -> None:
-        """Test that profile keyboard includes Menu Utama button."""
+    async def test_profile_keyboard_uses_compact_numeric_actions(self) -> None:
+        """Profile view uses a single compact row of numeric actions."""
         from app.bot.keyboards.common import profile_keyboard
 
         keyboard = profile_keyboard()
-        keyboard_rows = keyboard.keyboard
-        # Menu Utama is in row 4, column 1 (ReplyKeyboardMarkup structure)
-        assert "Menu Utama" in keyboard_rows[4][1].text
+        assert isinstance(keyboard, ReplyKeyboardMarkup)
+        assert [
+            [button.text for button in row] for row in keyboard.keyboard
+        ] == [["1", "2", "3"]]
+
+    @pytest.mark.asyncio
+    async def test_settings_keyboard_uses_compact_numeric_actions(self) -> None:
+        from app.bot.keyboards.discovery import settings_keyboard
+
+        keyboard = settings_keyboard(discovery_enabled=True)
+        assert isinstance(keyboard, ReplyKeyboardMarkup)
+        assert [
+            [button.text for button in row] for row in keyboard.keyboard
+        ] == [["1", "2", "3"]]
+
+    @pytest.mark.asyncio
+    async def test_discovery_result_has_no_redundant_navigation_message(self) -> None:
+        from app.bot.keyboards.common import match_detail_nav_keyboard
+
+        keyboard = match_detail_nav_keyboard()
+        assert isinstance(keyboard, ReplyKeyboardMarkup)
+        assert [
+            [button.text for button in row] for row in keyboard.keyboard
+        ] == [["Kembali ke Daftar", "Menu Utama"]]
+
+    @pytest.mark.asyncio
+    async def test_admin_menu_is_compact_reply_keyboard(self) -> None:
+        from app.admin_bot.keyboards import admin_reply_keyboard
+
+        keyboard = admin_reply_keyboard()
+        assert isinstance(keyboard, ReplyKeyboardMarkup)
+        assert [
+            [button.text for button in row] for row in keyboard.keyboard
+        ] == [["1", "2", "3"], ["4", "5", "Logout Admin"]]
 
     @pytest.mark.asyncio
     async def test_matches_blocks_and_report_keyboards_use_numeric_replies(self) -> None:

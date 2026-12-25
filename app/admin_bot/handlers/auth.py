@@ -9,6 +9,9 @@ from aiogram.types import CallbackQuery, Message
 
 from app.admin_bot.auth import AdminAuthError, AdminAuthService
 from app.admin_bot.handlers.menu import send_admin_menu
+from app.admin_bot.keyboards import login_keyboard
+from app.admin_bot.navigation import perform_admin_logout
+from app.bot.keyboards.reply import remove_keyboard
 from app.core.constants import LOGIN_ADMIN_LABEL
 
 router = Router(name="admin_auth")
@@ -34,10 +37,10 @@ async def handle_login_command(
     try:
         await admin_auth.start_login(admin_telegram_id)
     except AdminAuthError as exc:
-        await message.answer(str(exc))
+        await message.answer(str(exc), reply_markup=login_keyboard())
         return
     await state.clear()
-    await message.answer(_LOGIN_PROMPT)
+    await message.answer(_LOGIN_PROMPT, reply_markup=remove_keyboard())
 
 
 @router.message(Command("logout"))
@@ -47,11 +50,8 @@ async def handle_logout_command(
     admin_telegram_id: int,
     admin_auth: AdminAuthService,
 ) -> None:
-    await admin_auth.logout(admin_telegram_id)
-    await state.clear()
-    await message.answer(
-        "Logout berhasil. Sesi admin telah diakhiri.\n\n"
-        "Kirim /login untuk masuk kembali."
+    await perform_admin_logout(
+        message.bot, message.chat.id, admin_telegram_id, admin_auth, state
     )
 
 
@@ -68,10 +68,10 @@ async def handle_login_admin_text(
     try:
         await admin_auth.start_login(admin_telegram_id)
     except AdminAuthError as exc:
-        await message.answer(str(exc))
+        await message.answer(str(exc), reply_markup=login_keyboard())
         return
     await state.clear()
-    await message.answer(_LOGIN_PROMPT)
+    await message.answer(_LOGIN_PROMPT, reply_markup=remove_keyboard())
 
 
 @router.callback_query(F.data == "adm:logout")
@@ -81,11 +81,7 @@ async def handle_logout_callback(
     admin_telegram_id: int,
     admin_auth: AdminAuthService,
 ) -> None:
-    await admin_auth.logout(admin_telegram_id)
-    await state.clear()
     await callback.answer("Logout berhasil.")
-    await callback.bot.send_message(
-        callback.from_user.id,
-        "Logout berhasil. Sesi admin telah diakhiri.\n\n"
-        "Kirim /login untuk masuk kembali.",
+    await perform_admin_logout(
+        callback.bot, callback.from_user.id, admin_telegram_id, admin_auth, state
     )

@@ -4,28 +4,40 @@ from __future__ import annotations
 
 from aiogram import Bot, F, Router
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery
+from aiogram.types import CallbackQuery, Message
 
 from app.bot.container import AppServices
 from app.bot.keyboards.discovery import delete_account_confirm_keyboard, settings_keyboard
-from app.bot.keyboards.reply import post_delete_keyboard
+from app.bot.keyboards.reply import post_delete_keyboard, remove_keyboard
+from app.bot.states.registration import MenuStates
+from app.bot.utils.navigation import send_main_menu
 from app.core.exceptions import TelMatchError
 from app.database.models import User
 
 router = Router(name="settings")
 
 
-async def show_settings(bot: Bot, chat_id: int, user: User, app: AppServices) -> None:
+async def show_settings(
+    bot: Bot,
+    chat_id: int,
+    user: User,
+    app: AppServices,
+    *,
+    state: FSMContext,
+) -> None:
+    await state.set_state(MenuStates.settings)
+    await state.set_data({})
     status_text = "Aktif" if user.discovery_enabled else "Nonaktif"
+    toggle_label = "Sembunyikan" if user.discovery_enabled else "Tampilkan"
     await bot.send_message(
         chat_id,
         "<b>Pengaturan</b>\n\n"
         f"Visibilitas discovery: <b>{status_text}</b>\n\n"
-        "Saat discovery dinonaktifkan, profil kamu tidak muncul di discovery dan "
-        "tidak menerima like baru. Profil tetap tersimpan dan bisa diaktifkan kembali.\n\n"
-        "Username Telegram ditampilkan otomatis hanya ke pasangan match yang aktif. "
-        "Email, nomor telepon, dan Telegram ID tidak pernah ditampilkan ke pengguna lain. "
-        "Unmatch atau Blokir langsung menyembunyikan kontak tersebut.",
+        f"1. {toggle_label} di Discovery\n"
+        "2. Hapus Akun\n"
+        "3. Menu Utama\n\n"
+        "Saat discovery nonaktif, profilmu tidak muncul dan tidak menerima like baru. "
+        "Username Telegram hanya terlihat oleh pasangan match aktif.",
         reply_markup=settings_keyboard(discovery_enabled=user.discovery_enabled),
     )
 
@@ -36,11 +48,15 @@ async def handle_settings_menu(
 ) -> None:
     await state.clear()
     await callback.answer()
-    await show_settings(callback.bot, callback.from_user.id, user, app)
+    await show_settings(
+        callback.bot, callback.from_user.id, user, app, state=state
+    )
 
 
 @router.callback_query(F.data == "settings:toggle_discovery")
-async def handle_toggle_discovery(callback: CallbackQuery, user: User, app: AppServices) -> None:
+async def handle_toggle_discovery(
+    callback: CallbackQuery, state: FSMContext, user: User, app: AppServices
+) -> None:
     try:
         updated = await app.profile_service.set_discovery_enabled(
             user.id, not user.discovery_enabled
@@ -49,18 +65,29 @@ async def handle_toggle_discovery(callback: CallbackQuery, user: User, app: AppS
         await callback.answer(str(exc), show_alert=True)
         return
     await callback.answer("Pengaturan disimpan.")
-    await show_settings(callback.bot, callback.from_user.id, updated, app)
+    await show_settings(
+        callback.bot, callback.from_user.id, updated, app, state=state
+    )
+
+
+async def _send_delete_confirmation(bot: Bot, chat_id: int) -> None:
+    await bot.send_message(
+        chat_id,
+        "Hapus akun? Semua data profil, pengajuan verifikasi Campus Outfit, like, match, "
+        "blokir, dan laporan milik akun ini akan dihapus permanen.",
+        reply_markup=remove_keyboard(),
+    )
+    await bot.send_message(
+        chat_id,
+        "Pilih <b>Ya, Hapus Akun</b> untuk melanjutkan atau <b>Batal</b>.",
+        reply_markup=delete_account_confirm_keyboard(),
+    )
 
 
 @router.callback_query(F.data == "settings:delete_ask")
 async def handle_delete_ask(callback: CallbackQuery) -> None:
     await callback.answer()
-    await callback.bot.send_message(
-        callback.from_user.id,
-        "Hapus akun? Semua data profil, pengajuan verifikasi Campus Outfit, like, match, "
-        "blokir, dan laporan milik akun ini akan dihapus permanen.",
-        reply_markup=delete_account_confirm_keyboard(),
-    )
+    await _send_delete_confirmation(callback.bot, callback.from_user.id)
 
 
 @router.callback_query(F.data == "settings:delete_confirm")
@@ -82,3 +109,48 @@ async def handle_delete_confirm(
         "Kamu juga dapat memulai kapan saja dengan /start.",
         reply_markup=post_delete_keyboard(),
     )
+
+
+async def _toggle_discovery(
+    bot: Bot,
+    chat_id: int,
+    user: User,
+    app: AppServices,
+    state: FSMContext,
+) -> None:
+    try:
+        updated = await app.profile_service.set_discovery_enabled(
+            user.id, not user.discovery_enabled
+        )
+    except TelMatchError:
+        await bot.send_message(chat_id, "Pengaturan gagal disimpan. Coba lagi.")
+        return
+    await show_settings(bot, chat_id, updated, app, state=state)
+
+
+@router.message(MenuStates.settings, F.text == "1")
+async def handle_settings_toggle_number(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    await _toggle_discovery(message.bot, message.chat.id, user, app, state)
+
+
+@router.message(MenuStates.settings, F.text == "2")
+async def handle_settings_delete_number(
+    message: Message,
+    state: FSMContext,
+) -> None:
+    await _send_delete_confirmation(message.bot, message.chat.id)
+
+
+@router.message(MenuStates.settings, F.text == "3")
+async def handle_settings_menu_number(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    await send_main_menu(message.bot, message.chat.id, app, user, state=state)

@@ -18,8 +18,11 @@ from aiogram.methods.base import TelegramMethod
 from aiogram.types import (
     CallbackQuery,
     Chat,
+    InlineKeyboardMarkup,
     Message,
     PhotoSize,
+    ReplyKeyboardMarkup,
+    ReplyKeyboardRemove,
     Update,
 )
 from aiogram.types import User as TgUser
@@ -398,11 +401,40 @@ async def test_admin_bot_report_users_and_activity_flows(
     await admin_harness.click(
         ADMIN_TELEGRAM_ID, f"adm:rep:act:suspend:open:0:{report_id}"
     )
+    confirmation = admin_harness.last_admin_text()
+    assert "Konfirmasi Suspend" in confirmation
+    assert "Bob Functional" in confirmation
+    assert admin_harness.last_admin_answer() == ""
+    assert admin_harness.notifier_session.sent_messages == []
+
+    await admin_harness.click(
+        ADMIN_TELEGRAM_ID, f"adm:rep:view:open:0:{report_id}"
+    )
+    assert f"Laporan #{report_id}" in admin_harness.last_admin_text()
+    assert admin_harness.notifier_session.sent_messages == []
+    async with database.session_factory() as session:
+        report = await session.get(Report, report_id)
+    assert report is not None and report.status == "open"
+
+    await admin_harness.click(
+        ADMIN_TELEGRAM_ID, f"adm:rep:confirm:suspend:open:0:{report_id}"
+    )
+    assert "Konfirmasi Suspend" in admin_harness.last_admin_text()
+    await admin_harness.click(
+        ADMIN_TELEGRAM_ID, f"adm:rep:do:suspend:open:0:{report_id}"
+    )
     assert "ditangguhkan" in admin_harness.last_notification_text()
     assert "Ditindak" in admin_harness.last_admin_text()
     async with database.session_factory() as session:
         report = await session.get(Report, report_id)
     assert report is not None and report.status == "actioned"
+
+    notification_count = len(admin_harness.notifier_session.sent_messages)
+    await admin_harness.click(
+        ADMIN_TELEGRAM_ID, f"adm:rep:do:suspend:open:0:{report_id}"
+    )
+    assert "sudah ditinjau" in admin_harness.last_admin_answer()
+    assert len(admin_harness.notifier_session.sent_messages) == notification_count
 
     await admin_harness.click(ADMIN_TELEGRAM_ID, "adm:usr:menu")
     await admin_harness.click(ADMIN_TELEGRAM_ID, "adm:usr:search")
@@ -489,6 +521,11 @@ async def test_admin_bot_requires_login_logout_and_deletes_password_message(
 
     await admin_harness.send_text(ADMIN_TELEGRAM_ID, "/logout")
     assert "Logout berhasil" in admin_harness.last_admin_text()
+    logout_markup = admin_harness.admin_session.sent_messages[-1].reply_markup
+    assert isinstance(logout_markup, ReplyKeyboardMarkup)
+    assert [
+        button.text for row in logout_markup.keyboard for button in row
+    ] == ["Login Admin"]
     await admin_harness.send_text(ADMIN_TELEGRAM_ID, "/menu")
     assert "Kirim /login" in admin_harness.last_admin_text()
 
@@ -496,19 +533,24 @@ async def test_admin_bot_requires_login_logout_and_deletes_password_message(
 async def test_admin_bot_logout_button_ends_only_current_session(
     admin_harness: AdminHarness,
 ) -> None:
+    from aiogram.types import ReplyKeyboardMarkup
+
     from app.admin_bot.keyboards import main_menu_keyboard
 
     keyboard = main_menu_keyboard()
-    buttons = [button for row in keyboard.inline_keyboard for button in row]
-    logout_button = next(button for button in buttons if button.text == "Logout Admin")
-    assert logout_button.callback_data == "adm:logout"
+    assert isinstance(keyboard, ReplyKeyboardMarkup)
+    assert keyboard.keyboard[-1][-1].text == "Logout Admin"
 
     await admin_harness.login()
     admin_harness.clear()
-    await admin_harness.click(ADMIN_TELEGRAM_ID, "adm:logout")
-    assert admin_harness.last_admin_answer() == "Logout berhasil."
+    await admin_harness.send_text(ADMIN_TELEGRAM_ID, "Logout Admin")
     assert "Logout berhasil" in admin_harness.last_admin_text()
     assert "Kirim /login" in admin_harness.last_admin_text()
+    logout_markup = admin_harness.admin_session.sent_messages[-1].reply_markup
+    assert isinstance(logout_markup, ReplyKeyboardMarkup)
+    assert [
+        button.text for row in logout_markup.keyboard for button in row
+    ] == ["Login Admin"]
 
     admin_harness.clear()
     await admin_harness.click(ADMIN_TELEGRAM_ID, "adm:dashboard")
@@ -601,9 +643,132 @@ async def test_admin_login_admin_replykeyboard_starts_login(admin_harness: Admin
         for request in admin_harness.admin_session.requests
     )
 
-    # Menu setelah login menggunakan ReplyKeyboard navigasi.
+    # Menu setelah login menggunakan ReplyKeyboard numerik ringkas.
     menu_markup = admin_harness.admin_session.sent_messages[-1].reply_markup
     assert isinstance(menu_markup, ReplyKeyboardMarkup)
     menu_labels = [button.text for row in menu_markup.keyboard for button in row]
-    assert "Dashboard" in menu_labels
-    assert "Logout Admin" in menu_labels
+    assert menu_labels == ["1", "2", "3", "4", "5", "Logout Admin"]
+
+
+async def test_admin_input_prompts_hide_keyboard_and_keep_state_scoped(
+    admin_harness: AdminHarness,
+    make_user,
+    database,
+) -> None:
+    pending = await make_user(
+        7401,
+        name="Prompt Pending",
+        verify=False,
+        pending_verification=True,
+        create_profile=False,
+    )
+    async with database.session_factory() as session:
+        row = await VerificationRepository(session).get_pending_for_user(pending.id)
+    assert row is not None
+    verification_id = row.id
+
+    await admin_harness.login()
+    await admin_harness.click(
+        ADMIN_TELEGRAM_ID, f"adm:vfy:no:{verification_id}:0"
+    )
+    messages = admin_harness.admin_session.sent_messages
+    assert any(
+        isinstance(message.reply_markup, ReplyKeyboardRemove)
+        for message in messages
+    )
+    prompt = messages[-1]
+    assert isinstance(prompt.reply_markup, InlineKeyboardMarkup)
+    assert [
+        button.text
+        for row_buttons in prompt.reply_markup.inline_keyboard
+        for button in row_buttons
+    ] == ["Batal"]
+
+    await admin_harness.click(ADMIN_TELEGRAM_ID, "adm:vfy:list:0")
+    restored = any(
+        isinstance(message.reply_markup, ReplyKeyboardMarkup)
+        and [
+            button.text
+            for row_buttons in message.reply_markup.keyboard
+            for button in row_buttons
+        ]
+        == ["1", "2", "3", "4", "5", "Logout Admin"]
+        for message in admin_harness.admin_session.sent_messages
+    )
+    assert restored
+    assert any(
+        "Penolakan dibatalkan" in (message.text or "")
+        for message in admin_harness.admin_session.sent_messages
+    )
+    async with database.session_factory() as session:
+        row = await VerificationRepository(session).get_by_id(verification_id)
+    assert row is not None and row.status == "PENDING_REVIEW"
+
+    admin_harness.clear()
+    await admin_harness.click(
+        ADMIN_TELEGRAM_ID, f"adm:vfy:no:{verification_id}:0"
+    )
+    await admin_harness.send_text(ADMIN_TELEGRAM_ID, "Dashboard")
+    assert "ditolak" in admin_harness.last_notification_text()
+    assert "Dashboard" in admin_harness.last_notification_text()
+    assert all(
+        "Dashboard TelMatch" not in (message.text or "")
+        for message in admin_harness.admin_session.sent_messages
+    )
+    async with database.session_factory() as session:
+        row = await VerificationRepository(session).get_by_id(verification_id)
+    assert row is not None
+    assert row.status == "REJECTED"
+    assert row.rejection_reason == "Dashboard"
+
+    admin_harness.clear()
+    await admin_harness.click(ADMIN_TELEGRAM_ID, "adm:usr:search")
+    messages = admin_harness.admin_session.sent_messages
+    assert any(
+        isinstance(message.reply_markup, ReplyKeyboardRemove)
+        for message in messages
+    )
+    search_prompt = messages[-1]
+    assert isinstance(search_prompt.reply_markup, InlineKeyboardMarkup)
+    assert search_prompt.reply_markup.inline_keyboard[0][0].text == "Batal"
+
+    admin_harness.clear()
+    await admin_harness.send_text(ADMIN_TELEGRAM_ID, "Dashboard")
+    sent = admin_harness.admin_session.sent_messages
+    assert any(
+        "Hasil pencarian: Dashboard" in (message.text or "")
+        for message in sent
+    )
+    assert all(
+        "Total pengguna terdaftar" not in (message.text or "")
+        for message in sent
+    )
+    assert any(
+        isinstance(message.reply_markup, ReplyKeyboardMarkup)
+        and [
+            button.text
+            for row_buttons in message.reply_markup.keyboard
+            for button in row_buttons
+        ]
+        == ["1", "2", "3", "4", "5", "Logout Admin"]
+        for message in sent
+    )
+
+    admin_harness.clear()
+    await admin_harness.click(ADMIN_TELEGRAM_ID, "adm:usr:search")
+    await admin_harness.click(ADMIN_TELEGRAM_ID, "adm:usr:menu")
+    sent = admin_harness.admin_session.sent_messages
+    assert any(
+        "Pencarian dibatalkan" in (message.text or "")
+        for message in sent
+    )
+    assert any(
+        isinstance(message.reply_markup, ReplyKeyboardMarkup)
+        and [
+            button.text
+            for row_buttons in message.reply_markup.keyboard
+            for button in row_buttons
+        ]
+        == ["1", "2", "3", "4", "5", "Logout Admin"]
+        for message in sent
+    )

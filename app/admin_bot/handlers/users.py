@@ -10,15 +10,19 @@ from aiogram.types import CallbackQuery, Message
 
 from app.admin_bot.formatting import format_datetime, safe
 from app.admin_bot.keyboards import (
+    admin_reply_keyboard,
     cancel_keyboard,
-    main_menu_keyboard,
     user_confirm_keyboard,
     user_detail_keyboard,
     user_menu_keyboard,
     user_results_keyboard,
 )
-from app.admin_bot.navigation import replace_callback_screen, send_screen
-from app.admin_bot.states import AdminUserStates
+from app.admin_bot.navigation import (
+    hide_reply_keyboard,
+    replace_callback_screen,
+    send_screen,
+)
+from app.admin_bot.states import AdminMenuStates, AdminUserStates
 from app.bot.container import AppServices
 from app.bot.utils.formatting import (
     account_status_label,
@@ -40,6 +44,11 @@ _ACTION_LABELS = {
     "ban": "Ban",
     "restore": "Pulihkan",
 }
+
+
+async def _set_main(state: FSMContext) -> None:
+    await state.set_state(AdminMenuStates.main)
+    await state.set_data({})
 
 
 def _parse_id(value: str) -> int | None:
@@ -170,7 +179,15 @@ async def handle_user_menu(
     state: FSMContext,
     admin_telegram_id: int,
 ) -> None:
-    await state.clear()
+    previous_state = await state.get_state()
+    await _set_main(state)
+    if previous_state == AdminUserStates.waiting_search.state:
+        await send_screen(
+            callback.bot,
+            callback.from_user.id,
+            "Pencarian dibatalkan. Menu admin aktif kembali.",
+            admin_reply_keyboard(),
+        )
     await callback.answer()
     await replace_callback_screen(
         callback,
@@ -188,6 +205,7 @@ async def handle_user_search_prompt(
 ) -> None:
     await state.set_state(AdminUserStates.waiting_search)
     await callback.answer()
+    await hide_reply_keyboard(callback.bot, callback.from_user.id)
     await replace_callback_screen(
         callback,
         "Kirim Telegram ID (angka) atau nama profil yang ingin dicari.",
@@ -226,7 +244,11 @@ async def handle_user_search_query(
             reply_markup=cancel_keyboard("adm:usr:menu"),
         )
         return
-    await state.clear()
+    await _set_main(state)
+    await message.answer(
+        "Pencarian selesai. Menu admin aktif kembali.",
+        reply_markup=admin_reply_keyboard(),
+    )
     await send_screen(
         message.bot,
         message.chat.id,
@@ -242,7 +264,6 @@ async def handle_user_view(
     app: AppServices,
     admin_telegram_id: int,
 ) -> None:
-    await state.clear()
     parts = (callback.data or "").split(":")
     if len(parts) != 4:
         await callback.answer("Tombol tidak valid.", show_alert=True)
@@ -251,6 +272,7 @@ async def handle_user_view(
     if target_id is None:
         await callback.answer("Tombol tidak valid.", show_alert=True)
         return
+    await _set_main(state)
     await _render_user_detail(callback, app, admin_telegram_id, target_id)
 
 
@@ -261,7 +283,6 @@ async def handle_user_action_confirm(
     app: AppServices,
     admin_telegram_id: int,
 ) -> None:
-    await state.clear()
     parts = (callback.data or "").split(":")
     if len(parts) != 5:
         await callback.answer("Tombol tidak valid.", show_alert=True)
@@ -271,6 +292,7 @@ async def handle_user_action_confirm(
     if action not in _ACTION_LABELS or target_id is None:
         await callback.answer("Tombol tidak valid.", show_alert=True)
         return
+    await _set_main(state)
     try:
         detail = await app.admin_service.get_user_detail(
             admin_telegram_id, target_id
@@ -313,7 +335,6 @@ async def handle_user_action_do(
     admin_telegram_id: int,
     notifier_bot: Bot,
 ) -> None:
-    await state.clear()
     parts = (callback.data or "").split(":")
     if len(parts) != 5:
         await callback.answer("Tombol tidak valid.", show_alert=True)
@@ -323,6 +344,7 @@ async def handle_user_action_do(
     if action not in _ACTION_LABELS or target_id is None:
         await callback.answer("Tombol tidak valid.", show_alert=True)
         return
+    await _set_main(state)
     try:
         if action == "suspend":
             result = await app.admin_service.suspend_user(
@@ -354,7 +376,7 @@ async def handle_user_action_do(
         await replace_callback_screen(
             callback,
             "Status akun disimpan, tetapi detail pengguna gagal dimuat ulang.",
-            main_menu_keyboard(),
+            admin_reply_keyboard(),
         )
         return
     await replace_callback_screen(

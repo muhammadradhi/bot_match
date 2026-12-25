@@ -488,7 +488,12 @@ async def reset_functional_state(request: pytest.FixtureRequest) -> Any:
     if "functional" not in request.node.path.parts:
         yield
         return
-    request.getfixturevalue("database")
+    db = Database(TEST_DATABASE_URL)
+    async with db.engine.begin() as conn:
+        await conn.execute(
+            text("TRUNCATE users, admin_audit_logs RESTART IDENTITY CASCADE")
+        )
+    await db.dispose()
     harness = request.getfixturevalue("harness")
     harness.clear()
     memory = getattr(harness.dispatcher.storage, "storage", None)

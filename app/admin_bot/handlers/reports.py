@@ -10,11 +10,13 @@ from aiogram.types import CallbackQuery
 
 from app.admin_bot.formatting import format_datetime, safe
 from app.admin_bot.keyboards import (
-    back_menu_keyboard,
+    admin_reply_keyboard,
+    report_confirm_keyboard,
     report_detail_keyboard,
     report_list_keyboard,
 )
 from app.admin_bot.navigation import replace_callback_screen
+from app.admin_bot.states import AdminMenuStates
 from app.bot.container import AppServices
 from app.bot.utils.formatting import (
     account_status_label,
@@ -30,6 +32,11 @@ router = Router(name="admin_reports")
 
 _PAGE_SIZE = 5
 _VALID_STATUSES = {status.value for status in ReportStatus}
+
+
+async def _set_main(state: FSMContext) -> None:
+    await state.set_state(AdminMenuStates.main)
+    await state.set_data({})
 
 
 def _parse_part(value: str) -> int | None:
@@ -135,7 +142,6 @@ async def handle_report_list(
     app: AppServices,
     admin_telegram_id: int,
 ) -> None:
-    await state.clear()
     parts = (callback.data or "").split(":")
     if len(parts) != 5:
         await callback.answer("Tombol tidak valid.", show_alert=True)
@@ -145,6 +151,7 @@ async def handle_report_list(
     if status not in _VALID_STATUSES or page is None:
         await callback.answer("Tombol tidak valid.", show_alert=True)
         return
+    await _set_main(state)
     try:
         text, keyboard = await _reports_payload(
             app, admin_telegram_id, status, page
@@ -163,7 +170,6 @@ async def handle_report_view(
     app: AppServices,
     admin_telegram_id: int,
 ) -> None:
-    await state.clear()
     parts = (callback.data or "").split(":")
     if len(parts) != 6:
         await callback.answer("Tombol tidak valid.", show_alert=True)
@@ -174,6 +180,7 @@ async def handle_report_view(
     if status not in _VALID_STATUSES or page is None or report_id is None:
         await callback.answer("Tombol tidak valid.", show_alert=True)
         return
+    await _set_main(state)
     try:
         report = await app.admin_service.get_report_detail(
             admin_telegram_id, report_id
@@ -203,31 +210,59 @@ def _moderation_notification(action: str) -> str | None:
     return None
 
 
-@router.callback_query(F.data.startswith("adm:rep:act:"))
-async def handle_report_action(
+async def _send_report_confirmation(
+    callback: CallbackQuery,
+    app: AppServices,
+    admin_telegram_id: int,
+    *,
+    action: str,
+    status: str,
+    page: int,
+    report_id: int,
+) -> None:
+    try:
+        report = await app.admin_service.get_report_detail(
+            admin_telegram_id, report_id
+        )
+    except TelMatchError as exc:
+        await callback.answer(str(exc), show_alert=True)
+        return
+    label = "Suspend" if action == "suspend" else "Ban"
+    reported_name = escape(report.reported_name or "-", quote=False)
+    account_status = escape(
+        account_status_label(report.reported_account_status), quote=False
+    )
+    text = (
+        f"<b>Konfirmasi {label}</b>\n\n"
+        f"Laporan #{report.report_id}\n"
+        f"Dilaporkan: {reported_name} "
+        f"(<code>{report.reported_telegram_id}</code>)\n"
+        f"Status akun: {account_status}\n\n"
+        f"Terapkan {label} pada akun ini?"
+    )
+    await callback.answer()
+    await replace_callback_screen(
+        callback,
+        text,
+        report_confirm_keyboard(
+            action, status=status, page=page, report_id=report_id
+        ),
+    )
+
+
+async def _execute_report_action(
     callback: CallbackQuery,
     state: FSMContext,
     app: AppServices,
     admin_telegram_id: int,
     notifier_bot: Bot,
+    *,
+    action: str,
+    status: str,
+    page: int,
+    report_id: int,
 ) -> None:
-    await state.clear()
-    parts = (callback.data or "").split(":")
-    if len(parts) != 7:
-        await callback.answer("Tombol tidak valid.", show_alert=True)
-        return
-    action = parts[3]
-    status = parts[4]
-    page = _parse_part(parts[5])
-    report_id = _parse_id(parts[6])
-    if (
-        action not in {"dismiss", "suspend", "ban"}
-        or status not in _VALID_STATUSES
-        or page is None
-        or report_id is None
-    ):
-        await callback.answer("Tombol tidak valid.", show_alert=True)
-        return
+    await _set_main(state)
     try:
         result = await app.admin_service.review_report(
             admin_telegram_id, report_id, action  # type: ignore[arg-type]
@@ -251,11 +286,132 @@ async def handle_report_action(
         await replace_callback_screen(
             callback,
             "Tindakan disimpan, tetapi detail laporan gagal dimuat ulang.",
-            back_menu_keyboard(),
+            admin_reply_keyboard(),
         )
         return
     await replace_callback_screen(
         callback,
         _report_detail_text(report),
         report_detail_keyboard(report.report_id, status=report.status, page=page),
+    )
+
+
+@router.callback_query(F.data.startswith("adm:rep:confirm:"))
+async def handle_report_action_confirm(
+    callback: CallbackQuery,
+    state: FSMContext,
+    app: AppServices,
+    admin_telegram_id: int,
+) -> None:
+    parts = (callback.data or "").split(":")
+    if len(parts) != 7:
+        await callback.answer("Tombol tidak valid.", show_alert=True)
+        return
+    action = parts[3]
+    status = parts[4]
+    page = _parse_part(parts[5])
+    report_id = _parse_id(parts[6])
+    if (
+        action not in {"suspend", "ban"}
+        or status not in _VALID_STATUSES
+        or page is None
+        or report_id is None
+    ):
+        await callback.answer("Tombol tidak valid.", show_alert=True)
+        return
+    await _set_main(state)
+    await _send_report_confirmation(
+        callback,
+        app,
+        admin_telegram_id,
+        action=action,
+        status=status,
+        page=page,
+        report_id=report_id,
+    )
+
+
+@router.callback_query(F.data.startswith("adm:rep:act:"))
+async def handle_report_action(
+    callback: CallbackQuery,
+    state: FSMContext,
+    app: AppServices,
+    admin_telegram_id: int,
+    notifier_bot: Bot,
+) -> None:
+    parts = (callback.data or "").split(":")
+    if len(parts) != 7:
+        await callback.answer("Tombol tidak valid.", show_alert=True)
+        return
+    action = parts[3]
+    status = parts[4]
+    page = _parse_part(parts[5])
+    report_id = _parse_id(parts[6])
+    if (
+        action not in {"dismiss", "suspend", "ban"}
+        or status not in _VALID_STATUSES
+        or page is None
+        or report_id is None
+    ):
+        await callback.answer("Tombol tidak valid.", show_alert=True)
+        return
+    await _set_main(state)
+    if action in {"suspend", "ban"}:
+        await _send_report_confirmation(
+            callback,
+            app,
+            admin_telegram_id,
+            action=action,
+            status=status,
+            page=page,
+            report_id=report_id,
+        )
+        return
+    await _execute_report_action(
+        callback,
+        state,
+        app,
+        admin_telegram_id,
+        notifier_bot,
+        action=action,
+        status=status,
+        page=page,
+        report_id=report_id,
+    )
+
+
+@router.callback_query(F.data.startswith("adm:rep:do:"))
+async def handle_report_action_do(
+    callback: CallbackQuery,
+    state: FSMContext,
+    app: AppServices,
+    admin_telegram_id: int,
+    notifier_bot: Bot,
+) -> None:
+    parts = (callback.data or "").split(":")
+    if len(parts) != 7:
+        await callback.answer("Tombol tidak valid.", show_alert=True)
+        return
+    action = parts[3]
+    status = parts[4]
+    page = _parse_part(parts[5])
+    report_id = _parse_id(parts[6])
+    if (
+        action not in {"suspend", "ban"}
+        or status not in _VALID_STATUSES
+        or page is None
+        or report_id is None
+    ):
+        await callback.answer("Tombol tidak valid.", show_alert=True)
+        return
+    await _execute_report_action(
+        callback,
+        state,
+        app,
+        admin_telegram_id,
+        notifier_bot,
+        action=action,
+        status=status,
+        page=page,
+        report_id=report_id,
     )

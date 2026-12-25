@@ -9,7 +9,23 @@ from aiogram.types import (
     ReplyKeyboardMarkup,
 )
 
-from app.core.constants import REPORT_CATEGORY_LABELS
+from app.core.constants import (
+    DISCOVERY_BACK_LABEL,
+    DISCOVERY_BLOCK_LABEL,
+    DISCOVERY_FILTER_EMPTY_LABEL,
+    DISCOVERY_FILTER_LABEL,
+    DISCOVERY_HOME_LABEL,
+    DISCOVERY_LOVE_LABEL,
+    DISCOVERY_NOTE_LABEL,
+    DISCOVERY_OPTIONS_LABEL,
+    DISCOVERY_PASS_LABEL,
+    DISCOVERY_REPORT_LABEL,
+    LOVE_NOTE_EDIT_LABEL,
+    LOVE_NOTE_SEND_LABEL,
+    MAIN_MENU_LABEL,
+    REPORT_CATEGORY_LABELS,
+    WIZARD_CANCEL_LABEL,
+)
 
 
 def candidate_keyboard(user_id: int) -> InlineKeyboardMarkup:
@@ -30,6 +46,55 @@ def candidate_keyboard(user_id: int) -> InlineKeyboardMarkup:
                 InlineKeyboardButton(text="⚠️ Laporkan", callback_data=f"disc:report:{user_id}"),
             ],
         ]
+    )
+
+
+def discovery_actions_keyboard() -> ReplyKeyboardMarkup:
+    return ReplyKeyboardMarkup(
+        keyboard=[
+            [
+                KeyboardButton(text=DISCOVERY_LOVE_LABEL),
+                KeyboardButton(text=DISCOVERY_PASS_LABEL),
+                KeyboardButton(text=DISCOVERY_NOTE_LABEL),
+                KeyboardButton(text=DISCOVERY_OPTIONS_LABEL),
+                KeyboardButton(text=DISCOVERY_HOME_LABEL),
+            ]
+        ],
+        resize_keyboard=True,
+        one_time_keyboard=False,
+        input_field_placeholder="Pilih aksi profil",
+    )
+
+
+def discovery_options_keyboard() -> ReplyKeyboardMarkup:
+    return ReplyKeyboardMarkup(
+        keyboard=[
+            [
+                KeyboardButton(text=DISCOVERY_BLOCK_LABEL),
+                KeyboardButton(text=DISCOVERY_REPORT_LABEL),
+            ],
+            [
+                KeyboardButton(text=DISCOVERY_FILTER_LABEL),
+                KeyboardButton(text=DISCOVERY_BACK_LABEL),
+            ],
+        ],
+        resize_keyboard=True,
+        one_time_keyboard=False,
+        input_field_placeholder="Pilih opsi profil",
+    )
+
+
+def discovery_empty_keyboard() -> ReplyKeyboardMarkup:
+    return ReplyKeyboardMarkup(
+        keyboard=[
+            [
+                KeyboardButton(text=DISCOVERY_FILTER_EMPTY_LABEL),
+                KeyboardButton(text=MAIN_MENU_LABEL),
+            ]
+        ],
+        resize_keyboard=True,
+        one_time_keyboard=False,
+        input_field_placeholder="Ubah filter atau kembali ke menu",
     )
 
 
@@ -80,6 +145,12 @@ def incoming_likes_list_keyboard(
         )
     if pagination:
         rows.append(pagination)
+    rows.append(
+        [
+            InlineKeyboardButton(text="Cari Profil", callback_data="menu:discover"),
+            InlineKeyboardButton(text="Menu Utama", callback_data="menu:home"),
+        ]
+    )
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -94,49 +165,52 @@ def incoming_like_profile_keyboard(like_id: int, *, page: int) -> InlineKeyboard
                     text="👎 Pass", callback_data=f"likes:pass:{like_id}"
                 ),
             ],
+            [
+                InlineKeyboardButton(
+                    text="Kembali ke Daftar", callback_data=f"likes:page:{page}"
+                ),
+                InlineKeyboardButton(text="Menu Utama", callback_data="menu:home"),
+            ],
         ]
     )
 
 
-def love_note_input_keyboard(target_user_id: int) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
+def love_note_input_keyboard(target_user_id: int | None = None) -> ReplyKeyboardMarkup:
+    return ReplyKeyboardMarkup(
+        keyboard=[[KeyboardButton(text=WIZARD_CANCEL_LABEL)]],
+        resize_keyboard=True,
+        one_time_keyboard=False,
+        input_field_placeholder="Tulis pesan Love + Note",
+    )
+
+
+def love_note_preview_keyboard(target_user_id: int | None = None) -> ReplyKeyboardMarkup:
+    return ReplyKeyboardMarkup(
+        keyboard=[
             [
-                InlineKeyboardButton(
-                    text="Batal", callback_data=f"ln:cancel:{target_user_id}"
-                )
+                KeyboardButton(text=LOVE_NOTE_SEND_LABEL),
+                KeyboardButton(text=LOVE_NOTE_EDIT_LABEL),
+                KeyboardButton(text=WIZARD_CANCEL_LABEL),
             ]
-        ]
+        ],
+        resize_keyboard=True,
+        one_time_keyboard=False,
+        input_field_placeholder="Pilih aksi Love + Note",
     )
 
 
-def love_note_preview_keyboard(target_user_id: int) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
+def settings_keyboard(*, discovery_enabled: bool) -> ReplyKeyboardMarkup:
+    return ReplyKeyboardMarkup(
+        keyboard=[
             [
-                InlineKeyboardButton(
-                    text="💌 Kirim Love + Note", callback_data=f"ln:send:{target_user_id}"
-                )
-            ],
-            [
-                InlineKeyboardButton(
-                    text="✏️ Ubah Pesan", callback_data=f"ln:edit:{target_user_id}"
-                ),
-                InlineKeyboardButton(
-                    text="Batal", callback_data=f"ln:cancel:{target_user_id}"
-                ),
-            ],
-        ]
-    )
-
-
-def settings_keyboard(*, discovery_enabled: bool) -> InlineKeyboardMarkup:
-    toggle_label = "Sembunyikan dari Discovery" if discovery_enabled else "Tampilkan di Discovery"
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [InlineKeyboardButton(text=toggle_label, callback_data="settings:toggle_discovery")],
-            [InlineKeyboardButton(text="Hapus Akun", callback_data="settings:delete_ask")],
-        ]
+                KeyboardButton(text="1"),
+                KeyboardButton(text="2"),
+                KeyboardButton(text="3"),
+            ]
+        ],
+        resize_keyboard=True,
+        one_time_keyboard=False,
+        input_field_placeholder="Pilih menu pengaturan",
     )
 
 
@@ -193,7 +267,7 @@ def match_detail_keyboard(
     status: str,
     chat_url: str | None = None,
     other_username: str | None = None,
-) -> InlineKeyboardMarkup:
+) -> InlineKeyboardMarkup | None:
     rows: list[list[InlineKeyboardButton]] = []
     if status == "active":
         if chat_url:
@@ -213,6 +287,8 @@ def match_detail_keyboard(
                 ),
             ]
         )
+    if not rows:
+        return None
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 

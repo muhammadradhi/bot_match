@@ -110,6 +110,12 @@ async def send_verification_status(
     *,
     include_menu: bool = True,
 ) -> None:
+    if include_menu:
+        await bot.send_message(
+            chat_id=chat_id,
+            text="Memuat status verifikasi.",
+            reply_markup=remove_keyboard(),
+        )
     status_view = await app.verification_service.get_status(user.id)
     if status_view is None or status_view.status is None:
         await bot.send_message(

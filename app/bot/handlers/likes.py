@@ -6,10 +6,10 @@ from html import escape
 
 from aiogram import Bot, F, Router
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery
+from aiogram.types import CallbackQuery, Message
 
 from app.bot.container import AppServices
-from app.bot.keyboards.common import like_profile_nav_keyboard, likes_nav_keyboard
+from app.bot.keyboards.common import likes_nav_keyboard
 from app.bot.keyboards.discovery import (
     incoming_like_profile_keyboard,
     incoming_likes_list_keyboard,
@@ -18,7 +18,7 @@ from app.bot.states.registration import MenuStates
 from app.bot.utils.formatting import profile_caption
 from app.bot.utils.notifications import notify_incoming_like, notify_match, send_profile_photo
 from app.bot.utils.username_gate import has_valid_username, send_username_required
-from app.core.constants import INCOMING_LIKES_PAGE_SIZE
+from app.core.constants import BACK_TO_LIST_LABEL, INCOMING_LIKES_PAGE_SIZE
 from app.core.exceptions import TelMatchError, UsernameRequired
 from app.database.models import User
 from app.modules.profiles.schemas import ProfileInfo
@@ -95,7 +95,7 @@ async def send_incoming_likes_list(
     app: AppServices,
     *,
     page: int = 0,
-    state: FSMContext | None = None,
+    state: FSMContext,
 ) -> None:
     if not has_valid_username(user.telegram_username):
         await send_username_required(bot, chat_id)
@@ -103,18 +103,16 @@ async def send_incoming_likes_list(
     try:
         views, resolved_page, total = await _load_page(user.id, page, app)
     except TelMatchError as exc:
-        if state is not None:
-            await state.set_state(MenuStates.likes)
-            await state.set_data({"page": page})
+        await state.set_state(MenuStates.likes)
+        await state.set_data({"page": page})
         await bot.send_message(
             chat_id,
             escape(str(exc), quote=False),
             reply_markup=likes_nav_keyboard(),
         )
         return
-    if state is not None:
-        await state.set_state(MenuStates.likes)
-        await state.set_data({"page": resolved_page})
+    await state.set_state(MenuStates.likes)
+    await state.set_data({"page": resolved_page})
     if not views:
         await bot.send_message(
             chat_id,
@@ -134,11 +132,6 @@ async def send_incoming_likes_list(
             has_next=has_next,
         ),
     )
-    await bot.send_message(
-        chat_id,
-        "Gunakan tombol navigasi di bawah atau pilih Mau lihat pada daftar.",
-        reply_markup=likes_nav_keyboard(),
-    )
 
 
 async def send_incoming_like_profile(
@@ -149,7 +142,7 @@ async def send_incoming_like_profile(
     page: int,
     app: AppServices,
     *,
-    state: FSMContext | None = None,
+    state: FSMContext,
 ) -> bool:
     try:
         incoming = await app.likes_service.get_incoming_like(user.id, like_id)
@@ -167,20 +160,14 @@ async def send_incoming_like_profile(
         caption += (
             f"\n\n<b>Catatan dari pengirim:</b>\n{escape(note, quote=False)}"
         )
-    if state is not None:
-        await state.set_state(MenuStates.like_profile)
-        await state.set_data({"like_id": like_id, "page": page})
+    await state.set_state(MenuStates.like_profile)
+    await state.set_data({"like_id": like_id, "page": page})
     await send_profile_photo(
         bot,
         chat_id,
         info,
         caption=caption,
         reply_markup=incoming_like_profile_keyboard(like_id, page=page),
-    )
-    await bot.send_message(
-        chat_id,
-        "Gunakan tombol navigasi di bawah atau pilih aksi pada profil.",
-        reply_markup=like_profile_nav_keyboard(),
     )
     return True
 
@@ -210,6 +197,22 @@ async def handle_likes_page(
     await callback.answer()
     await send_incoming_likes_list(
         callback.bot, callback.from_user.id, user, app, page=page, state=state
+    )
+
+
+@router.message(MenuStates.like_profile, F.text == BACK_TO_LIST_LABEL)
+async def handle_like_profile_back(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    data = await state.get_data()
+    page = data.get("page", 0)
+    if not isinstance(page, int) or page < 0:
+        page = 0
+    await send_incoming_likes_list(
+        message.bot, message.chat.id, user, app, page=page, state=state
     )
 
 

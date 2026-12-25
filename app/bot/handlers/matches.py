@@ -12,6 +12,7 @@ from app.bot.container import AppServices
 from app.bot.handlers.discovery import send_next_candidate
 from app.bot.keyboards.common import (
     back_to_menu_keyboard,
+    match_detail_nav_keyboard,
     next_actions_keyboard,
 )
 from app.bot.keyboards.discovery import (
@@ -20,13 +21,17 @@ from app.bot.keyboards.discovery import (
     matches_keyboard,
     unmatch_confirm_keyboard,
 )
-from app.bot.keyboards.reply import remove_keyboard
 from app.bot.states.registration import MenuStates
 from app.bot.utils.formatting import match_caption
 from app.bot.utils.navigation import send_main_menu
 from app.bot.utils.notifications import send_profile_photo
 from app.bot.utils.username_gate import has_valid_username, send_username_required
-from app.core.constants import MAIN_MENU_LABEL, NAV_DISCOVER_LABEL, NAV_LIKES_LABEL
+from app.core.constants import (
+    BACK_TO_LIST_LABEL,
+    MAIN_MENU_LABEL,
+    NAV_DISCOVER_LABEL,
+    NAV_LIKES_LABEL,
+)
 from app.core.exceptions import MatchNotFound, TelMatchError
 from app.database.models import User
 
@@ -39,21 +44,19 @@ async def send_matches_list(
     user: User,
     app: AppServices,
     *,
-    state: FSMContext | None = None,
+    state: FSMContext,
 ) -> None:
     try:
         matches = await app.matching_service.list_matches(user.id)
     except TelMatchError as exc:
-        if state is not None:
-            await state.clear()
+        await state.clear()
         await bot.send_message(
             chat_id, escape(str(exc), quote=False), reply_markup=back_to_menu_keyboard()
         )
         return
     if not matches:
-        if state is not None:
-            await state.set_state(MenuStates.main)
-            await state.set_data({})
+        await state.set_state(MenuStates.matches)
+        await state.set_data({"match_ids": []})
         await bot.send_message(
             chat_id,
             "Belum ada match. Tekan Cari Profil, lalu kirim Love atau Love + Note "
@@ -78,11 +81,10 @@ async def send_matches_list(
             "Unmatch mengakhiri match; Blokir mencegah interaksi di masa depan.",
         ]
     )
-    if state is not None:
-        await state.set_state(MenuStates.matches)
-        await state.set_data(
-            {"match_ids": [match.match_id for match in matches]}
-        )
+    await state.set_state(MenuStates.matches)
+    await state.set_data(
+        {"match_ids": [match.match_id for match in matches]}
+    )
     await bot.send_message(
         chat_id,
         "\n".join(lines),
@@ -117,6 +119,32 @@ async def handle_matches_main_menu(
     )
 
 
+@router.message(MenuStates.matches, F.text.regexp(r"^\d+$"))
+async def handle_matches_number(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    data = await state.get_data()
+    match_ids = data.get("match_ids", [])
+    try:
+        number = int((message.text or "").strip())
+    except ValueError:
+        return
+    if not isinstance(match_ids, list) or not 1 <= number <= len(match_ids):
+        await message.answer(
+            "Pilihan tidak dikenal. Ketik nomor match yang tersedia atau tekan tombol menu."
+        )
+        return
+    match_id = match_ids[number - 1]
+    found = await send_match_detail(
+        message.bot, message.chat.id, user, match_id, app, state=state
+    )
+    if not found:
+        await message.answer("Match tidak ditemukan.")
+
+
 @router.message(MenuStates.matches, F.text == NAV_DISCOVER_LABEL)
 async def handle_matches_discover_label(
     message: Message,
@@ -124,12 +152,11 @@ async def handle_matches_discover_label(
     user: User,
     app: AppServices,
 ) -> None:
-    await state.clear()
     if not has_valid_username(user.telegram_username):
+        await state.clear()
         await send_username_required(message.bot, message.chat.id)
         return
-    await message.answer("Memuat profil...", reply_markup=remove_keyboard())
-    await send_next_candidate(message.bot, message.chat.id, user, app)
+    await send_next_candidate(message.bot, message.chat.id, user, app, state=state)
 
 
 @router.message(MenuStates.matches, F.text == NAV_LIKES_LABEL)
@@ -139,16 +166,15 @@ async def handle_matches_likes_label(
     user: User,
     app: AppServices,
 ) -> None:
-    await state.clear()
     if not has_valid_username(user.telegram_username):
+        await state.clear()
         await send_username_required(message.bot, message.chat.id)
         return
     from app.bot.handlers.likes import send_incoming_likes_list
 
-    await message.answer(
-        "Memuat Likes You...", reply_markup=remove_keyboard()
+    await send_incoming_likes_list(
+        message.bot, message.chat.id, user, app, state=state
     )
-    await send_incoming_likes_list(message.bot, message.chat.id, user, app)
 
 
 def _contact_note(detail) -> str:
@@ -172,12 +198,20 @@ def _contact_note(detail) -> str:
 
 
 async def send_match_detail(
-    bot: Bot, chat_id: int, user: User, match_id: int, app: AppServices
+    bot: Bot,
+    chat_id: int,
+    user: User,
+    match_id: int,
+    app: AppServices,
+    *,
+    state: FSMContext,
 ) -> bool:
     try:
         detail = await app.matching_service.get_match_detail(user.id, match_id)
     except MatchNotFound:
         return False
+    await state.set_state(MenuStates.match_detail)
+    await state.set_data({"match_id": match_id})
     heading = "<b>Profil Match</b>" if detail.status == "active" else "<b>Match Tidak Aktif</b>"
     await send_profile_photo(
         bot,
@@ -195,18 +229,43 @@ async def send_match_detail(
             other_username=detail.other_username,
         ),
     )
+    await bot.send_message(
+        chat_id,
+        "Gunakan tombol di bawah untuk kembali ke daftar match atau menu utama.",
+        reply_markup=match_detail_nav_keyboard(),
+    )
     return True
 
 
+@router.message(MenuStates.match_detail, F.text == BACK_TO_LIST_LABEL)
+async def handle_match_detail_back(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    await send_matches_list(message.bot, message.chat.id, user, app, state=state)
+
+
 @router.callback_query(F.data.startswith("match:view:"))
-async def handle_match_view(callback: CallbackQuery, user: User, app: AppServices) -> None:
+async def handle_match_view(
+    callback: CallbackQuery,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
     try:
         match_id = int((callback.data or "").split(":")[2])
     except (IndexError, ValueError):
         await callback.answer("Tombol tidak valid.", show_alert=True)
         return
     found = await send_match_detail(
-        callback.bot, callback.from_user.id, user, match_id, app
+        callback.bot,
+        callback.from_user.id,
+        user,
+        match_id,
+        app,
+        state=state,
     )
     if not found:
         await callback.answer("Match tidak ditemukan.", show_alert=True)

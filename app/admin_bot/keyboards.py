@@ -16,51 +16,28 @@ from app.modules.moderation.schemas import ReportView
 from app.modules.verification.schemas import PendingCampusOutfitReview
 
 
-def _back_menu_button() -> InlineKeyboardButton:
-    return InlineKeyboardButton(text="Kembali ke Menu", callback_data="adm:menu")
-
-
-def main_menu_keyboard() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(text="1. Dashboard", callback_data="adm:dashboard"),
-                InlineKeyboardButton(
-                    text="2. Verifikasi Campus Outfit", callback_data="adm:vfy:list:0"
-                ),
-            ],
-            [
-                InlineKeyboardButton(text="3. Laporan", callback_data="adm:rep:list:open:0"),
-                InlineKeyboardButton(
-                    text="4. Manajemen Pengguna", callback_data="adm:usr:menu"
-                ),
-            ],
-            [
-                InlineKeyboardButton(
-                    text="5. Aktivitas Admin", callback_data="adm:activity:0"
-                )
-            ],
-            [
-                InlineKeyboardButton(text="Logout Admin", callback_data="adm:logout")
-            ],
-        ]
-    )
-
-
 def admin_reply_keyboard() -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(
         keyboard=[
-            [KeyboardButton(text="Dashboard")],
-            [KeyboardButton(text="Verifikasi Campus Outfit")],
-            [KeyboardButton(text="Laporan")],
-            [KeyboardButton(text="Manajemen Pengguna")],
-            [KeyboardButton(text="Aktivitas Admin")],
-            [KeyboardButton(text="Logout Admin")],
+            [
+                KeyboardButton(text="1"),
+                KeyboardButton(text="2"),
+                KeyboardButton(text="3"),
+            ],
+            [
+                KeyboardButton(text="4"),
+                KeyboardButton(text="5"),
+                KeyboardButton(text="Logout Admin"),
+            ],
         ],
         resize_keyboard=True,
         one_time_keyboard=False,
         input_field_placeholder="Pilih menu admin",
     )
+
+
+def main_menu_keyboard() -> ReplyKeyboardMarkup:
+    return admin_reply_keyboard()
 
 
 def login_keyboard() -> ReplyKeyboardMarkup:
@@ -70,10 +47,6 @@ def login_keyboard() -> ReplyKeyboardMarkup:
         one_time_keyboard=False,
         input_field_placeholder="Tekan Login Admin untuk masuk",
     )
-
-def back_menu_keyboard() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(inline_keyboard=[[_back_menu_button()]])
-
 
 def cancel_keyboard(callback_data: str) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
@@ -112,7 +85,6 @@ def verification_list_keyboard(
     if nav:
         rows.append(nav)
     rows.append([InlineKeyboardButton(text="Segarkan", callback_data=f"adm:vfy:list:{page}")])
-    rows.append([_back_menu_button()])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -136,7 +108,6 @@ def verification_detail_keyboard(
                     text="Kembali ke Antrean", callback_data=f"adm:vfy:list:{page}"
                 )
             ],
-            [_back_menu_button()],
         ]
     )
 
@@ -182,7 +153,6 @@ def report_list_keyboard(
             InlineKeyboardButton(text="Ditolak", callback_data="adm:rep:list:dismissed:0"),
         ]
     )
-    rows.append([_back_menu_button()])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -195,11 +165,13 @@ def report_detail_keyboard(
             [
                 InlineKeyboardButton(
                     text="Suspend",
-                    callback_data=f"adm:rep:act:suspend:{status}:{page}:{report_id}",
+                    callback_data=(
+                        f"adm:rep:confirm:suspend:{status}:{page}:{report_id}"
+                    ),
                 ),
                 InlineKeyboardButton(
                     text="Ban",
-                    callback_data=f"adm:rep:act:ban:{status}:{page}:{report_id}",
+                    callback_data=f"adm:rep:confirm:ban:{status}:{page}:{report_id}",
                 ),
                 InlineKeyboardButton(
                     text="Tolak",
@@ -215,15 +187,35 @@ def report_detail_keyboard(
             )
         ]
     )
-    rows.append([_back_menu_button()])
     return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def report_confirm_keyboard(
+    action: str, *, status: str, page: int, report_id: int
+) -> InlineKeyboardMarkup:
+    label = "Suspend" if action == "suspend" else "Ban"
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text=f"Ya, {label}",
+                    callback_data=(
+                        f"adm:rep:do:{action}:{status}:{page}:{report_id}"
+                    ),
+                ),
+                InlineKeyboardButton(
+                    text="Batal",
+                    callback_data=f"adm:rep:view:{status}:{page}:{report_id}",
+                ),
+            ]
+        ]
+    )
 
 
 def user_menu_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [InlineKeyboardButton(text="Cari Pengguna", callback_data="adm:usr:search")],
-            [_back_menu_button()],
         ]
     )
 
@@ -243,7 +235,6 @@ def user_results_keyboard(users: list[AdminUserSummary]) -> InlineKeyboardMarkup
     rows.append(
         [InlineKeyboardButton(text="Cari Lagi", callback_data="adm:usr:search")]
     )
-    rows.append([_back_menu_button()])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -287,7 +278,6 @@ def user_detail_keyboard(
         if actions:
             rows.append(actions)
     rows.append([InlineKeyboardButton(text="Cari Pengguna", callback_data="adm:usr:search")])
-    rows.append([_back_menu_button()])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -310,7 +300,7 @@ def user_confirm_keyboard(action: str, telegram_id: int) -> InlineKeyboardMarkup
 
 def activity_list_keyboard(
     *, page: int, has_prev: bool, has_next: bool
-) -> InlineKeyboardMarkup:
+) -> InlineKeyboardMarkup | None:
     rows: list[list[InlineKeyboardButton]] = []
     nav: list[InlineKeyboardButton] = []
     if has_prev:
@@ -327,5 +317,6 @@ def activity_list_keyboard(
         )
     if nav:
         rows.append(nav)
-    rows.append([_back_menu_button()])
+    if not rows:
+        return None
     return InlineKeyboardMarkup(inline_keyboard=rows)

@@ -16,13 +16,17 @@ from app.bot.keyboards.moderation import (
     blocked_user_detail_keyboard,
     unblock_confirm_keyboard,
 )
-from app.bot.keyboards.reply import remove_keyboard
 from app.bot.states.registration import MenuStates
 from app.bot.utils.formatting import profile_caption
 from app.bot.utils.navigation import send_main_menu
 from app.bot.utils.notifications import send_profile_photo
 from app.bot.utils.username_gate import has_valid_username, send_username_required
-from app.core.constants import BLOCK_LIST_PAGE_SIZE, MAIN_MENU_LABEL, NAV_DISCOVER_LABEL
+from app.core.constants import (
+    BACK_TO_LIST_LABEL,
+    BLOCK_LIST_PAGE_SIZE,
+    MAIN_MENU_LABEL,
+    NAV_DISCOVER_LABEL,
+)
 from app.core.exceptions import TelMatchError
 from app.database.models import User
 
@@ -111,13 +115,12 @@ async def send_block_list(
     app: AppServices,
     *,
     page: int = 0,
-    state: FSMContext | None = None,
+    state: FSMContext,
 ) -> None:
     try:
         views, resolved_page, total = await _load_page(user.id, page, app)
     except TelMatchError as exc:
-        if state is not None:
-            await state.clear()
+        await state.clear()
         await bot.send_message(
             chat_id,
             escape(str(exc), quote=False),
@@ -125,9 +128,8 @@ async def send_block_list(
         )
         return
     if not views:
-        if state is not None:
-            await state.set_state(MenuStates.main)
-            await state.set_data({})
+        await state.set_state(MenuStates.blocks)
+        await state.set_data({"blocked_ids": [], "page": resolved_page})
         await bot.send_message(
             chat_id,
             _list_text(views, page=resolved_page, total=total),
@@ -137,14 +139,13 @@ async def send_block_list(
     has_prev = resolved_page > 0
     has_next = (resolved_page + 1) * BLOCK_LIST_PAGE_SIZE < total
     items = [(item.user_id, item.profile.name) for item in views]
-    if state is not None:
-        await state.set_state(MenuStates.blocks)
-        await state.set_data(
-            {
-                "blocked_ids": [item.user_id for item in views],
-                "page": resolved_page,
-            }
-        )
+    await state.set_state(MenuStates.blocks)
+    await state.set_data(
+        {
+            "blocked_ids": [item.user_id for item in views],
+            "page": resolved_page,
+        }
+    )
     await bot.send_message(
         chat_id,
         _list_text(views, page=resolved_page, total=total),
@@ -164,6 +165,8 @@ async def send_blocked_user_detail(
     blocked_user_id: int,
     page: int,
     app: AppServices,
+    *,
+    state: FSMContext,
 ) -> bool:
     try:
         view = await app.moderation_service.get_blocked_user(user.id, blocked_user_id)
@@ -176,6 +179,8 @@ async def send_blocked_user_detail(
         return False
     if view is None:
         return False
+    await state.set_state(MenuStates.block_detail)
+    await state.set_data({"blocked_user_id": blocked_user_id, "page": page})
     caption = profile_caption(
         view.profile,
         heading="<b>Detail Pengguna Diblokir</b>",
@@ -254,6 +259,114 @@ async def handle_blocks_main_menu(
     )
 
 
+@router.message(MenuStates.blocks, F.text.regexp(r"^\d+$"))
+async def handle_blocks_number(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    data = await state.get_data()
+    blocked_ids = data.get("blocked_ids", [])
+    page = data.get("page", 0)
+    if not isinstance(page, int) or page < 0:
+        page = 0
+    try:
+        number = int((message.text or "").strip())
+    except ValueError:
+        return
+    if not isinstance(blocked_ids, list) or not 1 <= number <= len(blocked_ids):
+        await message.answer(
+            "Pilihan tidak dikenal. Ketik nomor pengguna yang tersedia atau tekan tombol menu."
+        )
+        return
+    target_id = blocked_ids[number - 1]
+    found = await send_blocked_user_detail(
+        message.bot,
+        message.chat.id,
+        user,
+        target_id,
+        page,
+        app,
+        state=state,
+    )
+    if not found:
+        await message.answer("Pengguna tidak ada dalam daftar blokir kamu.")
+
+
+@router.message(MenuStates.blocks, F.text == "Berikutnya")
+async def handle_blocks_next_page(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    data = await state.get_data()
+    page = data.get("page", 0)
+    if not isinstance(page, int) or page < 0:
+        page = 0
+    await send_block_list(
+        message.bot, message.chat.id, user, app, page=page + 1, state=state
+    )
+
+
+@router.message(MenuStates.blocks, F.text == "Sebelumnya")
+async def handle_blocks_prev_page(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    data = await state.get_data()
+    page = data.get("page", 0)
+    if not isinstance(page, int) or page < 0:
+        page = 0
+    await send_block_list(
+        message.bot,
+        message.chat.id,
+        user,
+        app,
+        page=max(0, page - 1),
+        state=state,
+    )
+
+
+@router.message(MenuStates.blocks, F.text == "Kembali")
+async def handle_blocks_back(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    await send_main_menu(message.bot, message.chat.id, app, user, state=state)
+
+
+@router.message(MenuStates.block_detail, F.text == BACK_TO_LIST_LABEL)
+async def handle_block_detail_back_to_list(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    data = await state.get_data()
+    page = data.get("page", 0)
+    if not isinstance(page, int) or page < 0:
+        page = 0
+    await send_block_list(
+        message.bot, message.chat.id, user, app, page=page, state=state
+    )
+
+
+@router.message(MenuStates.block_detail, F.text == "Kembali")
+async def handle_block_detail_back(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    await send_main_menu(message.bot, message.chat.id, app, user, state=state)
+
+
 @router.message(MenuStates.blocks, F.text == NAV_DISCOVER_LABEL)
 async def handle_blocks_discover_label(
     message: Message,
@@ -261,12 +374,11 @@ async def handle_blocks_discover_label(
     user: User,
     app: AppServices,
 ) -> None:
-    await state.clear()
     if not has_valid_username(user.telegram_username):
+        await state.clear()
         await send_username_required(message.bot, message.chat.id)
         return
-    await message.answer("Memuat profil...", reply_markup=remove_keyboard())
-    await send_next_candidate(message.bot, message.chat.id, user, app)
+    await send_next_candidate(message.bot, message.chat.id, user, app, state=state)
 
 
 @router.callback_query(F.data.startswith("blocks:page:"))
@@ -286,7 +398,10 @@ async def handle_block_list_page(
 
 @router.callback_query(F.data.startswith("blocks:view:"))
 async def handle_blocked_user_view(
-    callback: CallbackQuery, user: User, app: AppServices
+    callback: CallbackQuery,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
 ) -> None:
     parsed = _target_and_page(callback, "blocks:view:")
     if parsed is None:
@@ -305,7 +420,13 @@ async def handle_blocked_user_view(
         return
     await callback.answer()
     await send_blocked_user_detail(
-        callback.bot, callback.from_user.id, user, target_id, page, app
+        callback.bot,
+        callback.from_user.id,
+        user,
+        target_id,
+        page,
+        app,
+        state=state,
     )
 
 

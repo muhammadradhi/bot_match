@@ -7,7 +7,7 @@ from typing import Any
 
 from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError
-from aiogram.types import InlineKeyboardMarkup, Message
+from aiogram.types import InlineKeyboardMarkup, Message, ReplyKeyboardMarkup
 
 from app.bot.keyboards.discovery import (
     incoming_like_prompt_keyboard,
@@ -34,7 +34,7 @@ async def send_profile_photo(
     profile: ProfileInfo | Any,
     *,
     caption: str,
-    reply_markup: InlineKeyboardMarkup | None = None,
+    reply_markup: InlineKeyboardMarkup | ReplyKeyboardMarkup | None = None,
 ) -> Message | None:
     """Send a profile photo; fall back to text when Telegram rejects the file."""
     try:

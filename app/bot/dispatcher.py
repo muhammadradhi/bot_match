@@ -13,6 +13,7 @@ from app.bot.handlers import (
     filters,
     likes,
     matches,
+    navigation,
     profile,
     reports,
     settings,
@@ -47,6 +48,7 @@ def create_dispatcher(
         matches.router,
         blocks.router,
         settings.router,
+        navigation.router,
         fallback.router,
     )
     dispatcher.errors.register(handle_errors)

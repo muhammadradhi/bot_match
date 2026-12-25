@@ -13,7 +13,6 @@ from aiogram.types import (
 
 from app.core.constants import (
     BACK_TO_LIST_LABEL,
-    EDIT_PROFILE_LABEL,
     MAIN_MENU_LABEL,
     NAV_BLOCKS_LABEL,
     NAV_DISCOVER_LABEL,
@@ -29,10 +28,17 @@ from app.core.constants import (
 def main_menu_keyboard() -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(
         keyboard=[
-            [KeyboardButton(text="1"), KeyboardButton(text="2")],
-            [KeyboardButton(text="3"), KeyboardButton(text="4")],
-            [KeyboardButton(text="5"), KeyboardButton(text="6")],
-            [KeyboardButton(text="7")],
+            [
+                KeyboardButton(text="1"),
+                KeyboardButton(text="2"),
+                KeyboardButton(text="3"),
+                KeyboardButton(text="4"),
+            ],
+            [
+                KeyboardButton(text="5"),
+                KeyboardButton(text="6"),
+                KeyboardButton(text="7"),
+            ],
         ],
         resize_keyboard=True,
         one_time_keyboard=False,
@@ -92,15 +98,45 @@ def discovery_nav_keyboard() -> ReplyKeyboardMarkup:
 
 
 def likes_nav_keyboard() -> ReplyKeyboardMarkup:
-    return navigation_reply_keyboard()
+    return ReplyKeyboardMarkup(
+        keyboard=[
+            [
+                KeyboardButton(text=NAV_DISCOVER_LABEL),
+                KeyboardButton(text=MAIN_MENU_LABEL),
+            ]
+        ],
+        resize_keyboard=True,
+        one_time_keyboard=False,
+        input_field_placeholder="Pilih aksi Likes You",
+    )
 
 
 def like_profile_nav_keyboard() -> ReplyKeyboardMarkup:
-    return navigation_reply_keyboard(back_label=BACK_TO_LIST_LABEL)
+    return ReplyKeyboardMarkup(
+        keyboard=[
+            [
+                KeyboardButton(text=BACK_TO_LIST_LABEL),
+                KeyboardButton(text=MAIN_MENU_LABEL),
+            ]
+        ],
+        resize_keyboard=True,
+        one_time_keyboard=False,
+        input_field_placeholder="Pilih aksi profil Like",
+    )
 
 
 def match_detail_nav_keyboard() -> ReplyKeyboardMarkup:
-    return navigation_reply_keyboard(back_label=BACK_TO_LIST_LABEL)
+    return ReplyKeyboardMarkup(
+        keyboard=[
+            [
+                KeyboardButton(text=BACK_TO_LIST_LABEL),
+                KeyboardButton(text=MAIN_MENU_LABEL),
+            ]
+        ],
+        resize_keyboard=True,
+        one_time_keyboard=False,
+        input_field_placeholder="Pilih navigasi match",
+    )
 
 
 def block_detail_nav_keyboard() -> ReplyKeyboardMarkup:
@@ -112,7 +148,18 @@ def settings_nav_keyboard() -> ReplyKeyboardMarkup:
 
 
 def profile_keyboard() -> ReplyKeyboardMarkup:
-    return navigation_reply_keyboard(extra_labels=(EDIT_PROFILE_LABEL,))
+    return ReplyKeyboardMarkup(
+        keyboard=[
+            [
+                KeyboardButton(text="1"),
+                KeyboardButton(text="2"),
+                KeyboardButton(text="3"),
+            ]
+        ],
+        resize_keyboard=True,
+        one_time_keyboard=False,
+        input_field_placeholder="Pilih menu profil",
+    )
 
 
 def username_required_keyboard() -> InlineKeyboardMarkup:

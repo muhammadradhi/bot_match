@@ -19,6 +19,7 @@ from app.core.constants import (
     PREFERENCE_LABELS,
     PROFILE_FIELD_LABELS,
     WIZARD_CANCEL_LABEL,
+    WIZARD_SAVE_LABEL,
 )
 
 
@@ -77,21 +78,18 @@ def preference_keyboard(prefix: str, *, back_callback: str | None = None) -> Inl
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def wizard_preview_keyboard() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [InlineKeyboardButton(text="Simpan Profil", callback_data="wz:confirm")],
-            [InlineKeyboardButton(text="Batal", callback_data="wz:cancel")],
-        ]
-    )
-
-
-def wizard_preview_nav_keyboard() -> ReplyKeyboardMarkup:
+def wizard_preview_keyboard() -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(
-        keyboard=[[KeyboardButton(text=EDIT_WIZARD_LABEL)]],
+        keyboard=[
+            [
+                KeyboardButton(text=WIZARD_SAVE_LABEL),
+                KeyboardButton(text=EDIT_WIZARD_LABEL),
+                KeyboardButton(text=WIZARD_CANCEL_LABEL),
+            ]
+        ],
         resize_keyboard=True,
         one_time_keyboard=False,
-        input_field_placeholder="Pilih navigasi profil",
+        input_field_placeholder="Periksa profil lalu pilih aksi",
     )
 
 

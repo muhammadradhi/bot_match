@@ -110,7 +110,8 @@ class AdminAuthorizationMiddleware(BaseMiddleware):
             if command in _CANCEL_COMMANDS:
                 await self._auth.cancel_login(telegram_id)
                 await event.answer(
-                    "Login dibatalkan. Kirim /login untuk mencoba lagi."
+                    "Login dibatalkan. Kirim /login untuk mencoba lagi.",
+                    reply_markup=login_keyboard(),
                 )
                 return None
             if command in _LOGIN_COMMANDS:
@@ -138,10 +139,16 @@ class AdminAuthorizationMiddleware(BaseMiddleware):
                     )
                     return None
                 if await self._auth.is_pending_login(telegram_id):
-                    suffix = "\n\nKirim kata sandi lagi atau /cancel untuk membatalkan."
+                    await event.answer(
+                        message
+                        + "\n\nKirim kata sandi lagi atau /cancel untuk membatalkan."
+                    )
                 else:
-                    suffix = "\n\nKirim /login untuk mencoba lagi setelahnya."
-                await event.answer(message + suffix)
+                    await event.answer(
+                        message
+                        + "\n\nKirim /login untuk mencoba lagi setelahnya.",
+                        reply_markup=login_keyboard(),
+                    )
                 return None
 
         if command in _LOGIN_COMMANDS or text.strip() == LOGIN_ADMIN_LABEL:

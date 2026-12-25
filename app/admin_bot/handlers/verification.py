@@ -14,14 +14,17 @@ from app.admin_bot.formatting import (
     verification_detail_text,
 )
 from app.admin_bot.keyboards import (
-    back_menu_keyboard,
+    admin_reply_keyboard,
     cancel_keyboard,
-    main_menu_keyboard,
     verification_detail_keyboard,
     verification_list_keyboard,
 )
-from app.admin_bot.navigation import replace_callback_screen, send_screen
-from app.admin_bot.states import AdminVerificationStates
+from app.admin_bot.navigation import (
+    hide_reply_keyboard,
+    replace_callback_screen,
+    send_screen,
+)
+from app.admin_bot.states import AdminMenuStates, AdminVerificationStates
 from app.bot.container import AppServices
 from app.bot.utils.navigation import send_main_menu
 from app.bot.utils.notifications import safe_delete_message, send_user_notification
@@ -39,6 +42,11 @@ logger = get_logger(__name__)
 router = Router(name="admin_verification")
 
 _PAGE_SIZE = 5
+
+
+async def _set_main(state: FSMContext) -> None:
+    await state.set_state(AdminMenuStates.main)
+    await state.set_data({})
 
 
 def _parse_part(value: str) -> int | None:
@@ -132,7 +140,15 @@ async def handle_verification_list(
     if page is None:
         await callback.answer("Tombol tidak valid.", show_alert=True)
         return
-    await state.clear()
+    previous_state = await state.get_state()
+    await _set_main(state)
+    if previous_state == AdminVerificationStates.waiting_rejection_reason.state:
+        await send_screen(
+            callback.bot,
+            callback.from_user.id,
+            "Penolakan dibatalkan.",
+            admin_reply_keyboard(),
+        )
     try:
         text, keyboard = await _queue_payload(app, admin_telegram_id, page)
     except TelMatchError as exc:
@@ -149,7 +165,6 @@ async def handle_verification_view(
     app: AppServices,
     admin_telegram_id: int,
 ) -> None:
-    await state.clear()
     parts = (callback.data or "").split(":")
     if len(parts) != 5:
         await callback.answer("Tombol tidak valid.", show_alert=True)
@@ -159,6 +174,7 @@ async def handle_verification_view(
     if page is None or verification_id is None:
         await callback.answer("Tombol tidak valid.", show_alert=True)
         return
+    await _set_main(state)
     try:
         detail = await app.admin_service.get_campus_outfit_detail(
             admin_telegram_id, verification_id
@@ -221,7 +237,6 @@ async def handle_verification_approve(
     admin_telegram_id: int,
     notifier_bot: Bot,
 ) -> None:
-    await state.clear()
     parts = (callback.data or "").split(":")
     if len(parts) != 5:
         await callback.answer("Tombol tidak valid.", show_alert=True)
@@ -239,6 +254,7 @@ async def handle_verification_approve(
         await callback.answer(str(exc), show_alert=True)
         return
 
+    await _set_main(state)
     await callback.answer("Pengajuan disetujui.")
     if isinstance(callback.message, Message) and callback.message.photo:
         await safe_delete_message(callback.message)
@@ -254,7 +270,11 @@ async def handle_verification_approve(
     # Bot resumes onboarding when the user responds (photo or /start).
     profile = await app.profile_service.get_profile(result.user_id)
     if profile is not None:
-        await send_main_menu(notifier_bot, result.telegram_id, app)
+        user = await app.auth_service.get_user_by_id(result.user_id)
+        if user is not None:
+            await send_main_menu(
+                notifier_bot, result.telegram_id, app, user
+            )
     else:
         await send_onboarding_photo_prompt(notifier_bot, result.telegram_id, app)
 
@@ -265,7 +285,7 @@ async def handle_verification_approve(
         await callback.bot.send_message(
             callback.from_user.id,
             "Keputusan disimpan, tetapi antrean gagal dimuat ulang.",
-            reply_markup=main_menu_keyboard(),
+            reply_markup=admin_reply_keyboard(),
         )
         return
     await replace_callback_screen(callback, text, keyboard)
@@ -289,6 +309,7 @@ async def handle_verification_reject_prompt(
     await state.set_state(AdminVerificationStates.waiting_rejection_reason)
     await state.update_data(verification_id=verification_id, page=page)
     await callback.answer()
+    await hide_reply_keyboard(callback.bot, callback.from_user.id)
     if isinstance(callback.message, Message) and callback.message.photo:
         await safe_delete_message(callback.message)
     await replace_callback_screen(
@@ -312,9 +333,9 @@ async def handle_rejection_reason(
     verification_id = data.get("verification_id")
     page = data.get("page", 0)
     if not isinstance(verification_id, int) or not isinstance(page, int):
-        await state.clear()
+        await _set_main(state)
         await message.answer(
-            "Sesi penolakan tidak valid.", reply_markup=main_menu_keyboard()
+            "Sesi penolakan tidak valid.", reply_markup=admin_reply_keyboard()
         )
         return
     reason = (message.text or "").strip()
@@ -339,17 +360,21 @@ async def handle_rejection_reason(
             reason=reason or None,
         )
     except TelMatchError as exc:
-        await state.clear()
+        await _set_main(state)
         await message.answer(
-            escape(str(exc), quote=False), reply_markup=main_menu_keyboard()
+            escape(str(exc), quote=False), reply_markup=admin_reply_keyboard()
         )
         return
 
-    await state.clear()
+    await _set_main(state)
     await send_user_notification(
         notifier_bot,
         result.telegram_id,
         _rejection_notification(result.rejection_reason),
+    )
+    await message.answer(
+        "Penolakan disimpan. Menu admin aktif kembali.",
+        reply_markup=admin_reply_keyboard(),
     )
     try:
         text, keyboard = await _queue_payload(app, admin_telegram_id, page)
@@ -357,7 +382,7 @@ async def handle_rejection_reason(
         logger.exception("admin_queue_reload_failed")
         await message.answer(
             "Keputusan disimpan, tetapi antrean gagal dimuat ulang.",
-            reply_markup=back_menu_keyboard(),
+            reply_markup=admin_reply_keyboard(),
         )
         return
     await send_screen(message.bot, message.chat.id, text, keyboard)

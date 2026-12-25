@@ -5,6 +5,7 @@ from __future__ import annotations
 from aiogram import Bot
 
 from app.bot.keyboards.common import username_required_keyboard
+from app.bot.keyboards.reply import remove_keyboard
 from app.modules.authentication.service import normalize_telegram_username
 
 USERNAME_REQUIRED_TEXT = (
@@ -26,6 +27,11 @@ def has_valid_username(username: str | None) -> bool:
 
 
 async def send_username_required(bot: Bot, chat_id: int) -> None:
+    await bot.send_message(
+        chat_id=chat_id,
+        text="Memeriksa username Telegram...",
+        reply_markup=remove_keyboard(),
+    )
     await bot.send_message(
         chat_id=chat_id,
         text=USERNAME_REQUIRED_TEXT,

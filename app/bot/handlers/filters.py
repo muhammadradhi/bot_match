@@ -132,20 +132,18 @@ async def send_filters_summary(
     user: User,
     app: AppServices,
     *,
-    state: FSMContext | None = None,
+    state: FSMContext,
 ) -> bool:
     try:
         view = await app.discovery_service.get_filters(user.id)
     except TelMatchError as exc:
-        if state is not None:
-            await state.clear()
+        await state.clear()
         await bot.send_message(
             chat_id, str(exc), reply_markup=next_actions_keyboard()
         )
         return False
-    if state is not None:
-        await state.set_state(MenuStates.filters)
-        await state.set_data({})
+    await state.set_state(MenuStates.filters)
+    await state.set_data({})
     await bot.send_message(
         chat_id,
         _format_filters(view),
@@ -242,9 +240,7 @@ async def handle_filters_start_filter(
     user: User,
     app: AppServices,
 ) -> None:
-    await state.clear()
-    await message.answer("Memuat profil...", reply_markup=remove_keyboard())
-    await send_next_candidate(message.bot, message.chat.id, user, app)
+    await send_next_candidate(message.bot, message.chat.id, user, app, state=state)
 
 
 @router.message(MenuStates.filters, F.text == "Reset Filter")

@@ -54,6 +54,16 @@ def blocked_user_detail_keyboard(
                     callback_data=f"blocks:unblock_ask:{blocked_user_id}:{page}",
                 )
             ],
+            [
+                InlineKeyboardButton(
+                    text="Kembali ke Daftar",
+                    callback_data=f"blocks:page:{page}",
+                ),
+                InlineKeyboardButton(
+                    text="Menu Utama",
+                    callback_data="menu:home",
+                ),
+            ],
         ]
     )
 

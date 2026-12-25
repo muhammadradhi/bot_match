@@ -7,8 +7,9 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery
 
 from app.admin_bot.formatting import action_label, format_datetime, safe
-from app.admin_bot.keyboards import activity_list_keyboard, back_menu_keyboard
+from app.admin_bot.keyboards import activity_list_keyboard, admin_reply_keyboard
 from app.admin_bot.navigation import replace_callback_screen, send_screen
+from app.admin_bot.states import AdminMenuStates
 from app.bot.container import AppServices
 from app.core.exceptions import TelMatchError
 from app.modules.administration.schemas import AdminAuditView
@@ -16,6 +17,11 @@ from app.modules.administration.schemas import AdminAuditView
 router = Router(name="admin_activity")
 
 _PAGE_SIZE = 10
+
+
+async def _set_main(state: FSMContext) -> None:
+    await state.set_state(AdminMenuStates.main)
+    await state.set_data({})
 
 
 def _parse_page(value: str) -> int | None:
@@ -88,7 +94,6 @@ async def handle_activity_list(
     app: AppServices,
     admin_telegram_id: int,
 ) -> None:
-    await state.clear()
     parts = (callback.data or "").split(":")
     if len(parts) != 3:
         await callback.answer("Tombol tidak valid.", show_alert=True)
@@ -97,6 +102,7 @@ async def handle_activity_list(
     if page is None:
         await callback.answer("Tombol tidak valid.", show_alert=True)
         return
+    await _set_main(state)
     try:
         total = await app.admin_service.count_recent_activity(admin_telegram_id)
         if total <= 0:
@@ -127,10 +133,10 @@ async def handle_activity_list(
 async def handle_activity_without_page(
     callback: CallbackQuery, state: FSMContext
 ) -> None:
-    await state.clear()
+    await _set_main(state)
     await callback.answer()
     await replace_callback_screen(
         callback,
         "Gunakan tombol Aktivitas Admin dari menu utama.",
-        back_menu_keyboard(),
+        admin_reply_keyboard(),
     )
