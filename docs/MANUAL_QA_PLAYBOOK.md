@@ -92,7 +92,7 @@ Gunakan akun yang sudah approved dan berprofil.
 | N-05 | Tekan `Filter Pencarian` | Ringkasan filter dan tombol kategori 1–4, `Reset Filter`, `Mulai Cari`, `Menu Utama` tampil. | | |
 | N-06 | Tekan `3. Profil Saya` (atau tombol `Profil Saya` jika memakai label lama) | Profil sendiri tampil dengan keterangan `1. Edit Profil`, `2. Cari Profil`, `3. Menu Utama` dan ReplyKeyboard ringkas `1 2 3`. | | |
 | N-07 | Tekan `Match Saya` | Daftar match atau pesan belum ada match tampil. | | |
-| N-08 | Tekan `Likes You` | Daftar like masuk (atau pesan belum ada like) tampil. | | |
+| N-08 | Tekan `Likes You` | Daftar like masuk (atau pesan belum ada like) tampil; daftar berisi menampilkan tombol inline `💗 Mau lihat` per like lalu pesan navigasi terpisah dengan ReplyKeyboard `Cari Profil` / `Menu Utama`. | | |
 | N-09 | Tekan `Daftar Blokir` | Daftar blokir (atau pesan belum ada) tampil. | | |
 | N-10 | Tekan `7. Pengaturan` | Status visibilitas discovery + keterangan `1. Sembunyikan/Tampilkan di Discovery`, `2. Hapus Akun`, `3. Menu Utama` dengan ReplyKeyboard ringkas `1 2 3` tampil. Tekan `2` untuk melihat peringatan hapus akun dengan keyboard yang disembunyikan dan tombol konfirmasi inline. | | |
 | N-11 | Tekan `Kembali` / `Batal` pada langkah wizard/filter yang relevan | Kembali ke langkah/halaman sebelumnya atau membatalkan flow; tidak nyangkut di state. | | |
@@ -149,8 +149,8 @@ Gunakan Akun A dan Akun B yang saling eligible di discovery.
 | L-02 | Akun B menerima notifikasi like masuk | Notifikasi netral tanpa identitas pengirim, dengan tombol `💗 Mau lihat` dan `🙈 Ngga dulu`. | | |
 | L-03 | Akun B tekan `🙈 Ngga dulu` | Like tetap tersimpan; tidak membuat Pass; Akun B masih bisa membuka Likes You nanti. | | |
 | L-04 | Akun B buka `5. Likes You` | Pengirim tampil di daftar FIFO; tombol `💗 Mau lihat (1)` tersedia. | | |
-| L-05 | Akun B tekan `💗 Mau lihat (1)` | Profil pengirim tampil dengan tombol `💗 Love` / `👎 Pass`. | | |
-| L-06 | Akun B tekan `💗 Love` | Mutual match terjadi; kedua akun menerima notifikasi match; username/chat link tampil otomatis. | | |
+| L-05 | Akun B tekan `💗 Mau lihat (1)` | Foto profil pengirim tampil tanpa tombol inline, lalu pesan prompt terpisah memasang ReplyKeyboard kontekstual `[💗 Love][👎 Pass]` / `[↩️ Kembali ke Daftar]` / `[🏠 Menu Utama]`; keyboard angka global 1–7 tidak tampil. | | |
+| L-06 | Akun B tekan tombol ReplyKeyboard `💗 Love` | Mutual match terjadi; kedua akun menerima notifikasi match; username/chat link tampil otomatis; Likes You kembali ke daftar dengan tombol navigasi kontekstual. | | |
 | L-07 | Akun A/B buka `4. Match Saya` → pilih match | Detail match menampilkan username terbaru dengan tombol inline `💬 Buka Chat @username`, `Unmatch`, `Blokir`, lalu pesan navigasi ringkas dengan ReplyKeyboard `Kembali ke Daftar` / `Menu Utama` (tombol navigasi tidak lagi diulang di inline). | | |
 | L-08 | Akun tanpa username pada akun target (jika diuji) | Penjelasan bahwa pasangan belum punya username tampil; tidak ada crash. | | |
 | L-09 | Love + Note: Akun A pilih kandidat → `💌 Love + Note` → tulis note ≤200 karakter | Preview menampilkan tujuan dan isi pesan; pilihan kirim/ubah/batal. | | |
@@ -167,6 +167,9 @@ Gunakan Akun A dan Akun B yang saling eligible di discovery.
 | L-20 | Buka `6. Daftar Blokir` → pilih pengguna → buka blokir | Pengguna hilang dari daftar blokir; tidak otomatis membuat like/match. | | |
 | L-21 | Aktifkan beberapa like masuk (≤5) lalu buka Likes You; jika >5 uji `Lanjut ➡️`/`⬅️ Kembali` | Urutan FIFO dan pagination benar; callback lama/stale aman. | | |
 | L-22 | Tekan callback `Mau lihat`/`Love` yang sudah tidak berlaku (mis. setelah dihapus/diproses) | Jawaban aman (alert "sudah tidak berlaku"), tidak crash. | | |
+| L-23 | Dari profil like masuk, tekan `↩️ Kembali ke Daftar` | Daftar Likes You halaman sebelumnya tampil kembali dengan tombol navigasi daftar `Cari Profil` / `Menu Utama`; tidak ada error. | | |
+| L-24 | Dari profil like masuk, tekan `🏠 Menu Utama` | Kembali ke Menu Utama dengan ReplyKeyboard angka 1–7; state profil like masuk bersih. | | |
+| L-25 | Di profil like masuk tekan `👎 Pass`, lalu tekan ulang tombol lama/tekan `👎 Pass` lagi | Pass tersimpan sekali, like hilang dari antrean, bukan match, daftar kembali tampil; tekan ulang aman tanpa error atau Pass ganda. | | |
 
 ## H. Admin Bot
 
@@ -177,17 +180,17 @@ Prasyarat: akun admin ada di `ADMIN_TELEGRAM_IDS`; password admin diketahui owne
 | A-01 | Dari chat pribadi `@TMADMN_bot`, kirim `/start` atau `/login` | Bot meminta password admin. | | |
 | A-02 | Kirim password salah 1x | Ditolak; pesan password dihapus otomatis; diminta mencoba lagi. | | |
 | A-03 | Kirim password salah sampai batas percobaan | Setelah batas (default 5x) akun terkunci sementara (default 15 menit) dengan pesan jelas. | | |
-| A-04 | Tunggu/unlock atau gunakan sesi baru, kirim password benar | Login berhasil; pesan password dihapus otomatis; menu admin muncul dengan ReplyKeyboard ringkas `1 2 3` / `4 5 Logout Admin` dan teks bernomor 1–5. | | |
-| A-05 | Tekan angka `1` (atau label lama `Dashboard` saat state menu) | Statistik pengguna, verifikasi, laporan, suspend/ban tampil; hanya satu permukaan menu (tidak ada menu inline duplikat). | | |
-| A-06 | Tekan angka `2` | Antrean pengajuan `PENDING_REVIEW` tampil. | | |
+| A-04 | Tunggu/unlock atau gunakan sesi baru, kirim password benar | Login berhasil; pesan password dihapus otomatis; menu admin langsung muncul dengan ReplyKeyboard deskriptif `[Verifikasi][Laporan]` / `[Cari User][Dashboard]` / `[Aktivitas][Logout]` dan teks penjelasan tiap fitur (bukan instruksi angka 1–5). | | |
+| A-05 | Tekan `Dashboard` (atau angka `1` kompatibilitas lama) | Statistik pengguna, verifikasi, laporan, suspend/ban tampil; hanya satu permukaan menu (tidak ada menu inline duplikat). | | |
+| A-06 | Tekan `Verifikasi` (atau angka `2` kompatibilitas lama) | Antrean pengajuan `PENDING_REVIEW` tampil. | | |
 | A-07 | Buka detail pengajuan lalu `Setujui` | Evidence terhapus setelah keputusan; pengguna menerima notifikasi; keyboard menu admin tetap konsisten. | | |
 | A-08 | Buka detail pengajuan lain lalu `Tolak` | Prompt alasan muncul dengan keyboard admin disembunyikan (`ReplyKeyboardRemove`) dan tombol inline `Batal`. Kirim alasan; pengguna menerima alasan; evidence terhapus; menu admin kembali aktif bersama antrean. Uji juga `Batal` mengembalikan menu admin tanpa menolak. | | |
-| A-09 | Tekan angka `3` | Daftar laporan terbuka dengan filter `Terbuka`/`Ditindak`/`Ditolak`. | | |
+| A-09 | Tekan `Laporan` (atau angka `3` kompatibilitas lama) | Daftar laporan terbuka dengan filter `Terbuka`/`Ditindak`/`Ditolak`. | | |
 | A-10 | Buka detail laporan lalu tekan `Suspend` atau `Ban` | Muncul layar konfirmasi (`Ya, Suspend`/`Ya, Ban` dan `Batal`). `Batal` kembali ke detail tanpa mengubah status. Konfirmasi menerapkan status laporan/akun, mengirim notifikasi, dan mencatat audit log; callback konfirmasi duplikat aman ditolak tanpa notifikasi ganda. `Tolak` menutup laporan sebagai ditolak. | | |
-| A-11 | Tekan angka `4` → `Cari Pengguna` | Prompt pencarian muncul dengan keyboard admin disembunyikan dan tombol inline `Batal`; cari berdasarkan Telegram ID/nama. Setelah hasil tampil, keyboard admin aktif kembali. `Batal` juga mengembalikan keyboard admin. | | |
+| A-11 | Tekan `Cari User` (atau angka `4` kompatibilitas lama) | Prompt pencarian muncul dengan keyboard admin disembunyikan dan tombol inline `Batal`; cari berdasarkan Telegram ID/nama. Setelah hasil tampil, keyboard admin aktif kembali. `Batal` juga mengembalikan keyboard admin. | | |
 | A-12 | Buka detail pengguna lalu uji `Suspend`, `Ban`, `Pulihkan` | Konfirmasi muncul; status akun berubah; pengguna tidak bisa memakai Public Bot saat suspend/ban. | | |
-| A-13 | Tekan angka `5` | Riwayat tindakan admin tampil (keputusan verifikasi, moderasi, dll). | | |
-| A-14 | Tekan `Logout Admin` | Logout berhasil; sesi diakhiri; ReplyKeyboard diganti `Login Admin`. | | |
+| A-13 | Tekan `Aktivitas` (atau angka `5` kompatibilitas lama) | Riwayat tindakan admin tampil (keputusan verifikasi, moderasi, dll). | | |
+| A-14 | Tekan `Logout` (label lama `Logout Admin` tetap dikenali) | Logout berhasil; sesi diakhiri; ReplyKeyboard diganti `Login Admin`. | | |
 | A-15 | Setelah logout, kirim `/menu` atau `/admin` | Ditolak; diminta login ulang dengan tombol `Login Admin`. | | |
 | A-16 | Setelah logout, tekan callback lama (mis. `Dashboard` dari pesan sebelumnya) | Ditolak dengan pesan sesi berakhir; tidak ada data admin yang tampil. | | |
 | A-17 | Dari akun non-admin kirim `/start` ke `@TMADMN_bot` | Akses ditolak. | | |

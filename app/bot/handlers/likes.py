@@ -9,21 +9,29 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
 from app.bot.container import AppServices
-from app.bot.keyboards.common import likes_nav_keyboard
-from app.bot.keyboards.discovery import (
-    incoming_like_profile_keyboard,
-    incoming_likes_list_keyboard,
-)
+from app.bot.keyboards.common import like_profile_nav_keyboard, likes_nav_keyboard
+from app.bot.keyboards.discovery import incoming_likes_list_keyboard
 from app.bot.states.registration import MenuStates
 from app.bot.utils.formatting import profile_caption
 from app.bot.utils.notifications import notify_incoming_like, notify_match, send_profile_photo
 from app.bot.utils.username_gate import has_valid_username, send_username_required
-from app.core.constants import BACK_TO_LIST_LABEL, INCOMING_LIKES_PAGE_SIZE
+from app.core.constants import (
+    BACK_TO_LIST_LABEL,
+    INCOMING_LIKES_PAGE_SIZE,
+    LIKE_PROFILE_BACK_LABEL,
+    LIKE_PROFILE_HOME_LABEL,
+    LIKE_PROFILE_LOVE_LABEL,
+    LIKE_PROFILE_PASS_LABEL,
+    MAIN_MENU_LABEL,
+)
 from app.core.exceptions import TelMatchError, UsernameRequired
 from app.database.models import User
 from app.modules.profiles.schemas import ProfileInfo
 
 router = Router(name="likes")
+
+_LIKE_PROFILE_PROMPT = "Pilih aksi untuk profil ini:"
+_LIKES_LIST_NAV_PROMPT = "Likes You — gunakan tombol navigasi di bawah."
 
 
 def _parse_positive_int(value: str) -> int | None:
@@ -44,6 +52,11 @@ def _parse_page(value: str) -> int | None:
     if parsed < 0:
         return None
     return parsed
+
+
+def _page_from_data(data: dict) -> int:
+    page = data.get("page", 0)
+    return page if isinstance(page, int) and page >= 0 else 0
 
 
 async def _load_page(
@@ -86,6 +99,13 @@ async def _answer_error(callback: CallbackQuery, exc: TelMatchError) -> None:
     await callback.answer(str(exc), show_alert=True)
     if isinstance(exc, UsernameRequired):
         await send_username_required(callback.bot, callback.from_user.id)
+
+
+async def _answer_message_error(message: Message, exc: TelMatchError) -> None:
+    if isinstance(exc, UsernameRequired):
+        await send_username_required(message.bot, message.chat.id)
+        return
+    await message.answer(escape(str(exc), quote=False))
 
 
 async def send_incoming_likes_list(
@@ -132,6 +152,11 @@ async def send_incoming_likes_list(
             has_next=has_next,
         ),
     )
+    await bot.send_message(
+        chat_id,
+        _LIKES_LIST_NAV_PROMPT,
+        reply_markup=likes_nav_keyboard(),
+    )
 
 
 async def send_incoming_like_profile(
@@ -167,9 +192,50 @@ async def send_incoming_like_profile(
         chat_id,
         info,
         caption=caption,
-        reply_markup=incoming_like_profile_keyboard(like_id, page=page),
+        reply_markup=None,
+    )
+    await bot.send_message(
+        chat_id,
+        _LIKE_PROFILE_PROMPT,
+        reply_markup=like_profile_nav_keyboard(),
     )
     return True
+
+
+async def _like_incoming(
+    bot: Bot,
+    user: User,
+    like_id: int,
+    app: AppServices,
+) -> tuple[str, str]:
+    incoming = await app.likes_service.get_incoming_like(user.id, like_id)
+    if incoming is None:
+        return "stale", "Like ini sudah tidak berlaku."
+    result = await app.likes_service.like_user(user.id, incoming.sender_user_id)
+    if result.match_created and result.match_id is not None:
+        await notify_match(bot, app.matching_service, result.match_id)
+        return "match", "💗 Kamu saling Love!"
+    if (
+        result.new_like
+        and result.like_id is not None
+        and result.receiver_telegram_id is not None
+    ):
+        await notify_incoming_like(bot, result.receiver_telegram_id, result.like_id)
+    if result.already_liked:
+        return "already_liked", "Kamu sudah menyukai profil ini."
+    return "liked", "💗 Love tersimpan."
+
+
+async def _pass_incoming(
+    user: User,
+    like_id: int,
+    app: AppServices,
+) -> tuple[str, str]:
+    incoming = await app.likes_service.get_incoming_like(user.id, like_id)
+    if incoming is None:
+        return "stale", "Like ini sudah tidak berlaku."
+    await app.likes_service.pass_user(user.id, incoming.sender_user_id)
+    return "passed", "👎 Profil di-Pass."
 
 
 @router.callback_query(F.data == "menu:likes")
@@ -200,17 +266,92 @@ async def handle_likes_page(
     )
 
 
-@router.message(MenuStates.like_profile, F.text == BACK_TO_LIST_LABEL)
+@router.message(
+    MenuStates.like_profile,
+    F.text.in_({LIKE_PROFILE_BACK_LABEL, BACK_TO_LIST_LABEL}),
+)
 async def handle_like_profile_back(
     message: Message,
     state: FSMContext,
     user: User,
     app: AppServices,
 ) -> None:
+    page = _page_from_data(await state.get_data())
+    await send_incoming_likes_list(
+        message.bot, message.chat.id, user, app, page=page, state=state
+    )
+
+
+@router.message(MenuStates.like_profile, F.text.in_({LIKE_PROFILE_HOME_LABEL, MAIN_MENU_LABEL}))
+async def handle_like_profile_home(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    if not has_valid_username(user.telegram_username):
+        await state.clear()
+        await send_username_required(message.bot, message.chat.id)
+        return
+    from app.bot.utils.navigation import send_main_menu
+
+    await send_main_menu(message.bot, message.chat.id, app, user, state=state)
+
+
+@router.message(MenuStates.like_profile, F.text == LIKE_PROFILE_LOVE_LABEL)
+async def handle_like_profile_love_text(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
     data = await state.get_data()
-    page = data.get("page", 0)
-    if not isinstance(page, int) or page < 0:
-        page = 0
+    like_id = data.get("like_id")
+    page = _page_from_data(data)
+    if not isinstance(like_id, int) or like_id <= 0:
+        await message.answer("Like ini sudah tidak berlaku.")
+        await send_incoming_likes_list(
+            message.bot, message.chat.id, user, app, page=page, state=state
+        )
+        return
+    try:
+        _, text = await _like_incoming(message.bot, user, like_id, app)
+    except TelMatchError as exc:
+        await _answer_message_error(message, exc)
+        return
+    await message.answer(text)
+    await send_incoming_likes_list(
+        message.bot, message.chat.id, user, app, page=page, state=state
+    )
+
+
+@router.message(MenuStates.like_profile, F.text == LIKE_PROFILE_PASS_LABEL)
+async def handle_like_profile_pass_text(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    data = await state.get_data()
+    like_id = data.get("like_id")
+    page = _page_from_data(data)
+    if not isinstance(like_id, int) or like_id <= 0:
+        await message.answer("Like ini sudah tidak berlaku.")
+        await send_incoming_likes_list(
+            message.bot, message.chat.id, user, app, page=page, state=state
+        )
+        return
+    try:
+        status, text = await _pass_incoming(user, like_id, app)
+    except TelMatchError as exc:
+        await _answer_message_error(message, exc)
+        return
+    if status == "passed":
+        await message.answer(
+            "Profil di-Pass. Like ini tidak akan muncul lagi di Likes You."
+        )
+    else:
+        await message.answer(text)
     await send_incoming_likes_list(
         message.bot, message.chat.id, user, app, page=page, state=state
     )
@@ -279,41 +420,28 @@ async def handle_likes_nope(
 
 @router.callback_query(F.data.startswith("likes:love:"))
 async def handle_likes_love(
-    callback: CallbackQuery, user: User, app: AppServices
+    callback: CallbackQuery,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
 ) -> None:
     like_id = _parse_positive_int((callback.data or "").removeprefix("likes:love:"))
     if like_id is None:
         await callback.answer("Tombol tidak valid.", show_alert=True)
         return
+    page = _page_from_data(await state.get_data())
     try:
-        incoming = await app.likes_service.get_incoming_like(user.id, like_id)
+        status, text = await _like_incoming(callback.bot, user, like_id, app)
     except TelMatchError as exc:
         await _answer_error(callback, exc)
         return
-    if incoming is None:
-        await callback.answer("Like ini sudah tidak berlaku.", show_alert=True)
-        return
-    try:
-        result = await app.likes_service.like_user(user.id, incoming.sender_user_id)
-    except TelMatchError as exc:
-        await _answer_error(callback, exc)
-        return
-    if result.match_created and result.match_id is not None:
-        await notify_match(callback.bot, app.matching_service, result.match_id)
-        await callback.answer("💗 Kamu saling Love!")
-        return
-    if (
-        result.new_like
-        and result.like_id is not None
-        and result.receiver_telegram_id is not None
-    ):
-        await notify_incoming_like(
-            callback.bot, result.receiver_telegram_id, result.like_id
-        )
-    if result.already_liked:
-        await callback.answer("Kamu sudah menyukai profil ini.")
-        return
-    await callback.answer("💗 Love tersimpan.")
+    if status == "stale":
+        await callback.answer(text, show_alert=True)
+    else:
+        await callback.answer(text)
+    await send_incoming_likes_list(
+        callback.bot, callback.from_user.id, user, app, page=page, state=state
+    )
 
 
 @router.callback_query(F.data.startswith("likes:pass:"))
@@ -327,27 +455,20 @@ async def handle_likes_pass(
     if like_id is None:
         await callback.answer("Tombol tidak valid.", show_alert=True)
         return
+    page = _page_from_data(await state.get_data())
     try:
-        incoming = await app.likes_service.get_incoming_like(user.id, like_id)
+        status, text = await _pass_incoming(user, like_id, app)
     except TelMatchError as exc:
         await _answer_error(callback, exc)
         return
-    if incoming is None:
-        await callback.answer("Like ini sudah tidak berlaku.", show_alert=True)
-        return
-    try:
-        await app.likes_service.pass_user(user.id, incoming.sender_user_id)
-    except TelMatchError as exc:
-        await _answer_error(callback, exc)
-        return
-    await callback.answer("👎 Profil di-Pass.")
-    await state.set_state(MenuStates.likes)
-    await state.set_data({"page": 0})
-    await callback.bot.send_message(
-        callback.from_user.id,
-        "Profil di-Pass. Like ini tidak akan muncul lagi di Likes You.",
-        reply_markup=likes_nav_keyboard(),
-    )
+    if status == "stale":
+        await callback.answer(text, show_alert=True)
+    else:
+        await callback.answer("👎 Profil di-Pass.")
+        await callback.bot.send_message(
+            callback.from_user.id,
+            "Profil di-Pass. Like ini tidak akan muncul lagi di Likes You.",
+        )
     await send_incoming_likes_list(
-        callback.bot, callback.from_user.id, user, app, page=0, state=state
+        callback.bot, callback.from_user.id, user, app, page=page, state=state
     )

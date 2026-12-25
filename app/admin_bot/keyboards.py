@@ -10,7 +10,15 @@ from aiogram.types import (
 )
 
 from app.bot.utils.formatting import report_category_label
-from app.core.constants import LOGIN_ADMIN_LABEL
+from app.core.constants import (
+    ADMIN_MENU_ACTIVITY_LABEL,
+    ADMIN_MENU_DASHBOARD_LABEL,
+    ADMIN_MENU_LOGOUT_LABEL,
+    ADMIN_MENU_REPORTS_LABEL,
+    ADMIN_MENU_USERS_LABEL,
+    ADMIN_MENU_VERIFICATION_LABEL,
+    LOGIN_ADMIN_LABEL,
+)
 from app.modules.administration.schemas import AdminUserSummary
 from app.modules.moderation.schemas import ReportView
 from app.modules.verification.schemas import PendingCampusOutfitReview
@@ -20,19 +28,21 @@ def admin_reply_keyboard() -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(
         keyboard=[
             [
-                KeyboardButton(text="1"),
-                KeyboardButton(text="2"),
-                KeyboardButton(text="3"),
+                KeyboardButton(text=ADMIN_MENU_VERIFICATION_LABEL),
+                KeyboardButton(text=ADMIN_MENU_REPORTS_LABEL),
             ],
             [
-                KeyboardButton(text="4"),
-                KeyboardButton(text="5"),
-                KeyboardButton(text="Logout Admin"),
+                KeyboardButton(text=ADMIN_MENU_USERS_LABEL),
+                KeyboardButton(text=ADMIN_MENU_DASHBOARD_LABEL),
+            ],
+            [
+                KeyboardButton(text=ADMIN_MENU_ACTIVITY_LABEL),
+                KeyboardButton(text=ADMIN_MENU_LOGOUT_LABEL),
             ],
         ],
         resize_keyboard=True,
         one_time_keyboard=False,
-        input_field_placeholder="Pilih menu admin",
+        input_field_placeholder="Pilih fitur admin",
     )
 
 

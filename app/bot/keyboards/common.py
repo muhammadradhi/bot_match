@@ -13,6 +13,10 @@ from aiogram.types import (
 
 from app.core.constants import (
     BACK_TO_LIST_LABEL,
+    LIKE_PROFILE_BACK_LABEL,
+    LIKE_PROFILE_HOME_LABEL,
+    LIKE_PROFILE_LOVE_LABEL,
+    LIKE_PROFILE_PASS_LABEL,
     MAIN_MENU_LABEL,
     NAV_BLOCKS_LABEL,
     NAV_DISCOVER_LABEL,
@@ -115,9 +119,11 @@ def like_profile_nav_keyboard() -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(
         keyboard=[
             [
-                KeyboardButton(text=BACK_TO_LIST_LABEL),
-                KeyboardButton(text=MAIN_MENU_LABEL),
-            ]
+                KeyboardButton(text=LIKE_PROFILE_LOVE_LABEL),
+                KeyboardButton(text=LIKE_PROFILE_PASS_LABEL),
+            ],
+            [KeyboardButton(text=LIKE_PROFILE_BACK_LABEL)],
+            [KeyboardButton(text=LIKE_PROFILE_HOME_LABEL)],
         ],
         resize_keyboard=True,
         one_time_keyboard=False,

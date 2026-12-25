@@ -133,8 +133,10 @@ class AdminAuthorizationMiddleware(BaseMiddleware):
                     if fsm_state is not None:
                         await fsm_state.set_state(AdminMenuStates.main)
                         await fsm_state.set_data({})
+                    from app.admin_bot.handlers.menu import admin_menu_text
+
                     await event.answer(
-                        "Login berhasil.\n\nKetik angka 1-5 atau tekan tombol menu admin:",
+                        "Login berhasil.\n\n" + admin_menu_text(),
                         reply_markup=admin_reply_keyboard(),
                     )
                     return None

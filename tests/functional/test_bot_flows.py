@@ -1560,10 +1560,17 @@ async def test_incoming_like_notification_view_nope_and_love(
     assert "Profil Like Masuk" in caption
     assert "Alice" in caption
     assert "alice_user" not in caption
-    profile_buttons = _inline_buttons(harness.photos[0])
-    assert [b.text for b in profile_buttons[:2]] == ["💗 Love", "👎 Pass"]
-    assert profile_buttons[0].callback_data == f"likes:love:{like_id}"
-    assert profile_buttons[1].callback_data == f"likes:pass:{like_id}"
+    assert _inline_buttons(harness.photos[0]) == []
+    assert harness.photos[0].reply_markup is None
+    profile_keyboard = harness.messages[-1].reply_markup
+    assert profile_keyboard is not None
+    assert [
+        [button.text for button in row] for row in profile_keyboard.keyboard
+    ] == [
+        ["💗 Love", "👎 Pass"],
+        ["↩️ Kembali ke Daftar"],
+        ["🏠 Menu Utama"],
+    ]
 
     harness.clear()
     await harness.click(bob.telegram_id, f"likes:nope:{like_id}")
@@ -1663,6 +1670,126 @@ async def test_incoming_like_pass_and_stale_callbacks(
         ), data
         assert harness.photos == []
         assert await harness.services.matching_service.list_matches(bob.id) == []
+
+
+async def test_incoming_like_profile_contextual_keyboard_lifecycle(
+    harness: BotHarness, make_user
+) -> None:
+    receiver = await make_user(841, name="Receiver", username="receiver_u")
+    sender = await make_user(842, name="Sender", username="sender_u")
+    created = await harness.services.likes_service.like_user(sender.id, receiver.id)
+    assert created.like_id is not None
+    like_id = created.like_id
+
+    harness.clear()
+    await harness.click(receiver.telegram_id, "menu:likes")
+    _assert_no_internal_error(harness)
+    assert _reply_labels(harness.messages[-1]) == ["Cari Profil", "Menu Utama"]
+
+    harness.clear()
+    await harness.click(receiver.telegram_id, f"likes:view:{like_id}:0")
+    _assert_no_internal_error(harness)
+    assert len(harness.photos) == 1
+    assert _inline_buttons(harness.photos[0]) == []
+    assert harness.photos[0].reply_markup is None
+    profile_markup = harness.messages[-1].reply_markup
+    from aiogram.types import ReplyKeyboardMarkup
+
+    assert isinstance(profile_markup, ReplyKeyboardMarkup)
+    assert [
+        [button.text for button in row] for row in profile_markup.keyboard
+    ] == [
+        ["💗 Love", "👎 Pass"],
+        ["↩️ Kembali ke Daftar"],
+        ["🏠 Menu Utama"],
+    ]
+    assert "1" not in _reply_labels(harness.messages[-1])
+
+    harness.clear()
+    await harness.send_message(receiver.telegram_id, "↩️ Kembali ke Daftar")
+    _assert_no_internal_error(harness)
+    assert any("Likes You" in (m.text or "") for m in harness.messages)
+    assert _reply_labels(harness.messages[-1]) == ["Cari Profil", "Menu Utama"]
+
+    harness.clear()
+    await harness.click(receiver.telegram_id, f"likes:view:{like_id}:0")
+    harness.clear()
+    await harness.send_message(receiver.telegram_id, "🏠 Menu Utama")
+    _assert_no_internal_error(harness)
+    assert any("Menu Utama" in (m.text or "") for m in harness.messages)
+    assert _reply_labels(harness.messages[-1]) == [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+    ]
+
+
+async def test_incoming_like_profile_text_love_pass_and_repeated_press(
+    harness: BotHarness, make_user
+) -> None:
+    from sqlalchemy import func, select
+
+    from app.database.models import Pass
+
+    receiver = await make_user(843, name="Receiver", username="receiver_u")
+    love_sender = await make_user(844, name="Love Sender", username="love_u")
+    pass_sender = await make_user(845, name="Pass Sender", username="pass_u")
+    love_like = await harness.services.likes_service.like_user(
+        love_sender.id, receiver.id
+    )
+    pass_like = await harness.services.likes_service.like_user(
+        pass_sender.id, receiver.id
+    )
+    assert love_like.like_id is not None and pass_like.like_id is not None
+
+    harness.clear()
+    await harness.click(receiver.telegram_id, f"likes:view:{love_like.like_id}:0")
+    harness.clear()
+    await harness.send_message(receiver.telegram_id, "💗 Love")
+    _assert_no_internal_error(harness)
+    assert any("saling Love" in (m.text or "") for m in harness.messages)
+    assert _reply_labels(harness.messages[-1]) == ["Cari Profil", "Menu Utama"]
+    matches = await harness.services.matching_service.list_matches(receiver.id)
+    assert len(matches) == 1
+    assert await harness.services.likes_service.get_incoming_like(
+        receiver.id, love_like.like_id
+    ) is None
+
+    harness.clear()
+    await harness.send_message(receiver.telegram_id, "💗 Love")
+    _assert_no_internal_error(harness)
+    assert await harness.services.matching_service.list_matches(receiver.id) == matches
+    assert not any("saling Love" in (m.text or "") for m in harness.messages)
+
+    harness.clear()
+    await harness.click(receiver.telegram_id, f"likes:view:{pass_like.like_id}:0")
+    harness.clear()
+    await harness.send_message(receiver.telegram_id, "👎 Pass")
+    _assert_no_internal_error(harness)
+    assert any("di-Pass" in (m.text or "") for m in harness.messages)
+    assert _reply_labels(harness.messages[-1]) == ["Cari Profil", "Menu Utama"]
+    assert await harness.services.likes_service.get_incoming_like(
+        receiver.id, pass_like.like_id
+    ) is None
+    assert await harness.services.matching_service.list_matches(receiver.id) == matches
+
+    harness.clear()
+    await harness.send_message(receiver.telegram_id, "👎 Pass")
+    _assert_no_internal_error(harness)
+    async with harness.services.database.session_factory() as session:
+        pass_count = (
+            await session.execute(
+                select(func.count(Pass.id)).where(
+                    Pass.sender_id == receiver.id,
+                    Pass.receiver_id == pass_sender.id,
+                )
+            )
+        ).scalar_one()
+    assert pass_count == 1
 
 
 async def test_likes_menu_pagination(harness: BotHarness, make_user) -> None:

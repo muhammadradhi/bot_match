@@ -154,27 +154,6 @@ def incoming_likes_list_keyboard(
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def incoming_like_profile_keyboard(like_id: int, *, page: int) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(
-                    text="💗 Love", callback_data=f"likes:love:{like_id}"
-                ),
-                InlineKeyboardButton(
-                    text="👎 Pass", callback_data=f"likes:pass:{like_id}"
-                ),
-            ],
-            [
-                InlineKeyboardButton(
-                    text="Kembali ke Daftar", callback_data=f"likes:page:{page}"
-                ),
-                InlineKeyboardButton(text="Menu Utama", callback_data="menu:home"),
-            ],
-        ]
-    )
-
-
 def love_note_input_keyboard(target_user_id: int | None = None) -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(
         keyboard=[[KeyboardButton(text=WIZARD_CANCEL_LABEL)]],

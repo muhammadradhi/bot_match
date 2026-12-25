@@ -17,18 +17,33 @@ from app.admin_bot.navigation import (
 )
 from app.admin_bot.states import AdminMenuStates
 from app.bot.container import AppServices
+from app.core.constants import (
+    ADMIN_LOGOUT_LABEL,
+    ADMIN_MENU_ACTIVITY_LABEL,
+    ADMIN_MENU_DASHBOARD_LABEL,
+    ADMIN_MENU_LOGOUT_LABEL,
+    ADMIN_MENU_REPORTS_LABEL,
+    ADMIN_MENU_USERS_LABEL,
+    ADMIN_MENU_VERIFICATION_LABEL,
+)
 from app.core.exceptions import TelMatchError
 
 router = Router(name="admin_menu")
 
 _MENU_TEXT = (
     "<b>Panel Admin TelMatch</b>\n\n"
-    "1. Dashboard\n"
-    "2. Verifikasi Campus Outfit\n"
-    "3. Laporan\n"
-    "4. Manajemen Pengguna\n"
-    "5. Aktivitas Admin"
+    "Pilih fitur admin di bawah ini:\n\n"
+    f"• <b>{ADMIN_MENU_VERIFICATION_LABEL}</b> — tinjau pengajuan Campus Outfit\n"
+    f"• <b>{ADMIN_MENU_REPORTS_LABEL}</b> — tinjau dan moderasi laporan\n"
+    f"• <b>{ADMIN_MENU_USERS_LABEL}</b> — cari dan kelola pengguna\n"
+    f"• <b>{ADMIN_MENU_DASHBOARD_LABEL}</b> — lihat statistik pengguna\n"
+    f"• <b>{ADMIN_MENU_ACTIVITY_LABEL}</b> — lihat riwayat tindakan admin\n"
+    f"• <b>{ADMIN_MENU_LOGOUT_LABEL}</b> — akhiri sesi admin"
 )
+
+
+def admin_menu_text() -> str:
+    return _MENU_TEXT
 
 
 def _dashboard_text(stats) -> str:
@@ -94,7 +109,10 @@ async def handle_admin_menu_callback(
     )
 
 
-@router.message(AdminMenuStates.main, F.text == "Dashboard")
+@router.message(
+    AdminMenuStates.main,
+    F.text.in_({ADMIN_MENU_DASHBOARD_LABEL}),
+)
 async def handle_admin_dashboard_text(
     message: Message,
     state: FSMContext,
@@ -112,7 +130,10 @@ async def handle_admin_dashboard_text(
     )
 
 
-@router.message(AdminMenuStates.main, F.text == "Verifikasi Campus Outfit")
+@router.message(
+    AdminMenuStates.main,
+    F.text.in_({ADMIN_MENU_VERIFICATION_LABEL, "Verifikasi Campus Outfit"}),
+)
 async def handle_admin_verifikasi_text(
     message: Message,
     state: FSMContext,
@@ -128,7 +149,10 @@ async def handle_admin_verifikasi_text(
         await message.answer(str(exc), reply_markup=admin_reply_keyboard())
 
 
-@router.message(AdminMenuStates.main, F.text == "Laporan")
+@router.message(
+    AdminMenuStates.main,
+    F.text.in_({ADMIN_MENU_REPORTS_LABEL}),
+)
 async def handle_admin_laporan_text(
     message: Message,
     state: FSMContext,
@@ -144,7 +168,10 @@ async def handle_admin_laporan_text(
         await message.answer(str(exc), reply_markup=admin_reply_keyboard())
 
 
-@router.message(AdminMenuStates.main, F.text == "Manajemen Pengguna")
+@router.message(
+    AdminMenuStates.main,
+    F.text.in_({ADMIN_MENU_USERS_LABEL, "Manajemen Pengguna"}),
+)
 async def handle_admin_usr_text(
     message: Message,
     state: FSMContext,
@@ -154,7 +181,10 @@ async def handle_admin_usr_text(
     await users.send_users_menu_screen(message.bot, message.chat.id)
 
 
-@router.message(AdminMenuStates.main, F.text == "Aktivitas Admin")
+@router.message(
+    AdminMenuStates.main,
+    F.text.in_({ADMIN_MENU_ACTIVITY_LABEL, "Aktivitas Admin"}),
+)
 async def handle_admin_activity_text(
     message: Message,
     state: FSMContext,
@@ -170,7 +200,10 @@ async def handle_admin_activity_text(
         await message.answer(str(exc), reply_markup=admin_reply_keyboard())
 
 
-@router.message(AdminMenuStates.main, F.text == "Logout Admin")
+@router.message(
+    AdminMenuStates.main,
+    F.text.in_({ADMIN_MENU_LOGOUT_LABEL, ADMIN_LOGOUT_LABEL}),
+)
 async def handle_admin_logout_text(
     message: Message,
     state: FSMContext,
@@ -211,7 +244,7 @@ async def handle_admin_menu_number(
     number = int((message.text or "").strip())
     if number not in range(1, 6):
         await message.answer(
-            "Pilihan tidak dikenal. Ketik angka 1-5 atau tekan tombol menu."
+            "Pilihan tidak dikenal. Tekan tombol fitur admin di bawah ini."
         )
         await send_admin_menu(message.bot, message.chat.id, state)
         return
@@ -248,6 +281,6 @@ async def handle_admin_menu_invalid(
     admin_telegram_id: int,
 ) -> None:
     await message.answer(
-        "Pilihan tidak dikenal. Ketik angka 1-5 atau tekan tombol menu."
+        "Pilihan tidak dikenal. Tekan tombol fitur admin di bawah ini."
     )
     await send_admin_menu(message.bot, message.chat.id, state)

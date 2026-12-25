@@ -32,7 +32,7 @@ async def handle_unknown_message(message: Message, state: FSMContext) -> None:
     await state.set_state(AdminMenuStates.main)
     await state.set_data({})
     await message.answer(
-        "Pesan tidak dikenal. Ketik angka 1-5 atau tekan tombol menu admin.",
+        "Pesan tidak dikenal. Tekan tombol fitur admin di bawah ini.",
         reply_markup=admin_reply_keyboard(),
     )
 

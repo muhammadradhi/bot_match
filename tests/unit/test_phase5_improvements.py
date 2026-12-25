@@ -135,7 +135,11 @@ class TestPhase2Navigation:
         assert isinstance(keyboard, ReplyKeyboardMarkup)
         assert [
             [button.text for button in row] for row in keyboard.keyboard
-        ] == [["1", "2", "3"], ["4", "5", "Logout Admin"]]
+        ] == [
+            ["Verifikasi", "Laporan"],
+            ["Cari User", "Dashboard"],
+            ["Aktivitas", "Logout"],
+        ]
 
     @pytest.mark.asyncio
     async def test_matches_blocks_and_report_keyboards_use_numeric_replies(self) -> None:

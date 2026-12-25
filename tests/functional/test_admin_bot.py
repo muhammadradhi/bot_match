@@ -503,6 +503,58 @@ async def test_admin_navigation_callbacks_keep_previous_messages(
     assert len(admin_harness.admin_session.sent_messages) == 2
 
 
+async def test_admin_login_shows_descriptive_main_menu_and_feature_buttons(
+    admin_harness: AdminHarness,
+    make_user,
+) -> None:
+    await make_user(7501, name="Menu User")
+    await admin_harness.send_text(ADMIN_TELEGRAM_ID, "/login")
+    await admin_harness.send_text(ADMIN_TELEGRAM_ID, ADMIN_BOT_PASSWORD)
+
+    menu_text = admin_harness.last_admin_text()
+    assert "Login berhasil" in menu_text
+    assert "Panel Admin TelMatch" in menu_text
+    assert "Ketik angka 1-5" not in menu_text
+    for label in (
+        "Verifikasi",
+        "Laporan",
+        "Cari User",
+        "Dashboard",
+        "Aktivitas",
+        "Logout",
+    ):
+        assert label in menu_text
+
+    markup = admin_harness.admin_session.sent_messages[-1].reply_markup
+    assert isinstance(markup, ReplyKeyboardMarkup)
+    assert [
+        [button.text for button in row] for row in markup.keyboard
+    ] == [
+        ["Verifikasi", "Laporan"],
+        ["Cari User", "Dashboard"],
+        ["Aktivitas", "Logout"],
+    ]
+
+    await admin_harness.send_text(ADMIN_TELEGRAM_ID, "Dashboard")
+    assert "Dashboard TelMatch" in admin_harness.last_admin_text()
+    await admin_harness.send_text(ADMIN_TELEGRAM_ID, "Verifikasi")
+    assert "Antrean Verifikasi Campus Outfit" in admin_harness.last_admin_text()
+    await admin_harness.send_text(ADMIN_TELEGRAM_ID, "Laporan")
+    assert "Laporan: Terbuka" in admin_harness.last_admin_text()
+    await admin_harness.send_text(ADMIN_TELEGRAM_ID, "Cari User")
+    assert "Manajemen Pengguna" in admin_harness.last_admin_text()
+    await admin_harness.send_text(ADMIN_TELEGRAM_ID, "Aktivitas")
+    assert "Aktivitas Admin Terbaru" in admin_harness.last_admin_text()
+
+    await admin_harness.send_text(ADMIN_TELEGRAM_ID, "Logout")
+    assert "Logout berhasil" in admin_harness.last_admin_text()
+    logout_markup = admin_harness.admin_session.sent_messages[-1].reply_markup
+    assert isinstance(logout_markup, ReplyKeyboardMarkup)
+    assert [
+        button.text for row in logout_markup.keyboard for button in row
+    ] == ["Login Admin"]
+
+
 async def test_admin_bot_requires_login_logout_and_deletes_password_message(
     admin_harness: AdminHarness,
 ) -> None:
@@ -539,11 +591,11 @@ async def test_admin_bot_logout_button_ends_only_current_session(
 
     keyboard = main_menu_keyboard()
     assert isinstance(keyboard, ReplyKeyboardMarkup)
-    assert keyboard.keyboard[-1][-1].text == "Logout Admin"
+    assert keyboard.keyboard[-1][-1].text == "Logout"
 
     await admin_harness.login()
     admin_harness.clear()
-    await admin_harness.send_text(ADMIN_TELEGRAM_ID, "Logout Admin")
+    await admin_harness.send_text(ADMIN_TELEGRAM_ID, "Logout")
     assert "Logout berhasil" in admin_harness.last_admin_text()
     assert "Kirim /login" in admin_harness.last_admin_text()
     logout_markup = admin_harness.admin_session.sent_messages[-1].reply_markup
@@ -643,11 +695,11 @@ async def test_admin_login_admin_replykeyboard_starts_login(admin_harness: Admin
         for request in admin_harness.admin_session.requests
     )
 
-    # Menu setelah login menggunakan ReplyKeyboard numerik ringkas.
+    # Menu setelah login menggunakan ReplyKeyboard berlabel fitur.
     menu_markup = admin_harness.admin_session.sent_messages[-1].reply_markup
     assert isinstance(menu_markup, ReplyKeyboardMarkup)
     menu_labels = [button.text for row in menu_markup.keyboard for button in row]
-    assert menu_labels == ["1", "2", "3", "4", "5", "Logout Admin"]
+    assert menu_labels == ["Verifikasi", "Laporan", "Cari User", "Dashboard", "Aktivitas", "Logout"]
 
 
 async def test_admin_input_prompts_hide_keyboard_and_keep_state_scoped(
@@ -692,7 +744,7 @@ async def test_admin_input_prompts_hide_keyboard_and_keep_state_scoped(
             for row_buttons in message.reply_markup.keyboard
             for button in row_buttons
         ]
-        == ["1", "2", "3", "4", "5", "Logout Admin"]
+        == ["Verifikasi", "Laporan", "Cari User", "Dashboard", "Aktivitas", "Logout"]
         for message in admin_harness.admin_session.sent_messages
     )
     assert restored
@@ -750,7 +802,7 @@ async def test_admin_input_prompts_hide_keyboard_and_keep_state_scoped(
             for row_buttons in message.reply_markup.keyboard
             for button in row_buttons
         ]
-        == ["1", "2", "3", "4", "5", "Logout Admin"]
+        == ["Verifikasi", "Laporan", "Cari User", "Dashboard", "Aktivitas", "Logout"]
         for message in sent
     )
 
@@ -769,6 +821,6 @@ async def test_admin_input_prompts_hide_keyboard_and_keep_state_scoped(
             for row_buttons in message.reply_markup.keyboard
             for button in row_buttons
         ]
-        == ["1", "2", "3", "4", "5", "Logout Admin"]
+        == ["Verifikasi", "Laporan", "Cari User", "Dashboard", "Aktivitas", "Logout"]
         for message in sent
     )
