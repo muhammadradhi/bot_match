@@ -12,10 +12,10 @@ from app.bot.container import AppServices
 from app.bot.handlers.discovery import send_next_candidate
 from app.bot.keyboards.common import (
     back_to_menu_keyboard,
-    match_detail_nav_keyboard,
     next_actions_keyboard,
 )
 from app.bot.keyboards.discovery import (
+    chat_open_keyboard,
     match_block_confirm_keyboard,
     match_detail_keyboard,
     matches_keyboard,
@@ -28,9 +28,15 @@ from app.bot.utils.notifications import send_profile_photo
 from app.bot.utils.username_gate import has_valid_username, send_username_required
 from app.core.constants import (
     BACK_TO_LIST_LABEL,
+    BLOCK_CONFIRM_LABEL,
     MAIN_MENU_LABEL,
+    MATCH_BLOCK_LABEL,
+    MATCH_CHAT_LABEL,
+    MATCH_UNMATCH_LABEL,
     NAV_DISCOVER_LABEL,
     NAV_LIKES_LABEL,
+    UNMATCH_CONFIRM_LABEL,
+    WIZARD_CANCEL_LABEL,
 )
 from app.core.exceptions import MatchNotFound, TelMatchError
 from app.database.models import User
@@ -213,6 +219,12 @@ async def send_match_detail(
     await state.set_state(MenuStates.match_detail)
     await state.set_data({"match_id": match_id})
     heading = "<b>Profil Match</b>" if detail.status == "active" else "<b>Match Tidak Aktif</b>"
+    keyboard = match_detail_keyboard(
+        match_id,
+        status=detail.status,
+        chat_url=detail.chat_url,
+        other_username=detail.other_username,
+    )
     await send_profile_photo(
         bot,
         chat_id,
@@ -222,19 +234,63 @@ async def send_match_detail(
             heading=heading,
             contact_note=_contact_note(detail),
         ),
-        reply_markup=match_detail_keyboard(
-            match_id,
-            status=detail.status,
-            chat_url=detail.chat_url,
-            other_username=detail.other_username,
-        ),
+        reply_markup=keyboard,
     )
     await bot.send_message(
         chat_id,
-        "Gunakan tombol di bawah untuk kembali ke daftar match atau menu utama.",
-        reply_markup=match_detail_nav_keyboard(),
+        "Gunakan tombol di bawah untuk membuka chat, mengelola match, "
+        "kembali ke daftar match, atau ke menu utama.",
+        reply_markup=keyboard,
     )
     return True
+
+
+async def _perform_unmatch(
+    bot: Bot,
+    chat_id: int,
+    user: User,
+    match_id: int,
+    app: AppServices,
+    *,
+    state: FSMContext,
+) -> tuple[bool, str]:
+    try:
+        await app.matching_service.unmatch(user.id, match_id)
+    except TelMatchError as exc:
+        return False, str(exc)
+    await state.clear()
+    await bot.send_message(
+        chat_id,
+        "Match telah diakhiri. Kontak pasangan tidak lagi ditampilkan.",
+        reply_markup=next_actions_keyboard(),
+    )
+    return True, "Match diakhiri (Unmatch)."
+
+
+async def _perform_block(
+    bot: Bot,
+    chat_id: int,
+    user: User,
+    match_id: int,
+    app: AppServices,
+    *,
+    state: FSMContext,
+) -> tuple[bool, str]:
+    try:
+        detail = await app.matching_service.get_match_detail(user.id, match_id)
+    except MatchNotFound as exc:
+        return False, str(exc)
+    try:
+        await app.moderation_service.block_user(user.id, detail.other_user_id)
+    except TelMatchError as exc:
+        return False, str(exc)
+    await state.clear()
+    await bot.send_message(
+        chat_id,
+        "Pengguna telah diblokir. Match diakhiri dan interaksi di masa depan dicegah.",
+        reply_markup=next_actions_keyboard(),
+    )
+    return True, "Pengguna diblokir."
 
 
 @router.message(MenuStates.match_detail, F.text == BACK_TO_LIST_LABEL)
@@ -245,6 +301,206 @@ async def handle_match_detail_back(
     app: AppServices,
 ) -> None:
     await send_matches_list(message.bot, message.chat.id, user, app, state=state)
+
+
+@router.message(MenuStates.match_detail, F.text == MATCH_CHAT_LABEL)
+async def handle_match_chat_text(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    data = await state.get_data()
+    match_id = data.get("match_id")
+    if not isinstance(match_id, int):
+        await state.clear()
+        await message.answer(
+            "Sesi match sudah berakhir. Silakan buka Match Saya lagi.",
+            reply_markup=next_actions_keyboard(),
+        )
+        return
+    try:
+        detail = await app.matching_service.get_match_detail(user.id, match_id)
+    except MatchNotFound as exc:
+        await message.answer(str(exc))
+        return
+    if detail.status != "active" or not detail.chat_url:
+        await message.answer(
+            "Chat belum dapat dibuka karena match tidak aktif atau username "
+            "pasangan tidak tersedia."
+        )
+        return
+    await message.answer(
+        "Buka chat dengan pasanganmu?"
+        "\n\nPilih Buka chat untuk melanjutkan atau Bukan chat untuk kembali.",
+        reply_markup=chat_open_keyboard(
+            match_id,
+            chat_url=detail.chat_url,
+            other_username=detail.other_username,
+        ),
+    )
+
+
+@router.message(MenuStates.match_detail, F.text == MATCH_UNMATCH_LABEL)
+async def handle_unmatch_ask_text(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    data = await state.get_data()
+    match_id = data.get("match_id")
+    if not isinstance(match_id, int):
+        await state.clear()
+        await message.answer("Sesi match sudah berakhir.")
+        return
+    try:
+        detail = await app.matching_service.get_match_detail(user.id, match_id)
+    except MatchNotFound as exc:
+        await message.answer(str(exc))
+        return
+    if detail.status != "active":
+        await message.answer("Match ini sudah tidak aktif.")
+        await send_match_detail(
+            message.bot, message.chat.id, user, match_id, app, state=state
+        )
+        return
+    name = escape(detail.other_profile.name, quote=False)
+    await state.set_state(MenuStates.match_unmatch_confirm)
+    await state.set_data({"match_id": match_id})
+    await message.answer(
+        f"Yakin ingin Unmatch dengan {name}?\n\n"
+        "Unmatch hanya mengakhiri match ini dan menyembunyikan kontak. "
+        "Jika kamu juga ingin mencegah interaksi di masa depan, pilih Blokir.",
+        reply_markup=unmatch_confirm_keyboard(match_id),
+    )
+
+
+@router.message(MenuStates.match_detail, F.text == MATCH_BLOCK_LABEL)
+async def handle_match_block_ask_text(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    data = await state.get_data()
+    match_id = data.get("match_id")
+    if not isinstance(match_id, int):
+        await state.clear()
+        await message.answer("Sesi match sudah berakhir.")
+        return
+    try:
+        detail = await app.matching_service.get_match_detail(user.id, match_id)
+    except MatchNotFound as exc:
+        await message.answer(str(exc))
+        return
+    name = escape(detail.other_profile.name, quote=False)
+    await state.set_state(MenuStates.match_block_confirm)
+    await state.set_data({"match_id": match_id})
+    await message.answer(
+        f"Yakin ingin memblokir {name}?\n\n"
+        "Memblokir akan mengakhiri match dan mencegah interaksi di masa depan. "
+        "Jika kamu hanya ingin mengakhiri match ini, gunakan Unmatch.",
+        reply_markup=match_block_confirm_keyboard(match_id),
+    )
+
+
+@router.message(MenuStates.match_unmatch_confirm, F.text == UNMATCH_CONFIRM_LABEL)
+async def handle_unmatch_confirm_text(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    match_id = (await state.get_data()).get("match_id")
+    if not isinstance(match_id, int):
+        await state.clear()
+        await message.answer("Sesi match sudah berakhir.")
+        return
+    ok, text = await _perform_unmatch(
+        message.bot, message.chat.id, user, match_id, app, state=state
+    )
+    if not ok:
+        await message.answer(text)
+
+
+@router.message(MenuStates.match_unmatch_confirm, F.text == WIZARD_CANCEL_LABEL)
+async def handle_unmatch_cancel_text(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    match_id = (await state.get_data()).get("match_id")
+    if not isinstance(match_id, int):
+        await state.clear()
+        await message.answer("Sesi match sudah berakhir.")
+        return
+    await send_match_detail(
+        message.bot, message.chat.id, user, match_id, app, state=state
+    )
+
+
+@router.message(MenuStates.match_block_confirm, F.text == BLOCK_CONFIRM_LABEL)
+async def handle_match_block_confirm_text(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    match_id = (await state.get_data()).get("match_id")
+    if not isinstance(match_id, int):
+        await state.clear()
+        await message.answer("Sesi match sudah berakhir.")
+        return
+    ok, text = await _perform_block(
+        message.bot, message.chat.id, user, match_id, app, state=state
+    )
+    if not ok:
+        await message.answer(text)
+
+
+@router.message(MenuStates.match_block_confirm, F.text == WIZARD_CANCEL_LABEL)
+async def handle_match_block_cancel_text(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    match_id = (await state.get_data()).get("match_id")
+    if not isinstance(match_id, int):
+        await state.clear()
+        await message.answer("Sesi match sudah berakhir.")
+        return
+    await send_match_detail(
+        message.bot, message.chat.id, user, match_id, app, state=state
+    )
+
+
+@router.callback_query(F.data.startswith("match:chat_decline:"))
+async def handle_match_chat_decline(
+    callback: CallbackQuery,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    try:
+        match_id = int((callback.data or "").split(":")[2])
+    except (IndexError, ValueError):
+        await callback.answer("Tombol tidak valid.", show_alert=True)
+        return
+    found = await send_match_detail(
+        callback.bot,
+        callback.from_user.id,
+        user,
+        match_id,
+        app,
+        state=state,
+    )
+    if not found:
+        await callback.answer("Match tidak ditemukan.", show_alert=True)
+        return
+    await callback.answer("Chat tidak dibuka.")
 
 
 @router.callback_query(F.data.startswith("match:view:"))
@@ -274,7 +530,12 @@ async def handle_match_view(
 
 
 @router.callback_query(F.data.startswith("match:unmatch_ask:"))
-async def handle_unmatch_ask(callback: CallbackQuery, user: User, app: AppServices) -> None:
+async def handle_unmatch_ask(
+    callback: CallbackQuery,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
     try:
         match_id = int((callback.data or "").split(":")[2])
     except (IndexError, ValueError):
@@ -289,6 +550,8 @@ async def handle_unmatch_ask(callback: CallbackQuery, user: User, app: AppServic
         await callback.answer("Match ini sudah tidak aktif.", show_alert=True)
         return
     name = escape(detail.other_profile.name, quote=False)
+    await state.set_state(MenuStates.match_unmatch_confirm)
+    await state.set_data({"match_id": match_id})
     await callback.answer()
     await callback.bot.send_message(
         callback.from_user.id,
@@ -300,27 +563,38 @@ async def handle_unmatch_ask(callback: CallbackQuery, user: User, app: AppServic
 
 
 @router.callback_query(F.data.startswith("match:unmatch:"))
-async def handle_unmatch(callback: CallbackQuery, user: User, app: AppServices) -> None:
+async def handle_unmatch(
+    callback: CallbackQuery,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
     try:
         match_id = int((callback.data or "").split(":")[2])
     except (IndexError, ValueError):
         await callback.answer("Tombol tidak valid.", show_alert=True)
         return
-    try:
-        await app.matching_service.unmatch(user.id, match_id)
-    except TelMatchError as exc:
-        await callback.answer(str(exc), show_alert=True)
-        return
-    await callback.answer("Match diakhiri (Unmatch).")
-    await callback.bot.send_message(
+    ok, text = await _perform_unmatch(
+        callback.bot,
         callback.from_user.id,
-        "Match telah diakhiri. Kontak pasangan tidak lagi ditampilkan.",
-        reply_markup=next_actions_keyboard(),
+        user,
+        match_id,
+        app,
+        state=state,
     )
+    if not ok:
+        await callback.answer(text, show_alert=True)
+        return
+    await callback.answer(text)
 
 
 @router.callback_query(F.data.startswith("match:block_ask:"))
-async def handle_match_block_ask(callback: CallbackQuery, user: User, app: AppServices) -> None:
+async def handle_match_block_ask(
+    callback: CallbackQuery,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
     try:
         match_id = int((callback.data or "").split(":")[2])
     except (IndexError, ValueError):
@@ -332,6 +606,8 @@ async def handle_match_block_ask(callback: CallbackQuery, user: User, app: AppSe
         await callback.answer(str(exc), show_alert=True)
         return
     name = escape(detail.other_profile.name, quote=False)
+    await state.set_state(MenuStates.match_block_confirm)
+    await state.set_data({"match_id": match_id})
     await callback.answer()
     await callback.bot.send_message(
         callback.from_user.id,
@@ -343,25 +619,26 @@ async def handle_match_block_ask(callback: CallbackQuery, user: User, app: AppSe
 
 
 @router.callback_query(F.data.startswith("match:block:"))
-async def handle_match_block(callback: CallbackQuery, user: User, app: AppServices) -> None:
+async def handle_match_block(
+    callback: CallbackQuery,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
     try:
         match_id = int((callback.data or "").split(":")[2])
     except (IndexError, ValueError):
         await callback.answer("Tombol tidak valid.", show_alert=True)
         return
-    try:
-        detail = await app.matching_service.get_match_detail(user.id, match_id)
-    except MatchNotFound as exc:
-        await callback.answer(str(exc), show_alert=True)
-        return
-    try:
-        await app.moderation_service.block_user(user.id, detail.other_user_id)
-    except TelMatchError as exc:
-        await callback.answer(str(exc), show_alert=True)
-        return
-    await callback.answer("Pengguna diblokir.")
-    await callback.bot.send_message(
+    ok, text = await _perform_block(
+        callback.bot,
         callback.from_user.id,
-        "Pengguna telah diblokir. Match diakhiri dan interaksi di masa depan dicegah.",
-        reply_markup=next_actions_keyboard(),
+        user,
+        match_id,
+        app,
+        state=state,
     )
+    if not ok:
+        await callback.answer(text, show_alert=True)
+        return
+    await callback.answer(text)

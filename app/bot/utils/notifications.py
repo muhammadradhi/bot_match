@@ -12,6 +12,7 @@ from aiogram.types import InlineKeyboardMarkup, Message, ReplyKeyboardMarkup
 from app.bot.keyboards.discovery import (
     incoming_like_prompt_keyboard,
     match_notification_keyboard,
+    match_notification_reply_keyboard,
 )
 from app.bot.utils.formatting import match_caption
 from app.core.logging import get_logger
@@ -65,7 +66,7 @@ async def send_user_notification(
     chat_id: int,
     text: str,
     *,
-    reply_markup: InlineKeyboardMarkup | None = None,
+    reply_markup: InlineKeyboardMarkup | ReplyKeyboardMarkup | None = None,
 ) -> bool:
     """Deliver a user-facing notification without failing committed actions."""
     try:
@@ -164,3 +165,15 @@ async def notify_match(bot: Bot, matching_service: MatchingService, match_id: in
                     "match_notification_sent",
                     extra={"match_id": match_id, "chat_id": chat_id},
                 )
+                try:
+                    await bot.send_message(
+                        chat_id=chat_id,
+                        text="Pilih Lihat Match untuk membuka detail match atau "
+                        "Cari Profil untuk lanjut melihat profil lain.",
+                        reply_markup=match_notification_reply_keyboard(),
+                    )
+                except Exception:  # noqa: BLE001 - notification failure isolated
+                    logger.exception(
+                        "match_notification_keyboard_failed",
+                        extra={"match_id": match_id, "chat_id": chat_id},
+                    )

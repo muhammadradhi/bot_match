@@ -26,6 +26,9 @@ from app.core.constants import (
     BLOCK_LIST_PAGE_SIZE,
     MAIN_MENU_LABEL,
     NAV_DISCOVER_LABEL,
+    UNBLOCK_ASK_LABEL,
+    UNBLOCK_CONFIRM_LABEL,
+    WIZARD_CANCEL_LABEL,
 )
 from app.core.exceptions import TelMatchError
 from app.database.models import User
@@ -206,6 +209,8 @@ async def send_unblock_confirmation(
     blocked_user_id: int,
     page: int,
     app: AppServices,
+    *,
+    state: FSMContext,
 ) -> bool:
     try:
         view = await app.moderation_service.get_blocked_user(user.id, blocked_user_id)
@@ -218,6 +223,8 @@ async def send_unblock_confirmation(
         return False
     if view is None:
         return False
+    await state.set_state(MenuStates.unblock_confirm)
+    await state.set_data({"blocked_user_id": blocked_user_id, "page": page})
     caption = profile_caption(
         view.profile,
         heading="<b>Konfirmasi Buka Blokir</b>",
@@ -234,6 +241,115 @@ async def send_unblock_confirmation(
         reply_markup=unblock_confirm_keyboard(blocked_user_id, page=page),
     )
     return True
+
+
+@router.message(MenuStates.block_detail, F.text == UNBLOCK_ASK_LABEL)
+async def handle_unblock_ask_text(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    data = await state.get_data()
+    target_id = data.get("blocked_user_id")
+    page = data.get("page", 0)
+    if not isinstance(target_id, int) or not isinstance(page, int) or page < 0:
+        await state.clear()
+        await message.answer(
+            "Sesi daftar blokir sudah berakhir.",
+            reply_markup=back_to_menu_keyboard(),
+        )
+        return
+    found = await send_unblock_confirmation(
+        message.bot,
+        message.chat.id,
+        user,
+        target_id,
+        page,
+        app,
+        state=state,
+    )
+    if not found:
+        await message.answer("Pengguna tidak ada dalam daftar blokir kamu.")
+
+
+@router.message(MenuStates.unblock_confirm, F.text == UNBLOCK_CONFIRM_LABEL)
+async def handle_unblock_confirm_text(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    data = await state.get_data()
+    target_id = data.get("blocked_user_id")
+    page = data.get("page", 0)
+    if not isinstance(target_id, int) or not isinstance(page, int) or page < 0:
+        await state.clear()
+        await message.answer(
+            "Sesi daftar blokir sudah berakhir.",
+            reply_markup=back_to_menu_keyboard(),
+        )
+        return
+    try:
+        view = await app.moderation_service.get_blocked_user(user.id, target_id)
+    except TelMatchError as exc:
+        await message.answer(escape(str(exc), quote=False))
+        return
+    if view is None:
+        await message.answer("Pengguna tidak ada dalam daftar blokir kamu.")
+        await send_block_list(
+            message.bot, message.chat.id, user, app, page=page, state=state
+        )
+        return
+    try:
+        removed = await app.moderation_service.unblock_user(user.id, target_id)
+    except TelMatchError as exc:
+        await message.answer(escape(str(exc), quote=False))
+        return
+    if not removed:
+        await message.answer("Pengguna sudah tidak ada dalam daftar blokir.")
+        await send_block_list(
+            message.bot, message.chat.id, user, app, page=page, state=state
+        )
+        return
+    name = escape(view.profile.name, quote=False)
+    await message.answer(
+        f"Blokir terhadap <b>{name}</b> telah dibuka.\n\n"
+        "Match lama, kontak, dan pesan dari match sebelumnya tidak dikembalikan."
+    )
+    await send_block_list(
+        message.bot, message.chat.id, user, app, page=page, state=state
+    )
+
+
+@router.message(MenuStates.unblock_confirm, F.text == WIZARD_CANCEL_LABEL)
+async def handle_unblock_cancel_text(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    data = await state.get_data()
+    target_id = data.get("blocked_user_id")
+    page = data.get("page", 0)
+    if not isinstance(target_id, int) or not isinstance(page, int) or page < 0:
+        await state.clear()
+        await message.answer(
+            "Sesi daftar blokir sudah berakhir.",
+            reply_markup=back_to_menu_keyboard(),
+        )
+        return
+    found = await send_blocked_user_detail(
+        message.bot,
+        message.chat.id,
+        user,
+        target_id,
+        page,
+        app,
+        state=state,
+    )
+    if not found:
+        await message.answer("Pengguna tidak ada dalam daftar blokir kamu.")
 
 
 @router.callback_query(F.data == "menu:blocks")
@@ -432,7 +548,10 @@ async def handle_blocked_user_view(
 
 @router.callback_query(F.data.startswith("blocks:unblock_ask:"))
 async def handle_unblock_ask(
-    callback: CallbackQuery, user: User, app: AppServices
+    callback: CallbackQuery,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
 ) -> None:
     parsed = _target_and_page(callback, "blocks:unblock_ask:")
     if parsed is None:
@@ -451,7 +570,13 @@ async def handle_unblock_ask(
         return
     await callback.answer()
     await send_unblock_confirmation(
-        callback.bot, callback.from_user.id, user, target_id, page, app
+        callback.bot,
+        callback.from_user.id,
+        user,
+        target_id,
+        page,
+        app,
+        state=state,
     )
 
 

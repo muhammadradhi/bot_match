@@ -7,6 +7,7 @@ from aiogram.fsm.storage.memory import MemoryStorage
 
 from app.bot.container import AppServices
 from app.bot.handlers import (
+    actions,
     blocks,
     discovery,
     fallback,
@@ -49,6 +50,7 @@ def create_dispatcher(
         blocks.router,
         settings.router,
         navigation.router,
+        actions.router,
         fallback.router,
     )
     dispatcher.errors.register(handle_errors)

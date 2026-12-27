@@ -9,9 +9,8 @@ from aiogram.types import CallbackQuery, Message
 
 from app.admin_bot.auth import AdminAuthError, AdminAuthService
 from app.admin_bot.handlers.menu import send_admin_menu
-from app.admin_bot.keyboards import login_keyboard
+from app.admin_bot.keyboards import login_cancel_keyboard, login_keyboard
 from app.admin_bot.navigation import perform_admin_logout
-from app.bot.keyboards.reply import remove_keyboard
 from app.core.constants import LOGIN_ADMIN_LABEL
 
 router = Router(name="admin_auth")
@@ -20,7 +19,7 @@ _LOGIN_PROMPT = (
     "<b>Login Admin @TMADMN_bot</b>\n\n"
     "Kirim kata sandi admin sebagai pesan teks. "
     "Pesan kata sandi akan dihapus otomatis setelah diverifikasi.\n\n"
-    "Ketik /cancel untuk membatalkan."
+    "Ketik /cancel atau tekan Batal Login untuk membatalkan."
 )
 
 
@@ -40,7 +39,7 @@ async def handle_login_command(
         await message.answer(str(exc), reply_markup=login_keyboard())
         return
     await state.clear()
-    await message.answer(_LOGIN_PROMPT, reply_markup=remove_keyboard())
+    await message.answer(_LOGIN_PROMPT, reply_markup=login_cancel_keyboard())
 
 
 @router.message(Command("logout"))
@@ -71,7 +70,7 @@ async def handle_login_admin_text(
         await message.answer(str(exc), reply_markup=login_keyboard())
         return
     await state.clear()
-    await message.answer(_LOGIN_PROMPT, reply_markup=remove_keyboard())
+    await message.answer(_LOGIN_PROMPT, reply_markup=login_cancel_keyboard())
 
 
 @router.callback_query(F.data == "adm:logout")

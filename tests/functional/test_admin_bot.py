@@ -22,7 +22,6 @@ from aiogram.types import (
     Message,
     PhotoSize,
     ReplyKeyboardMarkup,
-    ReplyKeyboardRemove,
     Update,
 )
 from aiogram.types import User as TgUser
@@ -33,7 +32,13 @@ from app.bot import create_bot
 from app.bot.container import build_services
 from app.database.models import AdminAuditLog, Report
 from app.modules.verification.repository import VerificationRepository
-from tests.conftest import ADMIN_BOT_PASSWORD, ADMIN_TELEGRAM_ID, TEST_DATABASE_URL
+from tests.conftest import (
+    ADMIN_BOT_PASSWORD,
+    ADMIN_TELEGRAM_ID,
+    TEST_DATABASE_URL,
+    _inline_buttons,
+    _reply_labels,
+)
 
 pytestmark = pytest.mark.asyncio
 
@@ -724,17 +729,17 @@ async def test_admin_input_prompts_hide_keyboard_and_keep_state_scoped(
         ADMIN_TELEGRAM_ID, f"adm:vfy:no:{verification_id}:0"
     )
     messages = admin_harness.admin_session.sent_messages
-    assert any(
-        isinstance(message.reply_markup, ReplyKeyboardRemove)
-        for message in messages
-    )
     prompt = messages[-1]
-    assert isinstance(prompt.reply_markup, InlineKeyboardMarkup)
+    assert isinstance(prompt.reply_markup, ReplyKeyboardMarkup)
     assert [
         button.text
-        for row_buttons in prompt.reply_markup.inline_keyboard
+        for row_buttons in prompt.reply_markup.keyboard
         for button in row_buttons
     ] == ["Batal"]
+    assert all(
+        not isinstance(message.reply_markup, InlineKeyboardMarkup)
+        for message in messages
+    )
 
     await admin_harness.click(ADMIN_TELEGRAM_ID, "adm:vfy:list:0")
     restored = any(
@@ -776,13 +781,17 @@ async def test_admin_input_prompts_hide_keyboard_and_keep_state_scoped(
     admin_harness.clear()
     await admin_harness.click(ADMIN_TELEGRAM_ID, "adm:usr:search")
     messages = admin_harness.admin_session.sent_messages
-    assert any(
-        isinstance(message.reply_markup, ReplyKeyboardRemove)
+    search_prompt = messages[-1]
+    assert isinstance(search_prompt.reply_markup, ReplyKeyboardMarkup)
+    assert [
+        button.text
+        for row_buttons in search_prompt.reply_markup.keyboard
+        for button in row_buttons
+    ] == ["Batal"]
+    assert all(
+        not isinstance(message.reply_markup, InlineKeyboardMarkup)
         for message in messages
     )
-    search_prompt = messages[-1]
-    assert isinstance(search_prompt.reply_markup, InlineKeyboardMarkup)
-    assert search_prompt.reply_markup.inline_keyboard[0][0].text == "Batal"
 
     admin_harness.clear()
     await admin_harness.send_text(ADMIN_TELEGRAM_ID, "Dashboard")
@@ -795,16 +804,21 @@ async def test_admin_input_prompts_hide_keyboard_and_keep_state_scoped(
         "Total pengguna terdaftar" not in (message.text or "")
         for message in sent
     )
-    assert any(
-        isinstance(message.reply_markup, ReplyKeyboardMarkup)
-        and [
-            button.text
-            for row_buttons in message.reply_markup.keyboard
-            for button in row_buttons
-        ]
-        == ["Verifikasi", "Laporan", "Cari User", "Dashboard", "Aktivitas", "Logout"]
+    result_messages = [
+        message
         for message in sent
-    )
+        if "Hasil pencarian: Dashboard" in (message.text or "")
+    ]
+    assert len(result_messages) == 1
+    result_markup = result_messages[0].reply_markup
+    assert isinstance(result_markup, ReplyKeyboardMarkup)
+    result_labels = [
+        button.text
+        for row_buttons in result_markup.keyboard
+        for button in row_buttons
+    ]
+    assert {"Cari Lagi", "Kembali ke Menu"} <= set(result_labels)
+    assert "Dashboard" not in result_labels
 
     admin_harness.clear()
     await admin_harness.click(ADMIN_TELEGRAM_ID, "adm:usr:search")
@@ -824,3 +838,212 @@ async def test_admin_input_prompts_hide_keyboard_and_keep_state_scoped(
         == ["Verifikasi", "Laporan", "Cari User", "Dashboard", "Aktivitas", "Logout"]
         for message in sent
     )
+
+
+def _last_admin_screen(admin_harness: AdminHarness) -> SendMessage | SendPhoto:
+    screens = [
+        request
+        for request in admin_harness.admin_session.requests
+        if isinstance(request, (SendMessage, SendPhoto))
+    ]
+    assert screens, "expected an admin screen"
+    return screens[-1]
+
+
+async def test_admin_login_cancel_reply_keyboard(admin_harness: AdminHarness) -> None:
+    await admin_harness.send_text(ADMIN_TELEGRAM_ID, "/login")
+    prompt = _last_admin_screen(admin_harness)
+    assert _reply_labels(prompt) == ["Batal Login"]
+    assert _inline_buttons(prompt) == []
+
+    await admin_harness.send_text(ADMIN_TELEGRAM_ID, "Batal Login")
+    cancelled = _last_admin_screen(admin_harness)
+    assert "Login dibatalkan" in (cancelled.text or "")
+    assert _reply_labels(cancelled) == ["Login Admin"]
+    assert _inline_buttons(cancelled) == []
+
+    await admin_harness.click(ADMIN_TELEGRAM_ID, "adm:dashboard")
+    assert "belum masuk" in admin_harness.last_admin_answer()
+
+
+async def test_admin_text_navigation_verification_reports_users_activity(
+    admin_harness: AdminHarness,
+    make_user,
+    moderation_service,
+    database,
+) -> None:
+    pending = await make_user(
+        7402,
+        name="Text Pending",
+        verify=False,
+        pending_verification=True,
+        create_profile=False,
+    )
+    async with database.session_factory() as session:
+        row = await VerificationRepository(session).get_pending_for_user(pending.id)
+    assert row is not None
+    verification_id = row.id
+
+    reporter = await make_user(7403, name="Text Reporter")
+    target = await make_user(7404, name="Text Target")
+    report_id = await moderation_service.report_user(
+        reporter.id, target.id, "spam", "Spam lewat teks"
+    )
+
+    await admin_harness.login()
+
+    await admin_harness.send_text(ADMIN_TELEGRAM_ID, "Verifikasi")
+    queue = _last_admin_screen(admin_harness)
+    assert "Antrean Verifikasi Campus Outfit" in (queue.text or "")
+    assert _inline_buttons(queue) == []
+    queue_labels = _reply_labels(queue)
+    assert "1" in queue_labels
+    assert "Segarkan" in queue_labels
+    assert "Kembali ke Menu" in queue_labels
+
+    await admin_harness.send_text(ADMIN_TELEGRAM_ID, "1")
+    detail = _last_admin_screen(admin_harness)
+    detail_text = getattr(detail, "text", None) or detail.caption or ""
+    assert f"#{verification_id}" in detail_text
+    assert _inline_buttons(detail) == []
+    assert _reply_labels(detail) == ["Setujui", "Tolak", "Kembali ke Antrean"]
+
+    await admin_harness.send_text(ADMIN_TELEGRAM_ID, "Tolak")
+    prompt = _last_admin_screen(admin_harness)
+    assert "Kirim alasan penolakan" in (prompt.text or "")
+    assert _reply_labels(prompt) == ["Batal"]
+    assert _inline_buttons(prompt) == []
+
+    await admin_harness.send_text(ADMIN_TELEGRAM_ID, "Batal")
+    queue_again = _last_admin_screen(admin_harness)
+    assert "Antrean Verifikasi Campus Outfit" in (queue_again.text or "")
+    async with database.session_factory() as session:
+        unchanged = await VerificationRepository(session).get_by_id(verification_id)
+    assert unchanged is not None and unchanged.status == "PENDING_REVIEW"
+
+    await admin_harness.send_text(ADMIN_TELEGRAM_ID, "1")
+    await admin_harness.send_text(ADMIN_TELEGRAM_ID, "Tolak")
+    await admin_harness.send_text(ADMIN_TELEGRAM_ID, "Seragam tidak sesuai")
+    assert "ditolak" in admin_harness.last_notification_text()
+    queue_after_reject = _last_admin_screen(admin_harness)
+    assert "Antrean Verifikasi Campus Outfit" in (queue_after_reject.text or "")
+    assert _inline_buttons(queue_after_reject) == []
+    async with database.session_factory() as session:
+        rejected = await VerificationRepository(session).get_by_id(verification_id)
+    assert rejected is not None and rejected.status == "REJECTED"
+    assert rejected.rejection_reason == "Seragam tidak sesuai"
+
+    await admin_harness.send_text(ADMIN_TELEGRAM_ID, "Laporan")
+    reports = _last_admin_screen(admin_harness)
+    assert "Laporan:" in (reports.text or "")
+    assert f"#{report_id}" in (reports.text or "")
+    assert _inline_buttons(reports) == []
+    report_labels = _reply_labels(reports)
+    assert {"1", "Terbuka", "Ditindak", "Ditolak", "Kembali ke Menu"} <= set(
+        report_labels
+    )
+
+    await admin_harness.send_text(ADMIN_TELEGRAM_ID, "1")
+    report_detail = _last_admin_screen(admin_harness)
+    assert f"Laporan #{report_id}" in (report_detail.text or "")
+    assert _reply_labels(report_detail) == [
+        "Suspend",
+        "Ban",
+        "Tolak",
+        "Kembali ke Daftar",
+    ]
+    assert _inline_buttons(report_detail) == []
+
+    await admin_harness.send_text(ADMIN_TELEGRAM_ID, "Suspend")
+    confirm = _last_admin_screen(admin_harness)
+    assert "Konfirmasi Suspend" in (confirm.text or "")
+    assert _reply_labels(confirm) == ["Ya, Suspend", "Batal"]
+    assert _inline_buttons(confirm) == []
+
+    await admin_harness.send_text(ADMIN_TELEGRAM_ID, "Batal")
+    restored = _last_admin_screen(admin_harness)
+    assert f"Laporan #{report_id}" in (restored.text or "")
+    assert _reply_labels(restored) == [
+        "Suspend",
+        "Ban",
+        "Tolak",
+        "Kembali ke Daftar",
+    ]
+
+    await admin_harness.send_text(ADMIN_TELEGRAM_ID, "Tolak")
+    dismissed = _last_admin_screen(admin_harness)
+    assert f"Laporan #{report_id}" in (dismissed.text or "")
+    assert "Ditolak" in (dismissed.text or "")
+    assert _reply_labels(dismissed) == ["Kembali ke Daftar"]
+    async with database.session_factory() as session:
+        report = await session.get(Report, report_id)
+    assert report is not None and report.status == "dismissed"
+
+    await admin_harness.send_text(ADMIN_TELEGRAM_ID, "Kembali ke Daftar")
+    open_list = _last_admin_screen(admin_harness)
+    assert "Laporan: Terbuka" in (open_list.text or "")
+    assert f"#{report_id}" not in (open_list.text or "")
+
+    await admin_harness.send_text(ADMIN_TELEGRAM_ID, "Ditolak")
+    dismissed_list = _last_admin_screen(admin_harness)
+    assert "Laporan: Ditolak" in (dismissed_list.text or "")
+    assert f"#{report_id}" in (dismissed_list.text or "")
+    assert _inline_buttons(dismissed_list) == []
+
+    await admin_harness.send_text(ADMIN_TELEGRAM_ID, "Cari User")
+    users_menu = _last_admin_screen(admin_harness)
+    assert "Manajemen Pengguna" in (users_menu.text or "")
+    assert _reply_labels(users_menu) == ["Cari Pengguna", "Kembali ke Menu"]
+    assert _inline_buttons(users_menu) == []
+
+    await admin_harness.send_text(ADMIN_TELEGRAM_ID, "Cari Pengguna")
+    search_prompt = _last_admin_screen(admin_harness)
+    assert "Kirim Telegram ID" in (search_prompt.text or "")
+    assert _reply_labels(search_prompt) == ["Batal"]
+    assert _inline_buttons(search_prompt) == []
+
+    await admin_harness.send_text(ADMIN_TELEGRAM_ID, "Text Target")
+    results = _last_admin_screen(admin_harness)
+    assert "Hasil pencarian: Text Target" in (results.text or "")
+    assert _reply_labels(results) == ["1", "Cari Lagi", "Kembali ke Menu"]
+    assert _inline_buttons(results) == []
+
+    await admin_harness.send_text(ADMIN_TELEGRAM_ID, "1")
+    user_detail = _last_admin_screen(admin_harness)
+    assert "Pengguna: Text Target" in (user_detail.text or "")
+    assert _reply_labels(user_detail) == [
+        "Suspend",
+        "Ban",
+        "Cari Pengguna",
+        "Kembali ke Menu",
+    ]
+    assert _inline_buttons(user_detail) == []
+
+    await admin_harness.send_text(ADMIN_TELEGRAM_ID, "Suspend")
+    user_confirm = _last_admin_screen(admin_harness)
+    assert "Konfirmasi Suspend" in (user_confirm.text or "")
+    assert _reply_labels(user_confirm) == ["Ya, Suspend", "Batal"]
+    assert _inline_buttons(user_confirm) == []
+
+    await admin_harness.send_text(ADMIN_TELEGRAM_ID, "Batal")
+    user_restored = _last_admin_screen(admin_harness)
+    assert "Pengguna: Text Target" in (user_restored.text or "")
+    assert "Aktif" in (user_restored.text or "")
+
+    await admin_harness.send_text(ADMIN_TELEGRAM_ID, "Kembali ke Menu")
+    menu = _last_admin_screen(admin_harness)
+    assert "Panel Admin TelMatch" in (menu.text or "")
+    assert _reply_labels(menu) == [
+        "Verifikasi",
+        "Laporan",
+        "Cari User",
+        "Dashboard",
+        "Aktivitas",
+        "Logout",
+    ]
+
+    await admin_harness.send_text(ADMIN_TELEGRAM_ID, "Aktivitas")
+    activity = _last_admin_screen(admin_harness)
+    assert "Aktivitas Admin Terbaru" in (activity.text or "")
+    assert _inline_buttons(activity) == []
+    assert "Kembali ke Menu" in _reply_labels(activity)

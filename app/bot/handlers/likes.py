@@ -91,7 +91,7 @@ def _list_text(views: list, *, page: int, total: int) -> str:
         "<b>Likes You</b>\n\n"
         f"Halaman {page + 1}/{total_pages} • Total: {total}\n\n"
         "Ada yang Like kamu nih! 💗\n"
-        "Pilih Mau lihat untuk membuka profil pengirimnya."
+        "Pilih nomor Like untuk membuka profil pengirimnya."
     )
 
 
@@ -132,7 +132,12 @@ async def send_incoming_likes_list(
         )
         return
     await state.set_state(MenuStates.likes)
-    await state.set_data({"page": resolved_page})
+    await state.set_data(
+        {
+            "page": resolved_page,
+            "like_ids": [view.like_id for view in views],
+        }
+    )
     if not views:
         await bot.send_message(
             chat_id,
@@ -151,11 +156,6 @@ async def send_incoming_likes_list(
             has_prev=has_prev,
             has_next=has_next,
         ),
-    )
-    await bot.send_message(
-        chat_id,
-        _LIKES_LIST_NAV_PROMPT,
-        reply_markup=likes_nav_keyboard(),
     )
 
 
@@ -236,6 +236,98 @@ async def _pass_incoming(
         return "stale", "Like ini sudah tidak berlaku."
     await app.likes_service.pass_user(user.id, incoming.sender_user_id)
     return "passed", "👎 Profil di-Pass."
+
+
+@router.message(MenuStates.likes, F.text.regexp(r"^\d+$"))
+async def handle_likes_number(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    data = await state.get_data()
+    like_ids = data.get("like_ids", [])
+    page = _page_from_data(data)
+    try:
+        number = int((message.text or "").strip())
+    except ValueError:
+        return
+    if not isinstance(like_ids, list) or not 1 <= number <= len(like_ids):
+        await message.answer(
+            "Pilihan tidak dikenal. Pilih nomor Like yang tersedia atau tekan tombol menu."
+        )
+        return
+    like_id = like_ids[number - 1]
+    if not isinstance(like_id, int):
+        await message.answer("Like ini sudah tidak berlaku.")
+        await send_incoming_likes_list(
+            message.bot, message.chat.id, user, app, page=page, state=state
+        )
+        return
+    shown = await send_incoming_like_profile(
+        message.bot,
+        message.chat.id,
+        user,
+        like_id,
+        page,
+        app,
+        state=state,
+    )
+    if not shown:
+        await message.answer("Like ini sudah tidak berlaku.")
+        await send_incoming_likes_list(
+            message.bot, message.chat.id, user, app, page=page, state=state
+        )
+
+
+@router.message(MenuStates.likes, F.text == "Lanjut ➡️")
+async def handle_likes_next_page(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    page = _page_from_data(await state.get_data())
+    await send_incoming_likes_list(
+        message.bot, message.chat.id, user, app, page=page + 1, state=state
+    )
+
+
+@router.message(MenuStates.likes, F.text == "⬅️ Kembali")
+async def handle_likes_prev_page(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    page = _page_from_data(await state.get_data())
+    await send_incoming_likes_list(
+        message.bot,
+        message.chat.id,
+        user,
+        app,
+        page=max(0, page - 1),
+        state=state,
+    )
+
+
+@router.message(
+    MenuStates.likes,
+    F.text.in_({LIKE_PROFILE_HOME_LABEL, MAIN_MENU_LABEL}),
+)
+async def handle_likes_main_menu(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    if not has_valid_username(user.telegram_username):
+        await state.clear()
+        await send_username_required(message.bot, message.chat.id)
+        return
+    from app.bot.utils.navigation import send_main_menu
+
+    await send_main_menu(message.bot, message.chat.id, app, user, state=state)
 
 
 @router.callback_query(F.data == "menu:likes")

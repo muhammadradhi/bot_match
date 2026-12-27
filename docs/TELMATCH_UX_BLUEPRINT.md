@@ -1,6 +1,6 @@
 # TelMatch — LeoMatch UX Research & Redesign Blueprint
 
-> **Status:** Research & Architecture Blueprint (No code implemented)  
+> **Status:** Historical research and target design; implementation completed — see `docs/TELMATCH_UX_FINAL_REPORT.md` for the actual final behavior and verification. Earlier audit findings and some inline-keyboard target sketches below describe the pre-implementation baseline and are superseded by the final ReplyKeyboard policy (only two authorized inline exceptions remain).  
 > **Date:** 2026-12-24  
 > **Target Audience:** OpenCode / Engineering Agent implementing the UX redesign  
 > **Reference Product:** LeoMatch (`@leomatchbot`) via local screenshots in `contoh_ui_leo/`  

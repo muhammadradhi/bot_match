@@ -5,8 +5,12 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from aiogram import Bot
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+from aiogram.types import KeyboardButton, ReplyKeyboardMarkup
 
+from app.core.constants import (
+    ADMIN_MENU_VERIFICATION_LABEL,
+    ADMIN_VERIFICATION_NOTIFY_REVIEW_PREFIX,
+)
 from app.core.logging import get_logger
 
 logger = get_logger(__name__)
@@ -18,21 +22,19 @@ def _format_datetime(value: datetime | None) -> str:
     return value.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC")
 
 
-def new_verification_admin_keyboard(verification_id: int) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
+def new_verification_admin_keyboard(verification_id: int) -> ReplyKeyboardMarkup:
+    return ReplyKeyboardMarkup(
+        keyboard=[
             [
-                InlineKeyboardButton(
-                    text="Tinjau Pengajuan",
-                    callback_data=f"adm:vfy:view:0:{verification_id}",
+                KeyboardButton(
+                    text=f"{ADMIN_VERIFICATION_NOTIFY_REVIEW_PREFIX}{verification_id}"
                 )
             ],
-            [
-                InlineKeyboardButton(
-                    text="Buka Antrean", callback_data="adm:vfy:list:0"
-                )
-            ],
-        ]
+            [KeyboardButton(text=ADMIN_MENU_VERIFICATION_LABEL)],
+        ],
+        resize_keyboard=True,
+        one_time_keyboard=False,
+        input_field_placeholder="Tinjau pengajuan verifikasi",
     )
 
 

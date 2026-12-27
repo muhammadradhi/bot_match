@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from aiogram import Bot, F, Router
-from aiogram.filters import Command
+from aiogram.filters import Command, StateFilter
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
@@ -15,9 +15,16 @@ from app.admin_bot.navigation import (
     replace_callback_screen,
     send_screen,
 )
-from app.admin_bot.states import AdminMenuStates
+from app.admin_bot.states import (
+    AdminActivityStates,
+    AdminMenuStates,
+    AdminReportStates,
+    AdminUserStates,
+    AdminVerificationStates,
+)
 from app.bot.container import AppServices
 from app.core.constants import (
+    ADMIN_BACK_TO_MENU_LABEL,
     ADMIN_LOGOUT_LABEL,
     ADMIN_MENU_ACTIVITY_LABEL,
     ADMIN_MENU_DASHBOARD_LABEL,
@@ -25,6 +32,7 @@ from app.core.constants import (
     ADMIN_MENU_REPORTS_LABEL,
     ADMIN_MENU_USERS_LABEL,
     ADMIN_MENU_VERIFICATION_LABEL,
+    ADMIN_VERIFICATION_NOTIFY_REVIEW_PREFIX,
 )
 from app.core.exceptions import TelMatchError
 
@@ -58,6 +66,21 @@ def _dashboard_text(stats) -> str:
         f"Pengguna ditangguhkan: {stats.suspended_users}\n"
         f"Pengguna dibanned: {stats.banned_users}"
     )
+
+
+_NON_INPUT_STATES = (
+    AdminMenuStates.main,
+    AdminVerificationStates.list,
+    AdminVerificationStates.detail,
+    AdminReportStates.list,
+    AdminReportStates.detail,
+    AdminReportStates.confirm,
+    AdminUserStates.menu,
+    AdminUserStates.results,
+    AdminUserStates.detail,
+    AdminUserStates.confirm,
+    AdminActivityStates.list,
+)
 
 
 async def _set_main(state: FSMContext) -> None:
@@ -110,7 +133,7 @@ async def handle_admin_menu_callback(
 
 
 @router.message(
-    AdminMenuStates.main,
+    StateFilter(*_NON_INPUT_STATES),
     F.text.in_({ADMIN_MENU_DASHBOARD_LABEL}),
 )
 async def handle_admin_dashboard_text(
@@ -131,7 +154,7 @@ async def handle_admin_dashboard_text(
 
 
 @router.message(
-    AdminMenuStates.main,
+    StateFilter(*_NON_INPUT_STATES),
     F.text.in_({ADMIN_MENU_VERIFICATION_LABEL, "Verifikasi Campus Outfit"}),
 )
 async def handle_admin_verifikasi_text(
@@ -143,14 +166,14 @@ async def handle_admin_verifikasi_text(
     await _set_main(state)
     try:
         await verification.send_verification_queue_screen(
-            message.bot, message.chat.id, app, admin_telegram_id, 0
+            message.bot, message.chat.id, app, admin_telegram_id, 0, state=state
         )
     except TelMatchError as exc:
         await message.answer(str(exc), reply_markup=admin_reply_keyboard())
 
 
 @router.message(
-    AdminMenuStates.main,
+    StateFilter(*_NON_INPUT_STATES),
     F.text.in_({ADMIN_MENU_REPORTS_LABEL}),
 )
 async def handle_admin_laporan_text(
@@ -162,14 +185,15 @@ async def handle_admin_laporan_text(
     await _set_main(state)
     try:
         await reports.send_reports_screen(
-            message.bot, message.chat.id, app, admin_telegram_id, "open", 0
+            message.bot, message.chat.id, app, admin_telegram_id, "open", 0,
+            state=state,
         )
     except TelMatchError as exc:
         await message.answer(str(exc), reply_markup=admin_reply_keyboard())
 
 
 @router.message(
-    AdminMenuStates.main,
+    StateFilter(*_NON_INPUT_STATES),
     F.text.in_({ADMIN_MENU_USERS_LABEL, "Manajemen Pengguna"}),
 )
 async def handle_admin_usr_text(
@@ -178,11 +202,13 @@ async def handle_admin_usr_text(
     app: AppServices,
 ) -> None:
     await _set_main(state)
-    await users.send_users_menu_screen(message.bot, message.chat.id)
+    await users.send_users_menu_screen(
+        message.bot, message.chat.id, state
+    )
 
 
 @router.message(
-    AdminMenuStates.main,
+    StateFilter(*_NON_INPUT_STATES),
     F.text.in_({ADMIN_MENU_ACTIVITY_LABEL, "Aktivitas Admin"}),
 )
 async def handle_admin_activity_text(
@@ -194,14 +220,15 @@ async def handle_admin_activity_text(
     await _set_main(state)
     try:
         await activity.send_activity_screen(
-            message.bot, message.chat.id, app, admin_telegram_id, 0
+            message.bot, message.chat.id, app, admin_telegram_id, 0,
+            state=state,
         )
     except TelMatchError as exc:
         await message.answer(str(exc), reply_markup=admin_reply_keyboard())
 
 
 @router.message(
-    AdminMenuStates.main,
+    StateFilter(*_NON_INPUT_STATES),
     F.text.in_({ADMIN_MENU_LOGOUT_LABEL, ADMIN_LOGOUT_LABEL}),
 )
 async def handle_admin_logout_text(
@@ -256,17 +283,22 @@ async def handle_admin_menu_number(
             )
         elif number == 2:
             await verification.send_verification_queue_screen(
-                message.bot, message.chat.id, app, admin_telegram_id, 0
+                message.bot, message.chat.id, app, admin_telegram_id, 0,
+                state=state,
             )
         elif number == 3:
             await reports.send_reports_screen(
-                message.bot, message.chat.id, app, admin_telegram_id, "open", 0
+                message.bot, message.chat.id, app, admin_telegram_id, "open", 0,
+                state=state,
             )
         elif number == 4:
-            await users.send_users_menu_screen(message.bot, message.chat.id)
+            await users.send_users_menu_screen(
+                message.bot, message.chat.id, state
+            )
         else:
             await activity.send_activity_screen(
-                message.bot, message.chat.id, app, admin_telegram_id, 0
+                message.bot, message.chat.id, app, admin_telegram_id, 0,
+                state=state,
             )
     except TelMatchError as exc:
         await send_screen(
@@ -274,7 +306,23 @@ async def handle_admin_menu_number(
         )
 
 
-@router.message(AdminMenuStates.main, ~F.text.startswith("/"))
+@router.message(
+    StateFilter(*_NON_INPUT_STATES),
+    F.text == ADMIN_BACK_TO_MENU_LABEL,
+)
+async def handle_admin_back_to_menu(
+    message: Message,
+    state: FSMContext,
+    admin_telegram_id: int,
+) -> None:
+    await send_admin_menu(message.bot, message.chat.id, state)
+
+
+@router.message(
+    AdminMenuStates.main,
+    ~F.text.startswith("/"),
+    ~F.text.startswith(ADMIN_VERIFICATION_NOTIFY_REVIEW_PREFIX),
+)
 async def handle_admin_menu_invalid(
     message: Message,
     state: FSMContext,

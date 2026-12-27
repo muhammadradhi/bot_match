@@ -12,7 +12,6 @@ from app.bot.keyboards.discovery import (
     report_categories_keyboard,
     report_description_keyboard,
 )
-from app.bot.keyboards.reply import remove_keyboard
 from app.bot.states.registration import MenuStates, ReportStates
 from app.bot.utils.navigation import send_main_menu
 from app.core.constants import REPORT_CATEGORY_LABELS
@@ -82,11 +81,7 @@ async def handle_report_category(
     await callback.answer()
     await callback.bot.send_message(
         callback.from_user.id,
-        "Alasan laporan dipilih.",
-        reply_markup=remove_keyboard(),
-    )
-    await callback.bot.send_message(
-        callback.from_user.id,
+        "Alasan laporan dipilih.\n\n"
         "Kirim penjelasan singkat (opsional), atau tekan Lewati.",
         reply_markup=report_description_keyboard(),
     )
@@ -131,10 +126,7 @@ async def handle_report_category_text(
                 {"target_id": target_id, "category": category}
             )
             await message.answer(
-                "Alasan laporan dipilih.",
-                reply_markup=remove_keyboard(),
-            )
-            await message.answer(
+                "Alasan laporan dipilih.\n\n"
                 "Kirim penjelasan singkat (opsional), atau tekan Lewati.",
                 reply_markup=report_description_keyboard(),
             )
@@ -181,6 +173,46 @@ async def handle_report_cancel(
     await callback.answer()
     await callback.bot.send_message(
         callback.from_user.id,
+        "Laporan dibatalkan.\n\n"
+        "Ketik angka 1-7 atau tekan tombol untuk melanjutkan.",
+        reply_markup=main_menu_keyboard(),
+    )
+
+
+@router.message(ReportStates.waiting_description, F.text == "Lewati")
+async def handle_report_skip_text(
+    message: Message, state: FSMContext, user: User, app: AppServices
+) -> None:
+    data = await state.get_data()
+    target_id = data.get("target_id")
+    category = data.get("category")
+    if target_id is None or category is None:
+        await state.clear()
+        await message.answer(
+            "Sesi laporan sudah berakhir. Silakan mulai lagi dari discovery.",
+            reply_markup=next_actions_keyboard(),
+        )
+        return
+    await _finish_report(
+        message.bot,
+        message.chat.id,
+        user,
+        app,
+        int(target_id),
+        str(category),
+        None,
+        state,
+    )
+
+
+@router.message(ReportStates.waiting_description, F.text == "Batal")
+async def handle_report_cancel_text(
+    message: Message, state: FSMContext
+) -> None:
+    await state.clear()
+    await state.set_state(MenuStates.main)
+    await state.set_data({})
+    await message.answer(
         "Laporan dibatalkan.\n\n"
         "Ketik angka 1-7 atau tekan tombol untuk melanjutkan.",
         reply_markup=main_menu_keyboard(),

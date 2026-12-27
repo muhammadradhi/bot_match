@@ -14,7 +14,7 @@ from app.admin_bot.keyboards import admin_reply_keyboard, login_keyboard
 from app.admin_bot.states import AdminMenuStates
 from app.bot.utils.notifications import safe_delete_message
 from app.core.config import Settings
-from app.core.constants import LOGIN_ADMIN_LABEL
+from app.core.constants import LOGIN_ADMIN_LABEL, LOGIN_CANCEL_LABEL
 from app.core.logging import get_logger
 
 logger = get_logger(__name__)
@@ -107,7 +107,7 @@ class AdminAuthorizationMiddleware(BaseMiddleware):
         command = self._command(text)
 
         if await self._auth.is_pending_login(telegram_id):
-            if command in _CANCEL_COMMANDS:
+            if command in _CANCEL_COMMANDS or text.strip() == LOGIN_CANCEL_LABEL:
                 await self._auth.cancel_login(telegram_id)
                 await event.answer(
                     "Login dibatalkan. Kirim /login untuk mencoba lagi.",

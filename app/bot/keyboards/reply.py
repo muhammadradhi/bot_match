@@ -1,8 +1,8 @@
-"""ReplyKeyboardMarkup builders for choices that must appear as user messages.
+"""ReplyKeyboardMarkup builders for wizard and selection choices.
 
-Inline keyboards remain in use for callbacks (Love/Pass/Love + Note, reports,
-preview actions, match actions, and navigation) while selections that Telegram
-should display as a normal outgoing message use these reply keyboards.
+The global telmatch interface uses ReplyKeyboards for navigation and primary
+actions; these builders cover the wizard, filter, verification, and post-delete
+choices whose values should appear as normal outgoing messages.
 """
 
 from __future__ import annotations

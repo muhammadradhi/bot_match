@@ -62,12 +62,9 @@ async def test_admin_notification_notifies_admins_and_handles_partial_failure() 
     assert "777" in text
     assert "2026-01-02 03:04 UTC" in text
     keyboard = bot.sent[0][2]
-    callbacks = [
-        button.callback_data
-        for row in keyboard.inline_keyboard
-        for button in row
-    ]
-    assert callbacks == ["adm:vfy:view:0:42", "adm:vfy:list:0"]
+    assert isinstance(keyboard, ReplyKeyboardMarkup)
+    labels = [button.text for row in keyboard.keyboard for button in row]
+    assert labels == ["Tinjau Pengajuan #42", "Verifikasi"]
 
 
 async def test_admin_notification_requires_bot_id_and_admins() -> None:
@@ -107,11 +104,10 @@ async def test_admin_notification_requires_bot_id_and_admins() -> None:
 
 def test_new_verification_keyboard_links_to_review_and_queue() -> None:
     keyboard = new_verification_admin_keyboard(99)
+    assert isinstance(keyboard, ReplyKeyboardMarkup)
     assert [
-        button.callback_data
-        for row in keyboard.inline_keyboard
-        for button in row
-    ] == ["adm:vfy:view:0:99", "adm:vfy:list:0"]
+        button.text for row in keyboard.keyboard for button in row
+    ] == ["Tinjau Pengajuan #99", "Verifikasi"]
 
 
 async def test_post_delete_later_does_not_create_user_when_absent() -> None:

@@ -23,6 +23,7 @@ from app.bot.utils.navigation import send_main_menu
 from app.bot.utils.profile_flow import continue_wizard, send_profile_view, start_wizard
 from app.bot.utils.username_gate import has_valid_username, send_username_required
 from app.core.constants import (
+    GLOBAL_ACTION_LABELS,
     MAIN_MENU_LABEL,
     NAV_BLOCKS_LABEL,
     NAV_DISCOVER_LABEL,
@@ -336,7 +337,11 @@ async def handle_wizard_cancel_label(
     )
 
 
-@router.message(MenuStates.main, ~F.text.startswith("/"))
+@router.message(
+    MenuStates.main,
+    ~F.text.startswith("/"),
+    ~F.text.in_(GLOBAL_ACTION_LABELS),
+)
 async def handle_main_menu_invalid(
     message: Message,
     state: FSMContext,

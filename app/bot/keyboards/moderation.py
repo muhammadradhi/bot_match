@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
-from aiogram.types import (
-    InlineKeyboardButton,
-    InlineKeyboardMarkup,
-    KeyboardButton,
-    ReplyKeyboardMarkup,
+from aiogram.types import KeyboardButton, ReplyKeyboardMarkup
+
+from app.core.constants import (
+    BACK_TO_LIST_LABEL,
+    MAIN_MENU_LABEL,
+    UNBLOCK_ASK_LABEL,
+    UNBLOCK_CONFIRM_LABEL,
+    WIZARD_CANCEL_LABEL,
 )
 
 
@@ -32,7 +35,7 @@ def block_list_keyboard(
     rows.append(
         [
             KeyboardButton(text="Kembali"),
-            KeyboardButton(text="Menu Utama"),
+            KeyboardButton(text=MAIN_MENU_LABEL),
         ]
     )
     return ReplyKeyboardMarkup(
@@ -45,43 +48,32 @@ def block_list_keyboard(
 
 def blocked_user_detail_keyboard(
     blocked_user_id: int, *, page: int
-) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
+) -> ReplyKeyboardMarkup:
+    return ReplyKeyboardMarkup(
+        keyboard=[
+            [KeyboardButton(text=UNBLOCK_ASK_LABEL)],
             [
-                InlineKeyboardButton(
-                    text="Buka Blokir",
-                    callback_data=f"blocks:unblock_ask:{blocked_user_id}:{page}",
-                )
+                KeyboardButton(text=BACK_TO_LIST_LABEL),
+                KeyboardButton(text=MAIN_MENU_LABEL),
             ],
-            [
-                InlineKeyboardButton(
-                    text="Kembali ke Daftar",
-                    callback_data=f"blocks:page:{page}",
-                ),
-                InlineKeyboardButton(
-                    text="Menu Utama",
-                    callback_data="menu:home",
-                ),
-            ],
-        ]
+        ],
+        resize_keyboard=True,
+        one_time_keyboard=False,
+        input_field_placeholder="Pilih aksi pengguna diblokir",
     )
 
 
 def unblock_confirm_keyboard(
     blocked_user_id: int, *, page: int
-) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
+) -> ReplyKeyboardMarkup:
+    return ReplyKeyboardMarkup(
+        keyboard=[
             [
-                InlineKeyboardButton(
-                    text="Konfirmasi Unblock",
-                    callback_data=f"blocks:unblock:{blocked_user_id}:{page}",
-                ),
-                InlineKeyboardButton(
-                    text="Batal",
-                    callback_data=f"blocks:view:{blocked_user_id}:{page}",
-                ),
+                KeyboardButton(text=UNBLOCK_CONFIRM_LABEL),
+                KeyboardButton(text=WIZARD_CANCEL_LABEL),
             ]
-        ]
+        ],
+        resize_keyboard=True,
+        one_time_keyboard=False,
+        input_field_placeholder="Konfirmasi buka blokir",
     )

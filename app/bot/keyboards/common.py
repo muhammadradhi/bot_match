@@ -4,12 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from aiogram.types import (
-    InlineKeyboardButton,
-    InlineKeyboardMarkup,
-    KeyboardButton,
-    ReplyKeyboardMarkup,
-)
+from aiogram.types import KeyboardButton, ReplyKeyboardMarkup
 
 from app.core.constants import (
     BACK_TO_LIST_LABEL,
@@ -26,6 +21,7 @@ from app.core.constants import (
     NAV_PROFILE_LABEL,
     NAV_SETTINGS_LABEL,
     START_LABEL,
+    USERNAME_CHECK_LABEL,
 )
 
 
@@ -168,21 +164,12 @@ def profile_keyboard() -> ReplyKeyboardMarkup:
     )
 
 
-def username_required_keyboard() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(
-                    text="Cek Username Lagi", callback_data="username:check"
-                )
-            ]
-        ]
-    )
-
-
-def back_keyboard(callback_data: str, label: str = "Kembali") -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[[InlineKeyboardButton(text=label, callback_data=callback_data)]]
+def username_required_keyboard() -> ReplyKeyboardMarkup:
+    return ReplyKeyboardMarkup(
+        keyboard=[[KeyboardButton(text=USERNAME_CHECK_LABEL)]],
+        resize_keyboard=True,
+        one_time_keyboard=False,
+        input_field_placeholder="Cek username Telegram",
     )
 
 

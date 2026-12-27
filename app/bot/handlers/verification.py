@@ -11,9 +11,9 @@ from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.types import (
     CallbackQuery,
-    InlineKeyboardButton,
-    InlineKeyboardMarkup,
+    KeyboardButton,
     Message,
+    ReplyKeyboardMarkup,
 )
 
 from app.bot.container import AppServices
@@ -25,7 +25,14 @@ from app.bot.keyboards.reply import (
 from app.bot.states.registration import CampusOutfitVerificationStates
 from app.bot.utils.admin_notifications import notify_admins_new_verification
 from app.bot.utils.username_gate import has_valid_username, send_username_required
-from app.core.constants import VERIFICATION_STATUS_LABELS, VerificationStatus
+from app.core.constants import (
+    MAIN_MENU_LABEL,
+    VERIFICATION_CHECK_STATUS_LABEL,
+    VERIFICATION_RESUBMIT_LABEL,
+    VERIFICATION_START_LABEL,
+    VERIFICATION_STATUS_LABELS,
+    VerificationStatus,
+)
 from app.core.exceptions import (
     TelMatchError,
     UserNotFound,
@@ -72,16 +79,29 @@ PHOTO_INSTRUCTIONS = (
 )
 
 
-def _status_keyboard(status: str | None) -> InlineKeyboardMarkup:
-    rows: list[list[InlineKeyboardButton]] = []
+def _status_keyboard(
+    status: str | None, *, include_menu: bool = False
+) -> ReplyKeyboardMarkup:
+    rows: list[list[KeyboardButton]] = []
     if status in {None, VerificationStatus.REJECTED.value}:
-        label = "Ajukan Verifikasi" if status is None else "Ajukan Ulang"
-        rows.append([InlineKeyboardButton(text=label, callback_data="verify:start")])
-    if status == VerificationStatus.PENDING_REVIEW.value:
-        rows.append([InlineKeyboardButton(text="Cek Status", callback_data="verify:status")])
-    if status == VerificationStatus.APPROVED.value:
-        rows.append([InlineKeyboardButton(text="Menu Utama", callback_data="menu:home")])
-    return InlineKeyboardMarkup(inline_keyboard=rows)
+        label = (
+            VERIFICATION_START_LABEL
+            if status is None
+            else VERIFICATION_RESUBMIT_LABEL
+        )
+        rows.append([KeyboardButton(text=label)])
+    elif status == VerificationStatus.PENDING_REVIEW.value:
+        rows.append([KeyboardButton(text=VERIFICATION_CHECK_STATUS_LABEL)])
+    elif status == VerificationStatus.APPROVED.value:
+        rows.append([KeyboardButton(text=MAIN_MENU_LABEL)])
+    if include_menu and status != VerificationStatus.APPROVED.value:
+        rows.append([KeyboardButton(text=MAIN_MENU_LABEL)])
+    return ReplyKeyboardMarkup(
+        keyboard=rows,
+        resize_keyboard=True,
+        one_time_keyboard=False,
+        input_field_placeholder="Pilih aksi verifikasi",
+    )
 
 
 def _format_datetime(value: datetime | None) -> str:
@@ -124,7 +144,7 @@ async def send_verification_status(
                 "<b>Status Verifikasi</b>\n\n"
                 "Kamu belum mengirim pengajuan verifikasi Campus Outfit."
             ),
-            reply_markup=_status_keyboard(None),
+            reply_markup=_status_keyboard(None, include_menu=include_menu),
         )
         return
     label = VERIFICATION_STATUS_LABELS.get(status_view.status, status_view.status)
@@ -164,7 +184,11 @@ async def send_verification_status(
                 "menggunakan fitur TelMatch.",
             ]
         )
-    keyboard = _status_keyboard(status_view.status) if include_menu else None
+    keyboard = (
+        _status_keyboard(status_view.status, include_menu=include_menu)
+        if include_menu
+        else None
+    )
     await bot.send_message(chat_id=chat_id, text="\n".join(lines), reply_markup=keyboard)
 
 

@@ -4,13 +4,14 @@ from __future__ import annotations
 
 from aiogram import Bot, F, Router
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery
+from aiogram.types import CallbackQuery, Message
 
 from app.admin_bot.formatting import action_label, format_datetime, safe
 from app.admin_bot.keyboards import activity_list_keyboard, admin_reply_keyboard
 from app.admin_bot.navigation import replace_callback_screen, send_screen
-from app.admin_bot.states import AdminMenuStates
+from app.admin_bot.states import AdminActivityStates, AdminMenuStates
 from app.bot.container import AppServices
+from app.core.constants import ADMIN_NEXT_LABEL, ADMIN_PREV_LABEL
 from app.core.exceptions import TelMatchError
 from app.modules.administration.schemas import AdminAuditView
 
@@ -66,6 +67,8 @@ async def send_activity_screen(
     app: AppServices,
     admin_telegram_id: int,
     page: int = 0,
+    *,
+    state: FSMContext | None = None,
 ) -> None:
     total = await app.admin_service.count_recent_activity(admin_telegram_id)
     if total <= 0:
@@ -79,12 +82,63 @@ async def send_activity_screen(
             offset=page * _PAGE_SIZE,
         )
     has_next = page * _PAGE_SIZE + len(entries) < total
+    if state is not None:
+        await state.set_state(AdminActivityStates.list)
+        await state.set_data({"page": page})
     await send_screen(
         bot,
         chat_id,
         _activity_text(entries, page=page, total=total),
         activity_list_keyboard(page=page, has_prev=page > 0, has_next=has_next),
     )
+
+
+@router.message(AdminActivityStates.list, F.text == ADMIN_PREV_LABEL)
+async def handle_activity_prev_text(
+    message: Message,
+    state: FSMContext,
+    app: AppServices,
+    admin_telegram_id: int,
+) -> None:
+    data = await state.get_data()
+    page = data.get("page", 0)
+    if not isinstance(page, int) or page < 0:
+        page = 0
+    try:
+        await send_activity_screen(
+            message.bot,
+            message.chat.id,
+            app,
+            admin_telegram_id,
+            max(0, page - 1),
+            state=state,
+        )
+    except TelMatchError as exc:
+        await message.answer(str(exc))
+
+
+@router.message(AdminActivityStates.list, F.text == ADMIN_NEXT_LABEL)
+async def handle_activity_next_text(
+    message: Message,
+    state: FSMContext,
+    app: AppServices,
+    admin_telegram_id: int,
+) -> None:
+    data = await state.get_data()
+    page = data.get("page", 0)
+    if not isinstance(page, int) or page < 0:
+        page = 0
+    try:
+        await send_activity_screen(
+            message.bot,
+            message.chat.id,
+            app,
+            admin_telegram_id,
+            page + 1,
+            state=state,
+        )
+    except TelMatchError as exc:
+        await message.answer(str(exc))
 
 
 @router.callback_query(F.data.startswith("adm:activity:"))
@@ -119,6 +173,8 @@ async def handle_activity_list(
         await callback.answer(str(exc), show_alert=True)
         return
     has_next = page * _PAGE_SIZE + len(entries) < total
+    await state.set_state(AdminActivityStates.list)
+    await state.set_data({"page": page})
     await callback.answer()
     await replace_callback_screen(
         callback,

@@ -10,8 +10,24 @@ class AdminMenuStates(StatesGroup):
 
 
 class AdminVerificationStates(StatesGroup):
+    list = State()
+    detail = State()
     waiting_rejection_reason = State()
 
 
+class AdminReportStates(StatesGroup):
+    list = State()
+    detail = State()
+    confirm = State()
+
+
 class AdminUserStates(StatesGroup):
+    menu = State()
     waiting_search = State()
+    results = State()
+    detail = State()
+    confirm = State()
+
+
+class AdminActivityStates(StatesGroup):
+    list = State()

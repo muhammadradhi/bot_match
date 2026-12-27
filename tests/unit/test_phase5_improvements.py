@@ -74,14 +74,13 @@ class TestPhase2Navigation:
 
     @pytest.mark.asyncio
     async def test_candidate_keyboard_has_menu_utama(self) -> None:
-        """Test that candidate keyboard includes Menu Utama button."""
+        """Candidate actions use the contextual discovery ReplyKeyboard."""
         from app.bot.keyboards.discovery import candidate_keyboard
 
         keyboard = candidate_keyboard(user_id=12345)
-        keyboard_rows = keyboard.inline_keyboard
-        # Bottom row has Filter Pencarian and Menu Utama
-        bottom_row = keyboard_rows[-1]
-        assert "Menu Utama" in bottom_row[1].text
+        assert isinstance(keyboard, ReplyKeyboardMarkup)
+        labels = [button.text for row in keyboard.keyboard for button in row]
+        assert labels == ["💗", "👎", "💌", "⋯", "🏠"]
 
     @pytest.mark.asyncio
     async def test_filters_keyboard_has_menu_utama(self) -> None:

@@ -8,9 +8,10 @@ from aiogram.types import CallbackQuery, Message
 
 from app.bot.container import AppServices
 from app.bot.keyboards.discovery import delete_account_confirm_keyboard, settings_keyboard
-from app.bot.keyboards.reply import post_delete_keyboard, remove_keyboard
+from app.bot.keyboards.reply import post_delete_keyboard
 from app.bot.states.registration import MenuStates
 from app.bot.utils.navigation import send_main_menu
+from app.core.constants import DELETE_ACCOUNT_CONFIRM_LABEL, WIZARD_CANCEL_LABEL
 from app.core.exceptions import TelMatchError
 from app.database.models import User
 
@@ -70,44 +71,86 @@ async def handle_toggle_discovery(
     )
 
 
-async def _send_delete_confirmation(bot: Bot, chat_id: int) -> None:
+async def _send_delete_confirmation(
+    bot: Bot, chat_id: int, state: FSMContext
+) -> None:
+    await state.set_state(MenuStates.delete_confirm)
+    await state.set_data({})
     await bot.send_message(
         chat_id,
         "Hapus akun? Semua data profil, pengajuan verifikasi Campus Outfit, like, match, "
-        "blokir, dan laporan milik akun ini akan dihapus permanen.",
-        reply_markup=remove_keyboard(),
-    )
-    await bot.send_message(
-        chat_id,
+        "blokir, dan laporan milik akun ini akan dihapus permanen.\n\n"
         "Pilih <b>Ya, Hapus Akun</b> untuk melanjutkan atau <b>Batal</b>.",
         reply_markup=delete_account_confirm_keyboard(),
     )
 
 
+async def _delete_account(
+    bot: Bot,
+    chat_id: int,
+    user: User,
+    app: AppServices,
+    state: FSMContext,
+) -> str | None:
+    try:
+        await app.auth_service.delete_account(user.telegram_id)
+    except TelMatchError as exc:
+        return str(exc)
+    await state.clear()
+    await bot.send_message(
+        chat_id,
+        "Akun kamu beserta datanya telah dihapus secara permanen.\n\n"
+        "Pilih <b>Buat Akun Baru</b> untuk mendaftar lagi dari awal atau "
+        "<b>Nanti Saja</b> jika belum ingin menggunakan TelMatch lagi. "
+        "Kamu juga dapat memulai kapan saja dengan /start.",
+        reply_markup=post_delete_keyboard(),
+    )
+    return None
+
+
 @router.callback_query(F.data == "settings:delete_ask")
-async def handle_delete_ask(callback: CallbackQuery) -> None:
+async def handle_delete_ask(callback: CallbackQuery, state: FSMContext) -> None:
     await callback.answer()
-    await _send_delete_confirmation(callback.bot, callback.from_user.id)
+    await _send_delete_confirmation(callback.bot, callback.from_user.id, state)
 
 
 @router.callback_query(F.data == "settings:delete_confirm")
 async def handle_delete_confirm(
     callback: CallbackQuery, state: FSMContext, user: User, app: AppServices
 ) -> None:
-    try:
-        await app.auth_service.delete_account(user.telegram_id)
-    except TelMatchError as exc:
-        await callback.answer(str(exc), show_alert=True)
+    error = await _delete_account(
+        callback.bot, callback.from_user.id, user, app, state
+    )
+    if error:
+        await callback.answer(error, show_alert=True)
         return
-    await state.clear()
     await callback.answer("Akun dihapus.")
-    await callback.bot.send_message(
-        callback.from_user.id,
-        "Akun kamu beserta datanya telah dihapus secara permanen.\n\n"
-        "Pilih <b>Buat Akun Baru</b> untuk mendaftar lagi dari awal atau "
-        "<b>Nanti Saja</b> jika belum ingin menggunakan TelMatch lagi. "
-        "Kamu juga dapat memulai kapan saja dengan /start.",
-        reply_markup=post_delete_keyboard(),
+
+
+@router.message(MenuStates.delete_confirm, F.text == DELETE_ACCOUNT_CONFIRM_LABEL)
+async def handle_delete_confirm_text(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    error = await _delete_account(
+        message.bot, message.chat.id, user, app, state
+    )
+    if error:
+        await message.answer(error)
+        return
+
+
+@router.message(MenuStates.delete_confirm, F.text == WIZARD_CANCEL_LABEL)
+async def handle_delete_cancel_text(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    await show_settings(
+        message.bot, message.chat.id, user, app, state=state
     )
 
 
@@ -143,7 +186,7 @@ async def handle_settings_delete_number(
     message: Message,
     state: FSMContext,
 ) -> None:
-    await _send_delete_confirmation(message.bot, message.chat.id)
+    await _send_delete_confirmation(message.bot, message.chat.id, state)
 
 
 @router.message(MenuStates.settings, F.text == "3")
