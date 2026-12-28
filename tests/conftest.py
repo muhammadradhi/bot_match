@@ -127,7 +127,8 @@ async def database(migrated_database: None) -> AsyncIterator[Database]:
         await conn.execute(
             text(
                 "TRUNCATE users, admin_audit_logs, shutdown_announcements, "
-                "broadcast_delivery_status RESTART IDENTITY CASCADE"
+                "broadcast_delivery_status, general_announcements, "
+                "general_announcement_deliveries RESTART IDENTITY CASCADE"
             )
         )
     yield db
@@ -505,7 +506,8 @@ async def reset_functional_state(request: pytest.FixtureRequest) -> Any:
         await conn.execute(
             text(
                 "TRUNCATE users, admin_audit_logs, shutdown_announcements, "
-                "broadcast_delivery_status RESTART IDENTITY CASCADE"
+                "broadcast_delivery_status, general_announcements, "
+                "general_announcement_deliveries RESTART IDENTITY CASCADE"
             )
         )
     await db.dispose()

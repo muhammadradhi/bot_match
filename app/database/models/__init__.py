@@ -1,6 +1,10 @@
 """SQLAlchemy ORM models. Importing this module registers all tables."""
 
 from app.database.models.administration import AdminAuditLog
+from app.database.models.announcement import (
+    GeneralAnnouncement,
+    GeneralAnnouncementDelivery,
+)
 from app.database.models.broadcast import BroadcastDeliveryStatus, ShutdownAnnouncement
 from app.database.models.discovery import DiscoveryFilter
 from app.database.models.feedback import UserFeedback
@@ -16,6 +20,8 @@ __all__ = [
     "BroadcastDeliveryStatus",
     "CampusOutfitVerification",
     "DiscoveryFilter",
+    "GeneralAnnouncement",
+    "GeneralAnnouncementDelivery",
     "Like",
     "Match",
     "Pass",

@@ -41,3 +41,11 @@ class AdminFeedbackStates(StatesGroup):
 class AdminShutdownStates(StatesGroup):
     menu = State()
     confirm = State()
+
+
+class AdminAnnouncementStates(StatesGroup):
+    menu = State()
+    waiting_content = State()
+    preview = State()
+    history_list = State()
+    history_detail = State()

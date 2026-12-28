@@ -8,7 +8,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
 from app.admin_bot.auth import AdminAuthService
-from app.admin_bot.handlers import activity, feedback, reports, users, verification
+from app.admin_bot.handlers import activity, announcements, feedback, reports, users, verification
 from app.admin_bot.keyboards import admin_reply_keyboard
 from app.admin_bot.navigation import (
     perform_admin_logout,
@@ -17,6 +17,7 @@ from app.admin_bot.navigation import (
 )
 from app.admin_bot.states import (
     AdminActivityStates,
+    AdminAnnouncementStates,
     AdminFeedbackStates,
     AdminMenuStates,
     AdminReportStates,
@@ -28,6 +29,7 @@ from app.core.constants import (
     ADMIN_BACK_TO_MENU_LABEL,
     ADMIN_LOGOUT_LABEL,
     ADMIN_MENU_ACTIVITY_LABEL,
+    ADMIN_MENU_ANNOUNCEMENT_LABEL,
     ADMIN_MENU_DASHBOARD_LABEL,
     ADMIN_MENU_FEEDBACK_LABEL,
     ADMIN_MENU_LOGOUT_LABEL,
@@ -48,6 +50,7 @@ _MENU_TEXT = (
     f"• <b>{ADMIN_MENU_REPORTS_LABEL}</b> — tinjau dan moderasi laporan\n"
     f"• <b>{ADMIN_MENU_USERS_LABEL}</b> — cari dan kelola pengguna\n"
     f"• <b>{ADMIN_MENU_DASHBOARD_LABEL}</b> — lihat statistik pengguna\n"
+    f"• <b>{ADMIN_MENU_ANNOUNCEMENT_LABEL}</b> — buat dan kirim pengumuman umum\n"
     f"• <b>{ADMIN_MENU_SHUTDOWN_LABEL}</b> — kirim pengumuman shutdown\n"
     f"• <b>{ADMIN_MENU_FEEDBACK_LABEL}</b> — tinjau laporan bug, kendala, dan saran\n"
     f"• <b>{ADMIN_MENU_ACTIVITY_LABEL}</b> — lihat riwayat tindakan admin\n"
@@ -75,6 +78,7 @@ def _dashboard_text(stats) -> str:
 
 _NON_INPUT_STATES = (
     AdminMenuStates.main,
+    AdminAnnouncementStates.menu,
     AdminVerificationStates.list,
     AdminVerificationStates.detail,
     AdminReportStates.list,
@@ -115,7 +119,7 @@ async def handle_admin_menu_command(
     await send_admin_menu(message.bot, message.chat.id, state)
 
 
-@router.message(Command("cancel"))
+@router.message(Command("cancel", "batal"))
 async def handle_admin_cancel(message: Message, state: FSMContext, admin_telegram_id: int) -> None:
     await send_admin_menu(message.bot, message.chat.id, state)
 
@@ -146,6 +150,29 @@ async def handle_admin_dashboard_text(
         await message.answer(str(exc), reply_markup=admin_reply_keyboard())
         return
     await message.answer(_dashboard_text(stats), reply_markup=admin_reply_keyboard())
+
+
+@router.message(
+    StateFilter(*_NON_INPUT_STATES),
+    F.text.in_({ADMIN_MENU_ANNOUNCEMENT_LABEL}),
+)
+async def handle_admin_announcement_text(
+    message: Message,
+    state: FSMContext,
+    app: AppServices,
+    admin_telegram_id: int,
+) -> None:
+    await _set_main(state)
+    try:
+        await announcements.send_announcement_menu(
+            message.bot,
+            message.chat.id,
+            app,
+            admin_telegram_id,
+            state,
+        )
+    except TelMatchError as exc:
+        await message.answer(str(exc), reply_markup=admin_reply_keyboard())
 
 
 @router.message(

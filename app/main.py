@@ -55,6 +55,12 @@ async def run() -> None:
             await services.broadcast_service.recover_pending_startups(bot)
         except Exception:  # noqa: BLE001 - recovery failure must not stop the bot
             logger.exception("startup_recovery_failed")
+        announcement_service = getattr(services, "general_announcement_service", None)
+        if announcement_service is not None:
+            try:
+                await announcement_service.recover_interrupted(bot)
+            except Exception:  # noqa: BLE001 - recovery failure must not stop the bot
+                logger.exception("general_announcement_recovery_failed")
         await dispatcher.start_polling(
             bot,
             allowed_updates=dispatcher.resolve_used_update_types(),

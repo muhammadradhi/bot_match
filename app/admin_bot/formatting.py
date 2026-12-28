@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 from html import escape
 from typing import Any
 
@@ -24,10 +24,34 @@ def safe(value: object) -> str:
     return escape(str(value), quote=False)
 
 
+_WIB = timezone(timedelta(hours=7))
+_MONTHS_ID = (
+    "Januari",
+    "Februari",
+    "Maret",
+    "April",
+    "Mei",
+    "Juni",
+    "Juli",
+    "Agustus",
+    "September",
+    "Oktober",
+    "November",
+    "Desember",
+)
+
+
 def format_datetime(value: datetime | None) -> str:
     if value is None:
         return "-"
     return value.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC")
+
+
+def format_datetime_wib(value: datetime | None) -> str:
+    if value is None:
+        return "-"
+    local = value.astimezone(_WIB)
+    return f"{local.day} {_MONTHS_ID[local.month - 1]} {local.year}, {local.strftime('%H:%M')} WIB"
 
 
 def action_label(action: str) -> str:

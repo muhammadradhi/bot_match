@@ -9,6 +9,7 @@ from app.core.database import Database
 from app.integrations.storage.base import PrivateStorage
 from app.integrations.storage.factory import build_private_storage
 from app.modules.administration.service import AdministrationService
+from app.modules.announcements.service import GeneralAnnouncementService
 from app.modules.authentication.service import AuthenticationService
 from app.modules.broadcast.service import BroadcastService
 from app.modules.discovery.service import DiscoveryService
@@ -34,6 +35,7 @@ class AppServices:
     moderation_service: ModerationService
     admin_service: AdministrationService
     broadcast_service: BroadcastService
+    general_announcement_service: GeneralAnnouncementService
     feedback_service: FeedbackService
 
 
@@ -59,5 +61,6 @@ def build_services(
         moderation_service=ModerationService(session_factory, settings),
         admin_service=AdministrationService(session_factory, settings, verification_service),
         broadcast_service=BroadcastService(session_factory),
+        general_announcement_service=GeneralAnnouncementService(session_factory, settings),
         feedback_service=FeedbackService(session_factory, settings),
     )

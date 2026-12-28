@@ -11,7 +11,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database.models import (
     BroadcastDeliveryStatus,
     ShutdownAnnouncement,
-    User,
 )
 
 
@@ -189,9 +188,9 @@ class BroadcastRepository:
         return {row[0] for row in result.all()}
 
     async def all_recipient_telegram_ids(self) -> list[int]:
-        statement = select(User.telegram_id).distinct().order_by(User.telegram_id.asc())
-        result = await self._session.execute(statement)
-        return [int(row[0]) for row in result.all()]
+        from app.modules.broadcast.recipients import all_recipient_telegram_ids
+
+        return await all_recipient_telegram_ids(self._session)
 
     async def count_deliveries(
         self,

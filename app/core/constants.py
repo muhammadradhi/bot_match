@@ -155,6 +155,23 @@ ADMIN_PREV_LABEL = "Sebelumnya"
 ADMIN_NEXT_LABEL = "Berikutnya"
 ADMIN_VERIFICATION_NOTIFY_REVIEW_PREFIX = "Tinjau Pengajuan #"
 
+# --- General Announcement (text-only broadcast from Admin Bot) ---
+ADMIN_MENU_ANNOUNCEMENT_LABEL = "Pengumuman"
+ADMIN_ANNOUNCEMENT_CREATE_LABEL = "Buat Pengumuman"
+ADMIN_ANNOUNCEMENT_HISTORY_LABEL = "Riwayat Pengumuman"
+ADMIN_ANNOUNCEMENT_BACK_MENU_LABEL = "Kembali ke Menu Utama"
+ADMIN_ANNOUNCEMENT_BACK_PENGUMUMAN_LABEL = "Kembali ke Menu Pengumuman"
+ADMIN_ANNOUNCEMENT_SEND_LABEL = "Kirim Sekarang"
+ADMIN_ANNOUNCEMENT_EDIT_LABEL = "Edit Pesan"
+ADMIN_ANNOUNCEMENT_CANCEL_LABEL = "Batalkan"
+GENERAL_ANNOUNCEMENT_MAX_LENGTH = 3000
+GENERAL_ANNOUNCEMENT_STATUS_LABELS: dict[str, str] = {
+    "pending": "Pending",
+    "in_progress": "In Progress",
+    "completed": "Completed",
+    "failed": "Failed",
+}
+
 # --- Shutdown Announcement & Automatic Recovery Broadcast ---
 ADMIN_MENU_SHUTDOWN_LABEL = "Pengumuman Shutdown"
 SHUTDOWN_CONFIRM_LABEL = "Ya, Kirim Pengumuman"

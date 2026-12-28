@@ -8,6 +8,7 @@ from aiogram.fsm.storage.memory import MemoryStorage
 from app.admin_bot.auth import AdminAuthService
 from app.admin_bot.handlers import (
     activity,
+    announcements,
     auth,
     fallback,
     feedback,
@@ -35,6 +36,7 @@ def create_admin_dispatcher(app: AppServices, notifier_bot: Bot) -> Dispatcher:
 
     dispatcher.include_routers(
         auth.router,
+        announcements.router,
         shutdown.router,
         menu.router,
         verification.router,

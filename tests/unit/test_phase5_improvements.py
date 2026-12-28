@@ -130,8 +130,9 @@ class TestPhase2Navigation:
         assert [[button.text for button in row] for row in keyboard.keyboard] == [
             ["Verifikasi", "Laporan"],
             ["Cari User", "Dashboard"],
-            ["Pengumuman Shutdown", "User Feedback"],
-            ["Aktivitas", "Logout"],
+            ["Pengumuman", "Pengumuman Shutdown"],
+            ["User Feedback", "Aktivitas"],
+            ["Logout"],
         ]
 
     @pytest.mark.asyncio

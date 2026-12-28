@@ -23,6 +23,21 @@ async def send_screen(
     return await bot.send_message(chat_id=chat_id, text=text, reply_markup=keyboard)
 
 
+async def send_plain_screen(
+    bot: Bot,
+    chat_id: int,
+    text: str,
+    keyboard: ReplyKeyboardMarkup | None = None,
+) -> Message:
+    """Send text with parsing disabled so user-authored content stays verbatim."""
+    return await bot.send_message(
+        chat_id=chat_id,
+        text=text,
+        parse_mode=None,
+        reply_markup=keyboard,
+    )
+
+
 async def replace_callback_screen(
     callback: CallbackQuery,
     text: str,

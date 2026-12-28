@@ -5,10 +5,18 @@ from __future__ import annotations
 from aiogram.types import KeyboardButton, ReplyKeyboardMarkup
 
 from app.core.constants import (
+    ADMIN_ANNOUNCEMENT_BACK_MENU_LABEL,
+    ADMIN_ANNOUNCEMENT_BACK_PENGUMUMAN_LABEL,
+    ADMIN_ANNOUNCEMENT_CANCEL_LABEL,
+    ADMIN_ANNOUNCEMENT_CREATE_LABEL,
+    ADMIN_ANNOUNCEMENT_EDIT_LABEL,
+    ADMIN_ANNOUNCEMENT_HISTORY_LABEL,
+    ADMIN_ANNOUNCEMENT_SEND_LABEL,
     ADMIN_BACK_TO_MENU_LABEL,
     ADMIN_FEEDBACK_MARK_RESOLVED_LABEL,
     ADMIN_FEEDBACK_MARK_REVIEWED_LABEL,
     ADMIN_MENU_ACTIVITY_LABEL,
+    ADMIN_MENU_ANNOUNCEMENT_LABEL,
     ADMIN_MENU_DASHBOARD_LABEL,
     ADMIN_MENU_FEEDBACK_LABEL,
     ADMIN_MENU_LOGOUT_LABEL,
@@ -54,13 +62,14 @@ def admin_reply_keyboard() -> ReplyKeyboardMarkup:
                 KeyboardButton(text=ADMIN_MENU_DASHBOARD_LABEL),
             ],
             [
+                KeyboardButton(text=ADMIN_MENU_ANNOUNCEMENT_LABEL),
                 KeyboardButton(text=ADMIN_MENU_SHUTDOWN_LABEL),
-                KeyboardButton(text=ADMIN_MENU_FEEDBACK_LABEL),
             ],
             [
+                KeyboardButton(text=ADMIN_MENU_FEEDBACK_LABEL),
                 KeyboardButton(text=ADMIN_MENU_ACTIVITY_LABEL),
-                KeyboardButton(text=ADMIN_MENU_LOGOUT_LABEL),
             ],
+            [KeyboardButton(text=ADMIN_MENU_LOGOUT_LABEL)],
         ],
         resize_keyboard=True,
         one_time_keyboard=False,
@@ -361,4 +370,75 @@ def feedback_detail_keyboard(*, status: str) -> ReplyKeyboardMarkup:
         resize_keyboard=True,
         one_time_keyboard=False,
         input_field_placeholder="Pilih tindakan feedback",
+    )
+
+
+def announcement_menu_keyboard() -> ReplyKeyboardMarkup:
+    return ReplyKeyboardMarkup(
+        keyboard=[
+            [KeyboardButton(text=ADMIN_ANNOUNCEMENT_CREATE_LABEL)],
+            [KeyboardButton(text=ADMIN_ANNOUNCEMENT_HISTORY_LABEL)],
+            [KeyboardButton(text=ADMIN_ANNOUNCEMENT_BACK_MENU_LABEL)],
+        ],
+        resize_keyboard=True,
+        one_time_keyboard=False,
+        input_field_placeholder="Pilih menu pengumuman",
+    )
+
+
+def announcement_input_keyboard() -> ReplyKeyboardMarkup:
+    return ReplyKeyboardMarkup(
+        keyboard=[
+            [KeyboardButton(text=WIZARD_CANCEL_LABEL)],
+            [KeyboardButton(text=ADMIN_ANNOUNCEMENT_BACK_MENU_LABEL)],
+        ],
+        resize_keyboard=True,
+        one_time_keyboard=False,
+        input_field_placeholder="Kirim teks pengumuman",
+    )
+
+
+def announcement_preview_keyboard() -> ReplyKeyboardMarkup:
+    return ReplyKeyboardMarkup(
+        keyboard=[
+            [
+                KeyboardButton(text=ADMIN_ANNOUNCEMENT_SEND_LABEL),
+                KeyboardButton(text=ADMIN_ANNOUNCEMENT_EDIT_LABEL),
+            ],
+            [KeyboardButton(text=ADMIN_ANNOUNCEMENT_CANCEL_LABEL)],
+            [KeyboardButton(text=ADMIN_ANNOUNCEMENT_BACK_MENU_LABEL)],
+        ],
+        resize_keyboard=True,
+        one_time_keyboard=False,
+        input_field_placeholder="Konfirmasi pengumuman",
+    )
+
+
+def announcement_history_keyboard(
+    items_count: int,
+    *,
+    has_prev: bool,
+    has_next: bool,
+) -> ReplyKeyboardMarkup:
+    rows = _numbered_rows(items_count)
+    _with_paging(rows, has_prev=has_prev, has_next=has_next)
+    rows.append([KeyboardButton(text=ADMIN_ANNOUNCEMENT_BACK_PENGUMUMAN_LABEL)])
+    rows.append([KeyboardButton(text=ADMIN_ANNOUNCEMENT_BACK_MENU_LABEL)])
+    return ReplyKeyboardMarkup(
+        keyboard=rows,
+        resize_keyboard=True,
+        one_time_keyboard=False,
+        input_field_placeholder="Pilih nomor pengumuman",
+    )
+
+
+def announcement_detail_keyboard() -> ReplyKeyboardMarkup:
+    return ReplyKeyboardMarkup(
+        keyboard=[
+            [KeyboardButton(text=ADMIN_ANNOUNCEMENT_BACK_PENGUMUMAN_LABEL)],
+            [KeyboardButton(text=ADMIN_ANNOUNCEMENT_BACK_MENU_LABEL)],
+        ],
+        resize_keyboard=True,
+        one_time_keyboard=False,
+        input_field_placeholder="Navigasi detail pengumuman",
     )
