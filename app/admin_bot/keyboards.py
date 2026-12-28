@@ -10,6 +10,7 @@ from app.core.constants import (
     ADMIN_MENU_DASHBOARD_LABEL,
     ADMIN_MENU_LOGOUT_LABEL,
     ADMIN_MENU_REPORTS_LABEL,
+    ADMIN_MENU_SHUTDOWN_LABEL,
     ADMIN_MENU_USERS_LABEL,
     ADMIN_MENU_VERIFICATION_LABEL,
     ADMIN_NEXT_LABEL,
@@ -27,6 +28,8 @@ from app.core.constants import (
     LOGIN_ADMIN_LABEL,
     LOGIN_CANCEL_LABEL,
     REPORT_STATUS_LABELS,
+    SHUTDOWN_CONFIRM_LABEL,
+    SHUTDOWN_TYPE_LABELS,
     WIZARD_CANCEL_LABEL,
 )
 from app.modules.administration.schemas import AdminUserSummary
@@ -45,6 +48,7 @@ def admin_reply_keyboard() -> ReplyKeyboardMarkup:
                 KeyboardButton(text=ADMIN_MENU_USERS_LABEL),
                 KeyboardButton(text=ADMIN_MENU_DASHBOARD_LABEL),
             ],
+            [KeyboardButton(text=ADMIN_MENU_SHUTDOWN_LABEL)],
             [
                 KeyboardButton(text=ADMIN_MENU_ACTIVITY_LABEL),
                 KeyboardButton(text=ADMIN_MENU_LOGOUT_LABEL),
@@ -95,9 +99,7 @@ def _numbered_rows(count: int) -> list[list[KeyboardButton]]:
     ]
 
 
-def _with_paging(
-    rows: list[list[KeyboardButton]], *, has_prev: bool, has_next: bool
-) -> None:
+def _with_paging(rows: list[list[KeyboardButton]], *, has_prev: bool, has_next: bool) -> None:
     nav: list[KeyboardButton] = []
     if has_prev:
         nav.append(KeyboardButton(text=ADMIN_PREV_LABEL))
@@ -126,9 +128,7 @@ def verification_list_keyboard(
     )
 
 
-def verification_detail_keyboard(
-    verification_id: int, *, page: int
-) -> ReplyKeyboardMarkup:
+def verification_detail_keyboard(verification_id: int, *, page: int) -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(
         keyboard=[
             [
@@ -169,9 +169,7 @@ def report_list_keyboard(
     )
 
 
-def report_detail_keyboard(
-    report_id: int, *, status: str, page: int
-) -> ReplyKeyboardMarkup:
+def report_detail_keyboard(report_id: int, *, status: str, page: int) -> ReplyKeyboardMarkup:
     rows: list[list[KeyboardButton]] = []
     if status == "open":
         rows.append(
@@ -272,9 +270,7 @@ def user_confirm_keyboard(action: str, telegram_id: int) -> ReplyKeyboardMarkup:
     )
 
 
-def activity_list_keyboard(
-    *, page: int, has_prev: bool, has_next: bool
-) -> ReplyKeyboardMarkup:
+def activity_list_keyboard(*, page: int, has_prev: bool, has_next: bool) -> ReplyKeyboardMarkup:
     rows: list[list[KeyboardButton]] = []
     _with_paging(rows, has_prev=has_prev, has_next=has_next)
     rows.append([KeyboardButton(text=ADMIN_BACK_TO_MENU_LABEL)])
@@ -283,4 +279,33 @@ def activity_list_keyboard(
         resize_keyboard=True,
         one_time_keyboard=False,
         input_field_placeholder="Navigasi aktivitas admin",
+    )
+
+
+def shutdown_type_keyboard() -> ReplyKeyboardMarkup:
+    return ReplyKeyboardMarkup(
+        keyboard=[
+            [
+                KeyboardButton(text=SHUTDOWN_TYPE_LABELS["maintenance"]),
+                KeyboardButton(text=SHUTDOWN_TYPE_LABELS["offline_mode"]),
+            ],
+            [KeyboardButton(text=WIZARD_CANCEL_LABEL)],
+        ],
+        resize_keyboard=True,
+        one_time_keyboard=False,
+        input_field_placeholder="Pilih jenis pengumuman shutdown",
+    )
+
+
+def shutdown_confirm_keyboard() -> ReplyKeyboardMarkup:
+    return ReplyKeyboardMarkup(
+        keyboard=[
+            [
+                KeyboardButton(text=SHUTDOWN_CONFIRM_LABEL),
+                KeyboardButton(text=WIZARD_CANCEL_LABEL),
+            ]
+        ],
+        resize_keyboard=True,
+        one_time_keyboard=False,
+        input_field_placeholder="Konfirmasi kirim pengumuman",
     )

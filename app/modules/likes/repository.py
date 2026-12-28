@@ -37,11 +37,15 @@ def _incoming_like_query(receiver_id: int):
         Match.updated_at >= incoming.created_at,
     )
     reciprocal_like = aliased(Like, name="reciprocal_like")
-    reciprocal_stale = exists().where(
-        Match.status == MatchStatus.UNMATCHED.value,
-        pair_match(),
-        Match.updated_at >= reciprocal_like.created_at,
-    ).correlate(incoming, reciprocal_like)
+    reciprocal_stale = (
+        exists()
+        .where(
+            Match.status == MatchStatus.UNMATCHED.value,
+            pair_match(),
+            Match.updated_at >= reciprocal_like.created_at,
+        )
+        .correlate(incoming, reciprocal_like)
+    )
     reciprocal = exists().where(
         reciprocal_like.sender_id == receiver_id,
         reciprocal_like.receiver_id == incoming.sender_id,
@@ -164,14 +168,10 @@ class LikesRepository:
         )
         return result.scalar_one_or_none() is not None
 
-    async def list_incoming_likes(
-        self, receiver_id: int, *, limit: int, offset: int
-    ) -> list[Like]:
+    async def list_incoming_likes(self, receiver_id: int, *, limit: int, offset: int) -> list[Like]:
         incoming, _, _, base = _incoming_like_query(receiver_id)
         result = await self._session.execute(
-            base.order_by(incoming.created_at.asc(), incoming.id.asc())
-            .offset(offset)
-            .limit(limit)
+            base.order_by(incoming.created_at.asc(), incoming.id.asc()).offset(offset).limit(limit)
         )
         return list(result.scalars().all())
 
@@ -186,11 +186,7 @@ class LikesRepository:
         )
         return int(result.scalar_one())
 
-    async def get_pending_incoming_like(
-        self, receiver_id: int, like_id: int
-    ) -> Like | None:
+    async def get_pending_incoming_like(self, receiver_id: int, like_id: int) -> Like | None:
         incoming, _, _, base = _incoming_like_query(receiver_id)
-        result = await self._session.execute(
-            base.where(incoming.id == like_id).limit(1)
-        )
+        result = await self._session.execute(base.where(incoming.id == like_id).limit(1))
         return result.scalar_one_or_none()

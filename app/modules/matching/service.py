@@ -34,9 +34,7 @@ async def _require_active_approved_user(session: AsyncSession, user_id: int) -> 
     if user.account_status != AccountStatus.ACTIVE.value:
         raise AccountInactive("Akun kamu sedang tidak aktif.")
     if normalize_telegram_username(user.telegram_username) is None:
-        raise UsernameRequired(
-            "Username Telegram wajib diatur sebelum mengakses fitur TelMatch."
-        )
+        raise UsernameRequired("Username Telegram wajib diatur sebelum mengakses fitur TelMatch.")
     if not await VerificationRepository(session).is_approved(user_id):
         raise VerificationRequired("Akun kamu belum terverifikasi Campus Outfit.")
     return user

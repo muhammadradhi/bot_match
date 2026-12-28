@@ -60,9 +60,7 @@ class VerificationRepository:
         result = await self._session.execute(statement)
         return bool(result.scalar_one())
 
-    async def add(
-        self, verification: CampusOutfitVerification
-    ) -> CampusOutfitVerification:
+    async def add(self, verification: CampusOutfitVerification) -> CampusOutfitVerification:
         self._session.add(verification)
         await self._session.flush()
         return verification
@@ -72,9 +70,7 @@ class VerificationRepository:
     ) -> list[CampusOutfitVerification]:
         result = await self._session.execute(
             select(CampusOutfitVerification)
-            .where(
-                CampusOutfitVerification.status == VerificationStatus.PENDING_REVIEW.value
-            )
+            .where(CampusOutfitVerification.status == VerificationStatus.PENDING_REVIEW.value)
             .order_by(
                 CampusOutfitVerification.submitted_at.asc(),
                 CampusOutfitVerification.id.asc(),
@@ -112,14 +108,11 @@ class VerificationRepository:
         result = await self._session.execute(statement.with_for_update())
         return list(result.scalars().all())
 
-    async def list_decided_with_evidence(
-        self, limit: int = 100
-    ) -> list[CampusOutfitVerification]:
+    async def list_decided_with_evidence(self, limit: int = 100) -> list[CampusOutfitVerification]:
         result = await self._session.execute(
             select(CampusOutfitVerification)
             .where(
-                CampusOutfitVerification.status
-                != VerificationStatus.PENDING_REVIEW.value,
+                CampusOutfitVerification.status != VerificationStatus.PENDING_REVIEW.value,
                 CampusOutfitVerification.storage_key.is_not(None),
             )
             .order_by(

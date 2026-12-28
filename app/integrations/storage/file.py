@@ -21,9 +21,7 @@ class PrivateFileStorage(PrivateStorage):
     def __init__(self, root_dir: str | os.PathLike[str]) -> None:
         root = Path(root_dir)
         if any(part.lower() in {"public", "static", "www", "htdocs"} for part in root.parts):
-            raise ValueError(
-                "Private Campus Outfit storage must not use a public directory"
-            )
+            raise ValueError("Private Campus Outfit storage must not use a public directory")
         self._root = root
         self._ensure_root()
 

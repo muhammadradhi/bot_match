@@ -20,14 +20,10 @@ router = Router(name="admin_fallback")
 async def handle_unknown_message(message: Message, state: FSMContext) -> None:
     current_state = await state.get_state()
     if current_state == AdminVerificationStates.waiting_rejection_reason.state:
-        await message.answer(
-            "Kirim alasan penolakan sebagai pesan teks, atau tekan Batal."
-        )
+        await message.answer("Kirim alasan penolakan sebagai pesan teks, atau tekan Batal.")
         return
     if current_state == AdminUserStates.waiting_search.state:
-        await message.answer(
-            "Kirim Telegram ID atau nama profil, atau tekan Batal."
-        )
+        await message.answer("Kirim Telegram ID atau nama profil, atau tekan Batal.")
         return
     await state.set_state(AdminMenuStates.main)
     await state.set_data({})

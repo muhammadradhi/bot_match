@@ -160,29 +160,19 @@ async def handle_main_menu_number(
     if action == "discover":
         await send_next_candidate(message.bot, message.chat.id, user, app, state=state)
     elif action == "filters":
-        await send_filters_summary(
-            message.bot, message.chat.id, user, app, state=state
-        )
+        await send_filters_summary(message.bot, message.chat.id, user, app, state=state)
     elif action == "profile":
-        shown = await send_profile_view(
-            message.bot, message.chat.id, user.id, app, state=state
-        )
+        shown = await send_profile_view(message.bot, message.chat.id, user.id, app, state=state)
         if not shown:
             await start_wizard(message.bot, message.chat.id, state, app)
     elif action == "matches":
-        await send_matches_list(
-            message.bot, message.chat.id, user, app, state=state
-        )
+        await send_matches_list(message.bot, message.chat.id, user, app, state=state)
     elif action == "likes":
         from app.bot.handlers.likes import send_incoming_likes_list
 
-        await send_incoming_likes_list(
-            message.bot, message.chat.id, user, app, state=state
-        )
+        await send_incoming_likes_list(message.bot, message.chat.id, user, app, state=state)
     elif action == "blocks":
-        await send_block_list(
-            message.bot, message.chat.id, user, app, state=state
-        )
+        await send_block_list(message.bot, message.chat.id, user, app, state=state)
     else:
         await show_settings(message.bot, message.chat.id, user, app, state=state)
 
@@ -223,9 +213,7 @@ async def handle_filters_label(
         await state.clear()
         await send_username_required(message.bot, message.chat.id)
         return
-    await send_filters_summary(
-        message.bot, message.chat.id, user, app, state=state
-    )
+    await send_filters_summary(message.bot, message.chat.id, user, app, state=state)
 
 
 @router.message(MenuStates.main, F.text == NAV_PROFILE_LABEL)
@@ -239,9 +227,7 @@ async def handle_profile_label(
         await state.clear()
         await send_username_required(message.bot, message.chat.id)
         return
-    shown = await send_profile_view(
-        message.bot, message.chat.id, user.id, app, state=state
-    )
+    shown = await send_profile_view(message.bot, message.chat.id, user.id, app, state=state)
     if not shown:
         await start_wizard(message.bot, message.chat.id, state, app)
 
@@ -257,9 +243,7 @@ async def handle_matches_label(
         await state.clear()
         await send_username_required(message.bot, message.chat.id)
         return
-    await send_matches_list(
-        message.bot, message.chat.id, user, app, state=state
-    )
+    await send_matches_list(message.bot, message.chat.id, user, app, state=state)
 
 
 @router.message(MenuStates.main, F.text == NAV_LIKES_LABEL)
@@ -275,9 +259,7 @@ async def handle_likes_label(
         return
     from app.bot.handlers.likes import send_incoming_likes_list
 
-    await send_incoming_likes_list(
-        message.bot, message.chat.id, user, app, state=state
-    )
+    await send_incoming_likes_list(message.bot, message.chat.id, user, app, state=state)
 
 
 @router.message(MenuStates.main, F.text == NAV_BLOCKS_LABEL)
@@ -291,9 +273,7 @@ async def handle_blocks_label(
         await state.clear()
         await send_username_required(message.bot, message.chat.id)
         return
-    await send_block_list(
-        message.bot, message.chat.id, user, app, state=state
-    )
+    await send_block_list(message.bot, message.chat.id, user, app, state=state)
 
 
 @router.message(MenuStates.main, F.text == NAV_SETTINGS_LABEL)

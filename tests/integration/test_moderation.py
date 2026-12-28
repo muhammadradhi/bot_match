@@ -153,19 +153,13 @@ async def test_admin_cannot_moderate_reports_involving_self(
     admin_user = await make_user(ADMIN_TELEGRAM_ID, name="Admin")
     bob = await make_user(5201, name="Bob")
 
-    report_by_admin = await moderation_service.report_user(
-        admin_user.id, bob.id, "spam"
-    )
+    report_by_admin = await moderation_service.report_user(admin_user.id, bob.id, "spam")
     with pytest.raises(AdminConflict):
-        await admin_service.review_report(
-            ADMIN_TELEGRAM_ID, report_by_admin, "suspend"
-        )
+        await admin_service.review_report(ADMIN_TELEGRAM_ID, report_by_admin, "suspend")
     bob_after = await auth_service.get_user_by_id(bob.id)
     assert bob_after is not None and bob_after.account_status == "active"
 
-    report_about_admin = await moderation_service.report_user(
-        bob.id, admin_user.id, "harassment"
-    )
+    report_about_admin = await moderation_service.report_user(bob.id, admin_user.id, "harassment")
     with pytest.raises(AdminConflict):
         await admin_service.review_report(ADMIN_TELEGRAM_ID, report_about_admin, "ban")
     admin_after = await auth_service.get_user_by_id(admin_user.id)
@@ -311,22 +305,14 @@ async def test_block_list_pagination_safe_profiles_and_verification_gate(
     for target in blocked_users:
         assert await moderation_service.block_user(viewer.id, target.id) is True
 
-    page_zero, total = await moderation_service.list_blocked_users(
-        viewer.id, limit=3, offset=0
-    )
-    page_one, _ = await moderation_service.list_blocked_users(
-        viewer.id, limit=3, offset=3
-    )
-    page_two, _ = await moderation_service.list_blocked_users(
-        viewer.id, limit=3, offset=6
-    )
+    page_zero, total = await moderation_service.list_blocked_users(viewer.id, limit=3, offset=0)
+    page_one, _ = await moderation_service.list_blocked_users(viewer.id, limit=3, offset=3)
+    page_two, _ = await moderation_service.list_blocked_users(viewer.id, limit=3, offset=6)
     assert total == 7
     assert len(page_zero) == 3
     assert len(page_one) == 3
     assert len(page_two) == 1
-    listed_ids = {
-        item.user_id for page in (page_zero, page_one, page_two) for item in page
-    }
+    listed_ids = {item.user_id for page in (page_zero, page_one, page_two) for item in page}
     assert listed_ids == {target.id for target in blocked_users}
     for item in [*page_zero, *page_one, *page_two]:
         assert item.profile.name.startswith("Blokir ")
@@ -336,9 +322,7 @@ async def test_block_list_pagination_safe_profiles_and_verification_gate(
 
     reverse_user = await make_user(5310, name="Reverse")
     await moderation_service.block_user(reverse_user.id, viewer.id)
-    viewer_list, _ = await moderation_service.list_blocked_users(
-        viewer.id, limit=20, offset=0
-    )
+    viewer_list, _ = await moderation_service.list_blocked_users(viewer.id, limit=20, offset=0)
     assert reverse_user.id not in {item.user_id for item in viewer_list}
 
     unverified = await make_user(5311, verify=False, create_profile=False)
@@ -373,9 +357,7 @@ async def test_unblock_authorization_and_reverse_block_isolation(
     assert await moderation_service.unblock_user(bob.id, alice.id) is False
     assert await moderation_service.get_blocked_user(alice.id, bob.id) is not None
     assert await moderation_service.unblock_user(alice.id, carol.id) is False
-    carol_list, _ = await moderation_service.list_blocked_users(
-        carol.id, limit=10, offset=0
-    )
+    carol_list, _ = await moderation_service.list_blocked_users(carol.id, limit=10, offset=0)
     assert {item.user_id for item in carol_list} == {alice.id}
 
     with pytest.raises(SelfInteraction):
@@ -385,9 +367,7 @@ async def test_unblock_authorization_and_reverse_block_isolation(
     assert await moderation_service.unblock_user(alice.id, bob.id) is True
     assert await moderation_service.unblock_user(alice.id, bob.id) is False
     assert await moderation_service.get_blocked_user(alice.id, bob.id) is None
-    carol_list_after, _ = await moderation_service.list_blocked_users(
-        carol.id, limit=10, offset=0
-    )
+    carol_list_after, _ = await moderation_service.list_blocked_users(carol.id, limit=10, offset=0)
     assert {item.user_id for item in carol_list_after} == {alice.id}
 
 

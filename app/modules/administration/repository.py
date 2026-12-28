@@ -36,9 +36,7 @@ class AdministrationRepository:
             CampusOutfitVerification.user_id == User.id,
             CampusOutfitVerification.status == "APPROVED",
         )
-        result = await self._session.execute(
-            select(func.count(User.id)).where(approved)
-        )
+        result = await self._session.execute(select(func.count(User.id)).where(approved))
         return int(result.scalar_one())
 
     async def count_pending_verifications(self) -> int:
@@ -91,12 +89,8 @@ class AdministrationRepository:
         if numeric:
             statement = statement.where(User.telegram_id == int(query))
         else:
-            escaped = (
-                query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-            )
-            statement = statement.where(
-                Profile.name.ilike(f"%{escaped}%", escape="\\")
-            )
+            escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            statement = statement.where(Profile.name.ilike(f"%{escaped}%", escape="\\"))
         result = await self._session.execute(statement)
         return [(row[0], row[1]) for row in result.all()]
 
@@ -120,9 +114,7 @@ class AdministrationRepository:
         await self._session.flush()
         return log
 
-    async def list_audit_logs(
-        self, limit: int = 10, offset: int = 0
-    ) -> list[AdminAuditLog]:
+    async def list_audit_logs(self, limit: int = 10, offset: int = 0) -> list[AdminAuditLog]:
         result = await self._session.execute(
             select(AdminAuditLog)
             .order_by(AdminAuditLog.created_at.desc(), AdminAuditLog.id.desc())

@@ -70,9 +70,7 @@ def _parse_id(value: str) -> int | None:
     return parsed if parsed > 0 else None
 
 
-def _queue_text(
-    items: list[PendingCampusOutfitReview], *, page: int, total: int
-) -> str:
+def _queue_text(items: list[PendingCampusOutfitReview], *, page: int, total: int) -> str:
     lines = ["<b>Antrean Verifikasi Campus Outfit</b>", ""]
     if not items:
         lines.append("Tidak ada pengajuan yang menunggu peninjauan.")
@@ -100,9 +98,7 @@ async def _queue_payload(
             admin_telegram_id, limit=_PAGE_SIZE, offset=page * _PAGE_SIZE
         )
     has_next = page * _PAGE_SIZE + len(items) < total
-    keyboard = verification_list_keyboard(
-        items, page=page, has_prev=page > 0, has_next=has_next
-    )
+    keyboard = verification_list_keyboard(items, page=page, has_prev=page > 0, has_next=has_next)
     ids = [item.verification_id for item in items]
     return _queue_text(items, page=page, total=total), keyboard, ids, page
 
@@ -115,14 +111,10 @@ async def _send_queue(
     admin_telegram_id: int,
     page: int,
 ) -> None:
-    text, keyboard, ids, resolved_page = await _queue_payload(
-        app, admin_telegram_id, page
-    )
+    text, keyboard, ids, resolved_page = await _queue_payload(app, admin_telegram_id, page)
     if state is not None:
         await state.set_state(AdminVerificationStates.list)
-        await state.set_data(
-            {"page": resolved_page, "verification_ids": ids}
-        )
+        await state.set_data({"page": resolved_page, "verification_ids": ids})
     await send_screen(bot, chat_id, text, keyboard)
 
 
@@ -140,8 +132,7 @@ async def send_verification_queue_screen(
 
 def _approval_notification() -> str:
     return (
-        "Verifikasi Campus Outfit kamu <b>disetujui</b>.\n"
-        "Kamu sekarang dapat menggunakan TelMatch."
+        "Verifikasi Campus Outfit kamu <b>disetujui</b>.\nKamu sekarang dapat menggunakan TelMatch."
     )
 
 
@@ -149,9 +140,7 @@ def _rejection_notification(reason: str | None) -> str:
     lines = ["Verifikasi Campus Outfit kamu <b>ditolak</b>."]
     if reason:
         lines.append(f"Alasan: {escape(reason, quote=False)}")
-    lines.append(
-        "Kamu dapat mengajukan ulang melalui menu verifikasi di Public Bot."
-    )
+    lines.append("Kamu dapat mengajukan ulang melalui menu verifikasi di Public Bot.")
     return "\n".join(lines)
 
 
@@ -174,16 +163,11 @@ async def _send_detail(
         return False, str(exc)
 
     await state.set_state(AdminVerificationStates.detail)
-    await state.set_data(
-        {"verification_id": verification_id, "page": page}
-    )
+    await state.set_data({"verification_id": verification_id, "page": page})
     text = verification_detail_text(detail)
     keyboard = verification_detail_keyboard(verification_id, page=page)
 
-    if (
-        detail.status == VerificationStatus.PENDING_REVIEW.value
-        and detail.has_evidence
-    ):
+    if detail.status == VerificationStatus.PENDING_REVIEW.value and detail.has_evidence:
         try:
             evidence = await app.admin_service.load_campus_outfit_evidence(
                 admin_telegram_id, verification_id
@@ -252,9 +236,7 @@ async def _approve_verification(
         await send_onboarding_photo_prompt(notifier_bot, result.telegram_id, app)
 
     try:
-        await _send_queue(
-            bot, chat_id, state, app, admin_telegram_id, page
-        )
+        await _send_queue(bot, chat_id, state, app, admin_telegram_id, page)
     except TelMatchError:
         logger.exception("admin_queue_reload_failed")
         await state.set_state(AdminMenuStates.main)
@@ -287,9 +269,7 @@ async def handle_verification_list(
             admin_reply_keyboard(),
         )
     try:
-        text, keyboard, ids, resolved = await _queue_payload(
-            app, admin_telegram_id, page
-        )
+        text, keyboard, ids, resolved = await _queue_payload(app, admin_telegram_id, page)
     except TelMatchError as exc:
         await callback.answer(str(exc), show_alert=True)
         return
@@ -407,9 +387,7 @@ async def handle_verification_notification_menu(
     admin_telegram_id: int,
 ) -> None:
     try:
-        await _send_queue(
-            message.bot, message.chat.id, state, app, admin_telegram_id, 0
-        )
+        await _send_queue(message.bot, message.chat.id, state, app, admin_telegram_id, 0)
     except TelMatchError as exc:
         await message.answer(escape(str(exc), quote=False))
 
@@ -489,9 +467,7 @@ async def handle_verification_refresh(
     page = data.get("page", 0)
     if not isinstance(page, int) or page < 0:
         page = 0
-    await _send_queue(
-        message.bot, message.chat.id, state, app, admin_telegram_id, page
-    )
+    await _send_queue(message.bot, message.chat.id, state, app, admin_telegram_id, page)
 
 
 @router.message(AdminVerificationStates.list, F.text == ADMIN_PREV_LABEL)
@@ -526,9 +502,7 @@ async def handle_verification_next(
     page = data.get("page", 0)
     if not isinstance(page, int) or page < 0:
         page = 0
-    await _send_queue(
-        message.bot, message.chat.id, state, app, admin_telegram_id, page + 1
-    )
+    await _send_queue(message.bot, message.chat.id, state, app, admin_telegram_id, page + 1)
 
 
 @router.message(AdminVerificationStates.detail, F.text == ADMIN_VERIFICATION_APPROVE_LABEL)
@@ -544,9 +518,7 @@ async def handle_verification_approve_text(
     page = data.get("page", 0)
     if not isinstance(verification_id, int) or not isinstance(page, int):
         await _set_main(state)
-        await message.answer(
-            "Sesi verifikasi sudah berakhir.", reply_markup=admin_reply_keyboard()
-        )
+        await message.answer("Sesi verifikasi sudah berakhir.", reply_markup=admin_reply_keyboard())
         return
     error = await _approve_verification(
         message.bot,
@@ -574,9 +546,7 @@ async def handle_verification_reject_text(
     page = data.get("page", 0)
     if not isinstance(verification_id, int) or not isinstance(page, int):
         await _set_main(state)
-        await message.answer(
-            "Sesi verifikasi sudah berakhir.", reply_markup=admin_reply_keyboard()
-        )
+        await message.answer("Sesi verifikasi sudah berakhir.", reply_markup=admin_reply_keyboard())
         return
     await state.set_state(AdminVerificationStates.waiting_rejection_reason)
     await state.set_data({"verification_id": verification_id, "page": page})
@@ -599,9 +569,7 @@ async def handle_verification_detail_back(
     page = data.get("page", 0)
     if not isinstance(page, int) or page < 0:
         page = 0
-    await _send_queue(
-        message.bot, message.chat.id, state, app, admin_telegram_id, page
-    )
+    await _send_queue(message.bot, message.chat.id, state, app, admin_telegram_id, page)
 
 
 @router.message(AdminVerificationStates.waiting_rejection_reason, F.text == WIZARD_CANCEL_LABEL)
@@ -615,12 +583,8 @@ async def handle_rejection_cancel(
     page = data.get("page", 0)
     if not isinstance(page, int) or page < 0:
         page = 0
-    await message.answer(
-        "Penolakan dibatalkan.", reply_markup=admin_reply_keyboard()
-    )
-    await _send_queue(
-        message.bot, message.chat.id, state, app, admin_telegram_id, page
-    )
+    await message.answer("Penolakan dibatalkan.", reply_markup=admin_reply_keyboard())
+    await _send_queue(message.bot, message.chat.id, state, app, admin_telegram_id, page)
 
 
 @router.message(AdminVerificationStates.waiting_rejection_reason, F.text)
@@ -636,9 +600,7 @@ async def handle_rejection_reason(
     page = data.get("page", 0)
     if not isinstance(verification_id, int) or not isinstance(page, int):
         await _set_main(state)
-        await message.answer(
-            "Sesi penolakan tidak valid.", reply_markup=admin_reply_keyboard()
-        )
+        await message.answer("Sesi penolakan tidak valid.", reply_markup=admin_reply_keyboard())
         return
     reason = (message.text or "").strip()
     if reason.startswith("/"):
@@ -649,8 +611,7 @@ async def handle_rejection_reason(
         return
     if len(reason) > CAMPUS_OUTFIT_REJECTION_REASON_MAX_LENGTH:
         await message.answer(
-            "Alasan penolakan maksimal "
-            f"{CAMPUS_OUTFIT_REJECTION_REASON_MAX_LENGTH} karakter.",
+            f"Alasan penolakan maksimal {CAMPUS_OUTFIT_REJECTION_REASON_MAX_LENGTH} karakter.",
             reply_markup=cancel_keyboard(f"adm:vfy:list:{page}"),
         )
         return
@@ -663,9 +624,7 @@ async def handle_rejection_reason(
         )
     except TelMatchError as exc:
         await _set_main(state)
-        await message.answer(
-            escape(str(exc), quote=False), reply_markup=admin_reply_keyboard()
-        )
+        await message.answer(escape(str(exc), quote=False), reply_markup=admin_reply_keyboard())
         return
 
     await send_user_notification(
@@ -678,9 +637,7 @@ async def handle_rejection_reason(
         reply_markup=admin_reply_keyboard(),
     )
     try:
-        await _send_queue(
-            message.bot, message.chat.id, state, app, admin_telegram_id, page
-        )
+        await _send_queue(message.bot, message.chat.id, state, app, admin_telegram_id, page)
     except TelMatchError:
         logger.exception("admin_queue_reload_failed")
         await _set_main(state)

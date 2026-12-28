@@ -79,16 +79,10 @@ PHOTO_INSTRUCTIONS = (
 )
 
 
-def _status_keyboard(
-    status: str | None, *, include_menu: bool = False
-) -> ReplyKeyboardMarkup:
+def _status_keyboard(status: str | None, *, include_menu: bool = False) -> ReplyKeyboardMarkup:
     rows: list[list[KeyboardButton]] = []
     if status in {None, VerificationStatus.REJECTED.value}:
-        label = (
-            VERIFICATION_START_LABEL
-            if status is None
-            else VERIFICATION_RESUBMIT_LABEL
-        )
+        label = VERIFICATION_START_LABEL if status is None else VERIFICATION_RESUBMIT_LABEL
         rows.append([KeyboardButton(text=label)])
     elif status == VerificationStatus.PENDING_REVIEW.value:
         rows.append([KeyboardButton(text=VERIFICATION_CHECK_STATUS_LABEL)])
@@ -185,17 +179,13 @@ async def send_verification_status(
             ]
         )
     keyboard = (
-        _status_keyboard(status_view.status, include_menu=include_menu)
-        if include_menu
-        else None
+        _status_keyboard(status_view.status, include_menu=include_menu) if include_menu else None
     )
     await bot.send_message(chat_id=chat_id, text="\n".join(lines), reply_markup=keyboard)
 
 
 @router.message(CampusOutfitVerificationStates.waiting_consent)
-async def handle_consent(
-    message: Message, state: FSMContext, user: User, app: AppServices
-) -> None:
+async def handle_consent(message: Message, state: FSMContext, user: User, app: AppServices) -> None:
     if not has_valid_username(user.telegram_username):
         await state.clear()
         await send_username_required(message.bot, message.chat.id)
@@ -272,18 +262,14 @@ async def handle_campus_outfit_photo(
     try:
         await message.bot.download(largest.file_id, destination=buffer)
     except TelegramAPIError:
-        logger.warning(
-            "campus_outfit_photo_download_failed", extra={"user_id": user.id}
-        )
+        logger.warning("campus_outfit_photo_download_failed", extra={"user_id": user.id})
         await message.answer(
             "Foto Campus Outfit gagal diunduh oleh bot. Coba kirim ulang.",
             reply_markup=verification_photo_keyboard(),
         )
         return
     except Exception:  # noqa: BLE001 - never log evidence details
-        logger.warning(
-            "campus_outfit_photo_download_failed", extra={"user_id": user.id}
-        )
+        logger.warning("campus_outfit_photo_download_failed", extra={"user_id": user.id})
         await message.answer(
             "Foto Campus Outfit gagal diproses. Coba kirim ulang.",
             reply_markup=verification_photo_keyboard(),
@@ -342,9 +328,7 @@ async def handle_status_command(
 
 
 @router.callback_query(F.data == "verify:status")
-async def handle_status_callback(
-    callback: CallbackQuery, user: User, app: AppServices
-) -> None:
+async def handle_status_callback(callback: CallbackQuery, user: User, app: AppServices) -> None:
     await callback.answer()
     await send_verification_status(callback.bot, callback.from_user.id, user, app)
 

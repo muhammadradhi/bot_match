@@ -44,7 +44,6 @@ async def perform_admin_logout(
     await state.clear()
     await bot.send_message(
         chat_id,
-        "Logout berhasil. Sesi admin telah diakhiri.\n\n"
-        "Kirim /login untuk masuk kembali.",
+        "Logout berhasil. Sesi admin telah diakhiri.\n\nKirim /login untuk masuk kembali.",
         reply_markup=login_keyboard(),
     )

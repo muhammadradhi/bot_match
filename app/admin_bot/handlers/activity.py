@@ -33,17 +33,14 @@ def _parse_page(value: str) -> int | None:
     return parsed if parsed >= 0 else None
 
 
-def _activity_text(
-    entries: list[AdminAuditView], *, page: int, total: int
-) -> str:
+def _activity_text(entries: list[AdminAuditView], *, page: int, total: int) -> str:
     lines = ["<b>Aktivitas Admin Terbaru</b>", ""]
     if not entries:
         lines.append("Belum ada aktivitas admin yang tercatat.")
     else:
         for entry in entries:
             lines.append(
-                f"• {format_datetime(entry.created_at)} — "
-                f"<b>{safe(action_label(entry.action))}</b>"
+                f"• {format_datetime(entry.created_at)} — <b>{safe(action_label(entry.action))}</b>"
             )
             target = f"{entry.target_type}"
             if entry.target_id is not None:
@@ -53,8 +50,7 @@ def _activity_text(
             )
             if entry.details:
                 detail_parts = [
-                    f"{safe(key)}={safe(value)}"
-                    for key, value in list(entry.details.items())[:6]
+                    f"{safe(key)}={safe(value)}" for key, value in list(entry.details.items())[:6]
                 ]
                 lines.append("  Detail: " + ", ".join(detail_parts))
     lines.extend(["", f"Halaman {page + 1} • Total: {total}"])
@@ -179,16 +175,12 @@ async def handle_activity_list(
     await replace_callback_screen(
         callback,
         _activity_text(entries, page=page, total=total),
-        activity_list_keyboard(
-            page=page, has_prev=page > 0, has_next=has_next
-        ),
+        activity_list_keyboard(page=page, has_prev=page > 0, has_next=has_next),
     )
 
 
 @router.callback_query(F.data == "adm:activity")
-async def handle_activity_without_page(
-    callback: CallbackQuery, state: FSMContext
-) -> None:
+async def handle_activity_without_page(callback: CallbackQuery, state: FSMContext) -> None:
     await _set_main(state)
     await callback.answer()
     await replace_callback_screen(

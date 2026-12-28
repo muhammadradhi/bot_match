@@ -49,9 +49,7 @@ async def handle_settings_menu(
 ) -> None:
     await state.clear()
     await callback.answer()
-    await show_settings(
-        callback.bot, callback.from_user.id, user, app, state=state
-    )
+    await show_settings(callback.bot, callback.from_user.id, user, app, state=state)
 
 
 @router.callback_query(F.data == "settings:toggle_discovery")
@@ -66,14 +64,10 @@ async def handle_toggle_discovery(
         await callback.answer(str(exc), show_alert=True)
         return
     await callback.answer("Pengaturan disimpan.")
-    await show_settings(
-        callback.bot, callback.from_user.id, updated, app, state=state
-    )
+    await show_settings(callback.bot, callback.from_user.id, updated, app, state=state)
 
 
-async def _send_delete_confirmation(
-    bot: Bot, chat_id: int, state: FSMContext
-) -> None:
+async def _send_delete_confirmation(bot: Bot, chat_id: int, state: FSMContext) -> None:
     await state.set_state(MenuStates.delete_confirm)
     await state.set_data({})
     await bot.send_message(
@@ -118,9 +112,7 @@ async def handle_delete_ask(callback: CallbackQuery, state: FSMContext) -> None:
 async def handle_delete_confirm(
     callback: CallbackQuery, state: FSMContext, user: User, app: AppServices
 ) -> None:
-    error = await _delete_account(
-        callback.bot, callback.from_user.id, user, app, state
-    )
+    error = await _delete_account(callback.bot, callback.from_user.id, user, app, state)
     if error:
         await callback.answer(error, show_alert=True)
         return
@@ -134,9 +126,7 @@ async def handle_delete_confirm_text(
     user: User,
     app: AppServices,
 ) -> None:
-    error = await _delete_account(
-        message.bot, message.chat.id, user, app, state
-    )
+    error = await _delete_account(message.bot, message.chat.id, user, app, state)
     if error:
         await message.answer(error)
         return
@@ -149,9 +139,7 @@ async def handle_delete_cancel_text(
     user: User,
     app: AppServices,
 ) -> None:
-    await show_settings(
-        message.bot, message.chat.id, user, app, state=state
-    )
+    await show_settings(message.bot, message.chat.id, user, app, state=state)
 
 
 async def _toggle_discovery(

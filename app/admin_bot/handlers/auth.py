@@ -49,9 +49,7 @@ async def handle_logout_command(
     admin_telegram_id: int,
     admin_auth: AdminAuthService,
 ) -> None:
-    await perform_admin_logout(
-        message.bot, message.chat.id, admin_telegram_id, admin_auth, state
-    )
+    await perform_admin_logout(message.bot, message.chat.id, admin_telegram_id, admin_auth, state)
 
 
 @router.message(F.text == LOGIN_ADMIN_LABEL)

@@ -44,9 +44,7 @@ from app.modules.verification.schemas import (
 
 logger = get_logger(__name__)
 
-_DEFAULT_REJECTION_REASON = (
-    "Pengajuan Campus Outfit tidak memenuhi ketentuan verifikasi."
-)
+_DEFAULT_REJECTION_REASON = "Pengajuan Campus Outfit tidak memenuhi ketentuan verifikasi."
 _EXPIRED_REJECTION_REASON = (
     "Pengajuan Campus Outfit kedaluwarsa sebelum ditinjau. Silakan ajukan ulang."
 )
@@ -78,9 +76,7 @@ class VerificationService:
         if len(content) > self._settings.campus_outfit_max_photo_bytes:
             raise ValidationError("Ukuran foto Campus Outfit terlalu besar.")
         if not _is_supported_image(content):
-            raise ValidationError(
-                "Foto Campus Outfit harus berupa gambar JPG, PNG, atau WEBP."
-            )
+            raise ValidationError("Foto Campus Outfit harus berupa gambar JPG, PNG, atau WEBP.")
 
     async def _delete_evidence(self, key: str | None) -> bool:
         if not key:
@@ -115,9 +111,7 @@ class VerificationService:
         async with self._session_factory() as session:
             approved = await VerificationRepository(session).is_approved(user_id)
         if not approved:
-            raise VerificationRequired(
-                "Akun kamu belum terverifikasi Campus Outfit."
-            )
+            raise VerificationRequired("Akun kamu belum terverifikasi Campus Outfit.")
 
     async def is_approved(self, user_id: int) -> bool:
         async with self._session_factory() as session:
@@ -308,9 +302,7 @@ class VerificationService:
                 has_evidence=bool(row.storage_key),
             )
 
-    async def load_evidence(
-        self, admin_telegram_id: int, verification_id: int
-    ) -> bytes:
+    async def load_evidence(self, admin_telegram_id: int, verification_id: int) -> bytes:
         self._require_admin(admin_telegram_id)
         async with self._session_factory() as session:
             row = await VerificationRepository(session).get_by_id(verification_id)
@@ -340,9 +332,7 @@ class VerificationService:
             rejection_reason: str | None = None
         else:
             try:
-                rejection_reason = (
-                    normalize_rejection_reason(reason) or _DEFAULT_REJECTION_REASON
-                )
+                rejection_reason = normalize_rejection_reason(reason) or _DEFAULT_REJECTION_REASON
             except ValueError as exc:
                 raise ValidationError(str(exc)) from exc
 
@@ -357,9 +347,7 @@ class VerificationService:
                 if verification is None:
                     raise VerificationNotFound("Pengajuan Campus Outfit tidak ditemukan.")
                 if verification.status != VerificationStatus.PENDING_REVIEW.value:
-                    raise VerificationAlreadyDecided(
-                        "Pengajuan Campus Outfit sudah ditinjau."
-                    )
+                    raise VerificationAlreadyDecided("Pengajuan Campus Outfit sudah ditinjau.")
                 user = await repo.get_user(verification.user_id)
                 if user is None:
                     raise UserNotFound("Akun tidak ditemukan.")

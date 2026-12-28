@@ -42,9 +42,7 @@ class CampusOutfitVerification(Base):
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    user_id: Mapped[int] = mapped_column(
-        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
-    )
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     status: Mapped[str] = mapped_column(
         String(16), nullable=False, default="PENDING_REVIEW", server_default="PENDING_REVIEW"
     )
@@ -56,9 +54,7 @@ class CampusOutfitVerification(Base):
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    reviewed_by_admin_telegram_id: Mapped[int | None] = mapped_column(
-        BigInteger, nullable=True
-    )
+    reviewed_by_admin_telegram_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     rejection_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()

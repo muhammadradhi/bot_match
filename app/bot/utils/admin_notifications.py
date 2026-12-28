@@ -25,11 +25,7 @@ def _format_datetime(value: datetime | None) -> str:
 def new_verification_admin_keyboard(verification_id: int) -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(
         keyboard=[
-            [
-                KeyboardButton(
-                    text=f"{ADMIN_VERIFICATION_NOTIFY_REVIEW_PREFIX}{verification_id}"
-                )
-            ],
+            [KeyboardButton(text=f"{ADMIN_VERIFICATION_NOTIFY_REVIEW_PREFIX}{verification_id}")],
             [KeyboardButton(text=ADMIN_MENU_VERIFICATION_LABEL)],
         ],
         resize_keyboard=True,

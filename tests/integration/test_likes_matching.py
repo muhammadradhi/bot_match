@@ -239,13 +239,17 @@ async def test_unmatch_allows_rediscovery_relike_and_new_match(
 
     async with database.session_factory() as session:
         retained = (
-            await session.execute(
-                select(Like).where(
-                    Like.sender_id.in_([alice.id, bob.id]),
-                    Like.receiver_id.in_([alice.id, bob.id]),
+            (
+                await session.execute(
+                    select(Like).where(
+                        Like.sender_id.in_([alice.id, bob.id]),
+                        Like.receiver_id.in_([alice.id, bob.id]),
+                    )
                 )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         blocks = (await session.execute(select(Block))).scalars().all()
         passes = (await session.execute(select(Pass))).scalars().all()
     assert len(retained) == 2
@@ -425,9 +429,7 @@ async def test_love_note_persists_and_is_private_until_match(
     with pytest.raises(ValidationError):
         await likes_service.like_user(alice.id, bob.id, note="x" * 201)
 
-    result = await likes_service.like_user(
-        alice.id, bob.id, note="  Halo Bob!  "
-    )
+    result = await likes_service.like_user(alice.id, bob.id, note="  Halo Bob!  ")
     assert result.liked
     assert await matching_service.list_matches(bob.id) == []
 
@@ -467,12 +469,16 @@ async def test_matching_service_requires_active_approved_caller(
                 assert actor is not None
                 actor.account_status = account_status
                 rows = (
-                    await session.execute(
-                        select(CampusOutfitVerification).where(
-                            CampusOutfitVerification.user_id == alice.id
+                    (
+                        await session.execute(
+                            select(CampusOutfitVerification).where(
+                                CampusOutfitVerification.user_id == alice.id
+                            )
                         )
                     )
-                ).scalars().all()
+                    .scalars()
+                    .all()
+                )
                 assert rows
                 for row in rows:
                     row.status = verification_status
@@ -519,9 +525,7 @@ async def test_love_note_accepts_exact_200_character_limit(
     assert stored.note == note
 
 
-async def test_pass_requires_active_approved_receiver(
-    make_user, likes_service, database
-) -> None:
+async def test_pass_requires_active_approved_receiver(make_user, likes_service, database) -> None:
     sender = await make_user(4140, name="Sender")
     unverified = await make_user(4141, verify=False, create_profile=False)
     with pytest.raises(VerificationRequired):

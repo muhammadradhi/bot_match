@@ -26,9 +26,7 @@ from app.bot.handlers.errors import handle_errors
 from app.bot.middlewares.user import UserContextMiddleware
 
 
-def create_dispatcher(
-    app: AppServices, *, admin_notifier_bot: Bot | None = None
-) -> Dispatcher:
+def create_dispatcher(app: AppServices, *, admin_notifier_bot: Bot | None = None) -> Dispatcher:
     dispatcher = Dispatcher(storage=MemoryStorage())
     dispatcher["app"] = app
     dispatcher["admin_notifier_bot"] = admin_notifier_bot

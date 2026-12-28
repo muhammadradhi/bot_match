@@ -304,9 +304,7 @@ def match_notification_keyboard(
         label = f"{CHAT_OPEN_ACCEPT_PREFIX}{other_username}"
     else:
         label = CHAT_OPEN_ACCEPT_FALLBACK
-    return InlineKeyboardMarkup(
-        inline_keyboard=[[InlineKeyboardButton(text=label, url=chat_url)]]
-    )
+    return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=label, url=chat_url)]])
 
 
 def match_notification_reply_keyboard() -> ReplyKeyboardMarkup:
@@ -350,10 +348,7 @@ def chat_open_keyboard(
 
 
 def report_categories_keyboard(target_user_id: int) -> ReplyKeyboardMarkup:
-    numbers = [
-        str(index)
-        for index in range(1, len(REPORT_CATEGORY_LABELS) + 1)
-    ]
+    numbers = [str(index) for index in range(1, len(REPORT_CATEGORY_LABELS) + 1)]
     rows = [
         [KeyboardButton(text=number) for number in numbers[index : index + 2]]
         for index in range(0, len(numbers), 2)

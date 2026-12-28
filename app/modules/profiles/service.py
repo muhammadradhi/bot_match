@@ -90,9 +90,7 @@ class ProfileService:
                             "Username Telegram wajib diatur sebelum melengkapi profil."
                         )
                     if not await VerificationRepository(session).is_approved(user_id):
-                        raise VerificationRequired(
-                            "Akun kamu belum terverifikasi Campus Outfit."
-                        )
+                        raise VerificationRequired("Akun kamu belum terverifikasi Campus Outfit.")
                     profiles_repo = ProfileRepository(session)
                     if await profiles_repo.get_by_user_id(user_id) is not None:
                         raise ValidationError("Profil sudah ada.")
@@ -129,18 +127,14 @@ class ProfileService:
                         "Username Telegram wajib diatur sebelum mengubah profil."
                     )
                 if not await VerificationRepository(session).is_approved(user_id):
-                    raise VerificationRequired(
-                        "Akun kamu belum terverifikasi Campus Outfit."
-                    )
+                    raise VerificationRequired("Akun kamu belum terverifikasi Campus Outfit.")
                 profiles_repo = ProfileRepository(session)
                 profile = await profiles_repo.get_by_user_id(user_id)
                 if profile is None:
                     raise ProfileNotFound("Profil belum dibuat.")
                 merged = {field: getattr(profile, field) for field in PROFILE_FIELDS}
                 merged.update(changes)
-                validated = self.validate_payload(
-                    merged, existing_faculty=profile.faculty
-                )
+                validated = self.validate_payload(merged, existing_faculty=profile.faculty)
                 profile.photo_file_id = validated.photo_file_id
                 profile.gender = validated.gender.value
                 profile.name = validated.name
@@ -162,9 +156,7 @@ class ProfileService:
                 if user.account_status != AccountStatus.ACTIVE:
                     raise AccountInactive("Akun kamu sedang tidak aktif.")
                 if not await VerificationRepository(session).is_approved(user_id):
-                    raise VerificationRequired(
-                        "Akun kamu belum terverifikasi Campus Outfit."
-                    )
+                    raise VerificationRequired("Akun kamu belum terverifikasi Campus Outfit.")
                 user.discovery_enabled = enabled
                 await session.flush()
                 logger.info(

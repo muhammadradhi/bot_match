@@ -20,9 +20,7 @@ class CaptureBot:
         self.failing = failing or set()
         self.sent: list[tuple[int, str, object]] = []
 
-    async def send_message(
-        self, chat_id: int, text: str, reply_markup: object = None
-    ) -> None:
+    async def send_message(self, chat_id: int, text: str, reply_markup: object = None) -> None:
         if chat_id in self.failing:
             raise RuntimeError("delivery failed")
         self.sent.append((chat_id, text, reply_markup))
@@ -105,9 +103,10 @@ async def test_admin_notification_requires_bot_id_and_admins() -> None:
 def test_new_verification_keyboard_links_to_review_and_queue() -> None:
     keyboard = new_verification_admin_keyboard(99)
     assert isinstance(keyboard, ReplyKeyboardMarkup)
-    assert [
-        button.text for row in keyboard.keyboard for button in row
-    ] == ["Tinjau Pengajuan #99", "Verifikasi"]
+    assert [button.text for row in keyboard.keyboard for button in row] == [
+        "Tinjau Pengajuan #99",
+        "Verifikasi",
+    ]
 
 
 async def test_post_delete_later_does_not_create_user_when_absent() -> None:

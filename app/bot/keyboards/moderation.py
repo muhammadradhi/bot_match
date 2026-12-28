@@ -46,9 +46,7 @@ def block_list_keyboard(
     )
 
 
-def blocked_user_detail_keyboard(
-    blocked_user_id: int, *, page: int
-) -> ReplyKeyboardMarkup:
+def blocked_user_detail_keyboard(blocked_user_id: int, *, page: int) -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(
         keyboard=[
             [KeyboardButton(text=UNBLOCK_ASK_LABEL)],
@@ -63,9 +61,7 @@ def blocked_user_detail_keyboard(
     )
 
 
-def unblock_confirm_keyboard(
-    blocked_user_id: int, *, page: int
-) -> ReplyKeyboardMarkup:
+def unblock_confirm_keyboard(blocked_user_id: int, *, page: int) -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(
         keyboard=[
             [

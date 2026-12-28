@@ -27,7 +27,6 @@ from aiogram.types import (
 from aiogram.types import User as TgUser
 from sqlalchemy import select
 
-from app.admin_bot.dispatcher import create_admin_dispatcher
 from app.bot import create_bot
 from app.bot.container import build_services
 from app.database.models import AdminAuditLog, Report
@@ -35,7 +34,6 @@ from app.modules.verification.repository import VerificationRepository
 from tests.conftest import (
     ADMIN_BOT_PASSWORD,
     ADMIN_TELEGRAM_ID,
-    TEST_DATABASE_URL,
     _inline_buttons,
     _reply_labels,
 )
@@ -106,9 +104,7 @@ class AdminFakeSession(BaseSession):
 
     @property
     def callback_answers(self) -> list[AnswerCallbackQuery]:
-        return [
-            item for item in self.requests if isinstance(item, AnswerCallbackQuery)
-        ]
+        return [item for item in self.requests if isinstance(item, AnswerCallbackQuery)]
 
     def clear(self) -> None:
         self.requests.clear()
@@ -217,27 +213,8 @@ class AdminHarness:
         self.clear()
 
 
-@pytest.fixture(scope="session")
-def _admin_dispatcher(
-    migrated_database, settings, tmp_path_factory
-) -> Dispatcher:
-    from sqlalchemy.pool import NullPool
-
-    from app.core.database import Database
-    from app.integrations.storage.file import PrivateFileStorage
-
-    db = Database(TEST_DATABASE_URL, poolclass=NullPool)
-    storage = PrivateFileStorage(tmp_path_factory.mktemp("admin_bot_bootstrap"))
-    services = build_services(settings, database=db, storage=storage)
-    notifier_bot = create_bot("123456:PUBLIC-TEST")
-    notifier_bot.session = AdminFakeSession()
-    return create_admin_dispatcher(services, notifier_bot)
-
-
 @pytest_asyncio.fixture(autouse=True)
-async def admin_harness(
-    _admin_dispatcher: Dispatcher, database, settings, storage
-) -> AdminHarness:
+async def admin_harness(admin_dispatcher: Dispatcher, database, settings, storage) -> AdminHarness:
     services = build_services(settings, database=database, storage=storage)
     admin_session = AdminFakeSession()
     notifier_session = AdminFakeSession()
@@ -245,16 +222,16 @@ async def admin_harness(
     admin_bot.session = admin_session
     notifier_bot = create_bot("123456:PUBLIC-TEST")
     notifier_bot.session = notifier_session
-    _admin_dispatcher["app"] = services
-    _admin_dispatcher["notifier_bot"] = notifier_bot
-    _admin_dispatcher["admin_auth"].reset_state()
-    memory = getattr(_admin_dispatcher.storage, "storage", None)
+    admin_dispatcher["app"] = services
+    admin_dispatcher["notifier_bot"] = notifier_bot
+    admin_dispatcher["admin_auth"].reset_state()
+    memory = getattr(admin_dispatcher.storage, "storage", None)
     if isinstance(memory, dict):
         memory.clear()
     return AdminHarness(
         admin_bot,
         notifier_bot,
-        _admin_dispatcher,
+        admin_dispatcher,
         admin_session,
         notifier_session,
         services,
@@ -272,15 +249,11 @@ async def test_admin_bot_denies_non_admin_and_non_private_chats(
     assert admin_harness.admin_session.sent_photos == []
 
     admin_harness.clear()
-    await admin_harness.send_text(
-        ADMIN_TELEGRAM_ID, "/menu", chat_type="group"
-    )
+    await admin_harness.send_text(ADMIN_TELEGRAM_ID, "/menu", chat_type="group")
     assert "chat pribadi" in admin_harness.last_admin_text()
 
     admin_harness.clear()
-    await admin_harness.click(
-        ADMIN_TELEGRAM_ID, "adm:dashboard", chat_type="group"
-    )
+    await admin_harness.click(ADMIN_TELEGRAM_ID, "adm:dashboard", chat_type="group")
     assert "chat pribadi" in admin_harness.last_admin_answer()
 
 
@@ -315,20 +288,13 @@ async def test_admin_bot_menu_dashboard_and_campus_outfit_review(
     assert f"#{pending_verification_id}" in listing
     assert str(pending.telegram_id) in listing
 
-    await admin_harness.click(
-        ADMIN_TELEGRAM_ID, f"adm:vfy:view:0:{pending_verification_id}"
-    )
-    assert admin_harness.last_admin_photo_caption().startswith(
-        "<b>Pengajuan Campus Outfit #"
-    )
+    await admin_harness.click(ADMIN_TELEGRAM_ID, f"adm:vfy:view:0:{pending_verification_id}")
+    assert admin_harness.last_admin_photo_caption().startswith("<b>Pengajuan Campus Outfit #")
     assert len(admin_harness.admin_session.sent_photos) == 1
 
-    await admin_harness.click(
-        ADMIN_TELEGRAM_ID, f"adm:vfy:ok:{pending_verification_id}:0"
-    )
+    await admin_harness.click(ADMIN_TELEGRAM_ID, f"adm:vfy:ok:{pending_verification_id}:0")
     notification_texts = [
-        message.text or ""
-        for message in admin_harness.notifier_session.sent_messages
+        message.text or "" for message in admin_harness.notifier_session.sent_messages
     ]
     assert any("disetujui" in text for text in notification_texts)
     assert any("Kirim foto profil" in text for text in notification_texts)
@@ -337,9 +303,7 @@ async def test_admin_bot_menu_dashboard_and_campus_outfit_review(
         for message in admin_harness.notifier_session.sent_messages
     )
     async with database.session_factory() as session:
-        approved_row = await VerificationRepository(session).get_by_id(
-            pending_verification_id
-        )
+        approved_row = await VerificationRepository(session).get_by_id(pending_verification_id)
     assert approved_row is not None
     assert approved_row.status == "APPROVED"
     assert approved_row.storage_key is None
@@ -352,13 +316,9 @@ async def test_admin_bot_menu_dashboard_and_campus_outfit_review(
         create_profile=False,
     )
     async with database.session_factory() as session:
-        second_row = await VerificationRepository(session).get_pending_for_user(
-            pending_two.id
-        )
+        second_row = await VerificationRepository(session).get_pending_for_user(pending_two.id)
     assert second_row is not None
-    await admin_harness.click(
-        ADMIN_TELEGRAM_ID, f"adm:vfy:no:{second_row.id}:0"
-    )
+    await admin_harness.click(ADMIN_TELEGRAM_ID, f"adm:vfy:no:{second_row.id}:0")
     assert "Kirim alasan penolakan" in admin_harness.last_admin_text()
 
     admin_harness.clear()
@@ -374,9 +334,7 @@ async def test_admin_bot_menu_dashboard_and_campus_outfit_review(
     assert rejected_row.rejection_reason == "Foto buram <script>"
     assert rejected_row.storage_key is None
 
-    activity = await admin_harness.services.admin_service.list_recent_activity(
-        ADMIN_TELEGRAM_ID
-    )
+    activity = await admin_harness.services.admin_service.list_recent_activity(ADMIN_TELEGRAM_ID)
     assert activity[0].action == "campus_outfit.reject"
     assert activity[1].action == "campus_outfit.approve"
 
@@ -389,45 +347,33 @@ async def test_admin_bot_report_users_and_activity_flows(
 ) -> None:
     alice = await make_user(7201, name="Alice Reporter")
     bob = await make_user(7202, name="Bob Functional")
-    report_id = await moderation_service.report_user(
-        alice.id, bob.id, "spam", "Pesan spam"
-    )
+    report_id = await moderation_service.report_user(alice.id, bob.id, "spam", "Pesan spam")
     await admin_harness.login()
 
     await admin_harness.click(ADMIN_TELEGRAM_ID, "adm:rep:list:open:0")
     assert f"#{report_id}" in admin_harness.last_admin_text()
-    await admin_harness.click(
-        ADMIN_TELEGRAM_ID, f"adm:rep:view:open:0:{report_id}"
-    )
+    await admin_harness.click(ADMIN_TELEGRAM_ID, f"adm:rep:view:open:0:{report_id}")
     detail_text = admin_harness.last_admin_text()
     assert "Bob Functional" in detail_text
     assert "Pesan spam" in detail_text
 
-    await admin_harness.click(
-        ADMIN_TELEGRAM_ID, f"adm:rep:act:suspend:open:0:{report_id}"
-    )
+    await admin_harness.click(ADMIN_TELEGRAM_ID, f"adm:rep:act:suspend:open:0:{report_id}")
     confirmation = admin_harness.last_admin_text()
     assert "Konfirmasi Suspend" in confirmation
     assert "Bob Functional" in confirmation
     assert admin_harness.last_admin_answer() == ""
     assert admin_harness.notifier_session.sent_messages == []
 
-    await admin_harness.click(
-        ADMIN_TELEGRAM_ID, f"adm:rep:view:open:0:{report_id}"
-    )
+    await admin_harness.click(ADMIN_TELEGRAM_ID, f"adm:rep:view:open:0:{report_id}")
     assert f"Laporan #{report_id}" in admin_harness.last_admin_text()
     assert admin_harness.notifier_session.sent_messages == []
     async with database.session_factory() as session:
         report = await session.get(Report, report_id)
     assert report is not None and report.status == "open"
 
-    await admin_harness.click(
-        ADMIN_TELEGRAM_ID, f"adm:rep:confirm:suspend:open:0:{report_id}"
-    )
+    await admin_harness.click(ADMIN_TELEGRAM_ID, f"adm:rep:confirm:suspend:open:0:{report_id}")
     assert "Konfirmasi Suspend" in admin_harness.last_admin_text()
-    await admin_harness.click(
-        ADMIN_TELEGRAM_ID, f"adm:rep:do:suspend:open:0:{report_id}"
-    )
+    await admin_harness.click(ADMIN_TELEGRAM_ID, f"adm:rep:do:suspend:open:0:{report_id}")
     assert "ditangguhkan" in admin_harness.last_notification_text()
     assert "Ditindak" in admin_harness.last_admin_text()
     async with database.session_factory() as session:
@@ -435,9 +381,7 @@ async def test_admin_bot_report_users_and_activity_flows(
     assert report is not None and report.status == "actioned"
 
     notification_count = len(admin_harness.notifier_session.sent_messages)
-    await admin_harness.click(
-        ADMIN_TELEGRAM_ID, f"adm:rep:do:suspend:open:0:{report_id}"
-    )
+    await admin_harness.click(ADMIN_TELEGRAM_ID, f"adm:rep:do:suspend:open:0:{report_id}")
     assert "sudah ditinjau" in admin_harness.last_admin_answer()
     assert len(admin_harness.notifier_session.sent_messages) == notification_count
 
@@ -448,27 +392,19 @@ async def test_admin_bot_report_users_and_activity_flows(
     assert "Bob Functional" in results
     assert str(bob.telegram_id) in results
 
-    await admin_harness.click(
-        ADMIN_TELEGRAM_ID, f"adm:usr:view:{bob.telegram_id}"
-    )
+    await admin_harness.click(ADMIN_TELEGRAM_ID, f"adm:usr:view:{bob.telegram_id}")
     user_detail = admin_harness.last_admin_text()
     assert "Bob Functional" in user_detail
     assert "Ditangguhkan" in user_detail
     assert "Riwayat Laporan" in user_detail
 
-    await admin_harness.click(
-        ADMIN_TELEGRAM_ID, f"adm:usr:confirm:ban:{bob.telegram_id}"
-    )
+    await admin_harness.click(ADMIN_TELEGRAM_ID, f"adm:usr:confirm:ban:{bob.telegram_id}")
     assert "Konfirmasi Ban" in admin_harness.last_admin_text()
-    await admin_harness.click(
-        ADMIN_TELEGRAM_ID, f"adm:usr:do:ban:{bob.telegram_id}"
-    )
+    await admin_harness.click(ADMIN_TELEGRAM_ID, f"adm:usr:do:ban:{bob.telegram_id}")
     assert "dibanned" in admin_harness.last_notification_text()
     assert "Dibanned" in admin_harness.last_admin_text()
 
-    await admin_harness.click(
-        ADMIN_TELEGRAM_ID, f"adm:usr:do:restore:{bob.telegram_id}"
-    )
+    await admin_harness.click(ADMIN_TELEGRAM_ID, f"adm:usr:do:restore:{bob.telegram_id}")
     assert "dipulihkan" in admin_harness.last_notification_text()
     assert "Aktif" in admin_harness.last_admin_text()
 
@@ -480,9 +416,7 @@ async def test_admin_bot_report_users_and_activity_flows(
     assert "Suspend via Laporan" in activity_text
 
     async with database.session_factory() as session:
-        audit_rows = (
-            await session.execute(select(AdminAuditLog))
-        ).scalars().all()
+        audit_rows = (await session.execute(select(AdminAuditLog))).scalars().all()
     assert len(audit_rows) == 3
 
 
@@ -502,8 +436,7 @@ async def test_admin_navigation_callbacks_keep_previous_messages(
     await admin_harness.click(ADMIN_TELEGRAM_ID, "adm:dashboard")
     await admin_harness.click(ADMIN_TELEGRAM_ID, "adm:menu")
     assert not any(
-        isinstance(request, DeleteMessage)
-        for request in admin_harness.admin_session.requests
+        isinstance(request, DeleteMessage) for request in admin_harness.admin_session.requests
     )
     assert len(admin_harness.admin_session.sent_messages) == 2
 
@@ -525,6 +458,7 @@ async def test_admin_login_shows_descriptive_main_menu_and_feature_buttons(
         "Laporan",
         "Cari User",
         "Dashboard",
+        "Pengumuman Shutdown",
         "Aktivitas",
         "Logout",
     ):
@@ -532,11 +466,10 @@ async def test_admin_login_shows_descriptive_main_menu_and_feature_buttons(
 
     markup = admin_harness.admin_session.sent_messages[-1].reply_markup
     assert isinstance(markup, ReplyKeyboardMarkup)
-    assert [
-        [button.text for button in row] for row in markup.keyboard
-    ] == [
+    assert [[button.text for button in row] for row in markup.keyboard] == [
         ["Verifikasi", "Laporan"],
         ["Cari User", "Dashboard"],
+        ["Pengumuman Shutdown"],
         ["Aktivitas", "Logout"],
     ]
 
@@ -555,9 +488,7 @@ async def test_admin_login_shows_descriptive_main_menu_and_feature_buttons(
     assert "Logout berhasil" in admin_harness.last_admin_text()
     logout_markup = admin_harness.admin_session.sent_messages[-1].reply_markup
     assert isinstance(logout_markup, ReplyKeyboardMarkup)
-    assert [
-        button.text for row in logout_markup.keyboard for button in row
-    ] == ["Login Admin"]
+    assert [button.text for row in logout_markup.keyboard for button in row] == ["Login Admin"]
 
 
 async def test_admin_bot_requires_login_logout_and_deletes_password_message(
@@ -572,17 +503,14 @@ async def test_admin_bot_requires_login_logout_and_deletes_password_message(
     await admin_harness.send_text(ADMIN_TELEGRAM_ID, ADMIN_BOT_PASSWORD)
     assert "Login berhasil" in admin_harness.last_admin_text()
     assert any(
-        isinstance(request, DeleteMessage)
-        for request in admin_harness.admin_session.requests
+        isinstance(request, DeleteMessage) for request in admin_harness.admin_session.requests
     )
 
     await admin_harness.send_text(ADMIN_TELEGRAM_ID, "/logout")
     assert "Logout berhasil" in admin_harness.last_admin_text()
     logout_markup = admin_harness.admin_session.sent_messages[-1].reply_markup
     assert isinstance(logout_markup, ReplyKeyboardMarkup)
-    assert [
-        button.text for row in logout_markup.keyboard for button in row
-    ] == ["Login Admin"]
+    assert [button.text for row in logout_markup.keyboard for button in row] == ["Login Admin"]
     await admin_harness.send_text(ADMIN_TELEGRAM_ID, "/menu")
     assert "Kirim /login" in admin_harness.last_admin_text()
 
@@ -605,9 +533,7 @@ async def test_admin_bot_logout_button_ends_only_current_session(
     assert "Kirim /login" in admin_harness.last_admin_text()
     logout_markup = admin_harness.admin_session.sent_messages[-1].reply_markup
     assert isinstance(logout_markup, ReplyKeyboardMarkup)
-    assert [
-        button.text for row in logout_markup.keyboard for button in row
-    ] == ["Login Admin"]
+    assert [button.text for row in logout_markup.keyboard for button in row] == ["Login Admin"]
 
     admin_harness.clear()
     await admin_harness.click(ADMIN_TELEGRAM_ID, "adm:dashboard")
@@ -696,15 +622,22 @@ async def test_admin_login_admin_replykeyboard_starts_login(admin_harness: Admin
     await admin_harness.send_text(ADMIN_TELEGRAM_ID, ADMIN_BOT_PASSWORD)
     assert "Login berhasil" in admin_harness.last_admin_text()
     assert any(
-        isinstance(request, DeleteMessage)
-        for request in admin_harness.admin_session.requests
+        isinstance(request, DeleteMessage) for request in admin_harness.admin_session.requests
     )
 
     # Menu setelah login menggunakan ReplyKeyboard berlabel fitur.
     menu_markup = admin_harness.admin_session.sent_messages[-1].reply_markup
     assert isinstance(menu_markup, ReplyKeyboardMarkup)
     menu_labels = [button.text for row in menu_markup.keyboard for button in row]
-    assert menu_labels == ["Verifikasi", "Laporan", "Cari User", "Dashboard", "Aktivitas", "Logout"]
+    assert menu_labels == [
+        "Verifikasi",
+        "Laporan",
+        "Cari User",
+        "Dashboard",
+        "Pengumuman Shutdown",
+        "Aktivitas",
+        "Logout",
+    ]
 
 
 async def test_admin_input_prompts_hide_keyboard_and_keep_state_scoped(
@@ -725,31 +658,28 @@ async def test_admin_input_prompts_hide_keyboard_and_keep_state_scoped(
     verification_id = row.id
 
     await admin_harness.login()
-    await admin_harness.click(
-        ADMIN_TELEGRAM_ID, f"adm:vfy:no:{verification_id}:0"
-    )
+    await admin_harness.click(ADMIN_TELEGRAM_ID, f"adm:vfy:no:{verification_id}:0")
     messages = admin_harness.admin_session.sent_messages
     prompt = messages[-1]
     assert isinstance(prompt.reply_markup, ReplyKeyboardMarkup)
     assert [
-        button.text
-        for row_buttons in prompt.reply_markup.keyboard
-        for button in row_buttons
+        button.text for row_buttons in prompt.reply_markup.keyboard for button in row_buttons
     ] == ["Batal"]
-    assert all(
-        not isinstance(message.reply_markup, InlineKeyboardMarkup)
-        for message in messages
-    )
+    assert all(not isinstance(message.reply_markup, InlineKeyboardMarkup) for message in messages)
 
     await admin_harness.click(ADMIN_TELEGRAM_ID, "adm:vfy:list:0")
     restored = any(
         isinstance(message.reply_markup, ReplyKeyboardMarkup)
-        and [
-            button.text
-            for row_buttons in message.reply_markup.keyboard
-            for button in row_buttons
+        and [button.text for row_buttons in message.reply_markup.keyboard for button in row_buttons]
+        == [
+            "Verifikasi",
+            "Laporan",
+            "Cari User",
+            "Dashboard",
+            "Pengumuman Shutdown",
+            "Aktivitas",
+            "Logout",
         ]
-        == ["Verifikasi", "Laporan", "Cari User", "Dashboard", "Aktivitas", "Logout"]
         for message in admin_harness.admin_session.sent_messages
     )
     assert restored
@@ -762,9 +692,7 @@ async def test_admin_input_prompts_hide_keyboard_and_keep_state_scoped(
     assert row is not None and row.status == "PENDING_REVIEW"
 
     admin_harness.clear()
-    await admin_harness.click(
-        ADMIN_TELEGRAM_ID, f"adm:vfy:no:{verification_id}:0"
-    )
+    await admin_harness.click(ADMIN_TELEGRAM_ID, f"adm:vfy:no:{verification_id}:0")
     await admin_harness.send_text(ADMIN_TELEGRAM_ID, "Dashboard")
     assert "ditolak" in admin_harness.last_notification_text()
     assert "Dashboard" in admin_harness.last_notification_text()
@@ -784,38 +712,23 @@ async def test_admin_input_prompts_hide_keyboard_and_keep_state_scoped(
     search_prompt = messages[-1]
     assert isinstance(search_prompt.reply_markup, ReplyKeyboardMarkup)
     assert [
-        button.text
-        for row_buttons in search_prompt.reply_markup.keyboard
-        for button in row_buttons
+        button.text for row_buttons in search_prompt.reply_markup.keyboard for button in row_buttons
     ] == ["Batal"]
-    assert all(
-        not isinstance(message.reply_markup, InlineKeyboardMarkup)
-        for message in messages
-    )
+    assert all(not isinstance(message.reply_markup, InlineKeyboardMarkup) for message in messages)
 
     admin_harness.clear()
     await admin_harness.send_text(ADMIN_TELEGRAM_ID, "Dashboard")
     sent = admin_harness.admin_session.sent_messages
-    assert any(
-        "Hasil pencarian: Dashboard" in (message.text or "")
-        for message in sent
-    )
-    assert all(
-        "Total pengguna terdaftar" not in (message.text or "")
-        for message in sent
-    )
+    assert any("Hasil pencarian: Dashboard" in (message.text or "") for message in sent)
+    assert all("Total pengguna terdaftar" not in (message.text or "") for message in sent)
     result_messages = [
-        message
-        for message in sent
-        if "Hasil pencarian: Dashboard" in (message.text or "")
+        message for message in sent if "Hasil pencarian: Dashboard" in (message.text or "")
     ]
     assert len(result_messages) == 1
     result_markup = result_messages[0].reply_markup
     assert isinstance(result_markup, ReplyKeyboardMarkup)
     result_labels = [
-        button.text
-        for row_buttons in result_markup.keyboard
-        for button in row_buttons
+        button.text for row_buttons in result_markup.keyboard for button in row_buttons
     ]
     assert {"Cari Lagi", "Kembali ke Menu"} <= set(result_labels)
     assert "Dashboard" not in result_labels
@@ -824,18 +737,19 @@ async def test_admin_input_prompts_hide_keyboard_and_keep_state_scoped(
     await admin_harness.click(ADMIN_TELEGRAM_ID, "adm:usr:search")
     await admin_harness.click(ADMIN_TELEGRAM_ID, "adm:usr:menu")
     sent = admin_harness.admin_session.sent_messages
-    assert any(
-        "Pencarian dibatalkan" in (message.text or "")
-        for message in sent
-    )
+    assert any("Pencarian dibatalkan" in (message.text or "") for message in sent)
     assert any(
         isinstance(message.reply_markup, ReplyKeyboardMarkup)
-        and [
-            button.text
-            for row_buttons in message.reply_markup.keyboard
-            for button in row_buttons
+        and [button.text for row_buttons in message.reply_markup.keyboard for button in row_buttons]
+        == [
+            "Verifikasi",
+            "Laporan",
+            "Cari User",
+            "Dashboard",
+            "Pengumuman Shutdown",
+            "Aktivitas",
+            "Logout",
         ]
-        == ["Verifikasi", "Laporan", "Cari User", "Dashboard", "Aktivitas", "Logout"]
         for message in sent
     )
 
@@ -939,9 +853,7 @@ async def test_admin_text_navigation_verification_reports_users_activity(
     assert f"#{report_id}" in (reports.text or "")
     assert _inline_buttons(reports) == []
     report_labels = _reply_labels(reports)
-    assert {"1", "Terbuka", "Ditindak", "Ditolak", "Kembali ke Menu"} <= set(
-        report_labels
-    )
+    assert {"1", "Terbuka", "Ditindak", "Ditolak", "Kembali ke Menu"} <= set(report_labels)
 
     await admin_harness.send_text(ADMIN_TELEGRAM_ID, "1")
     report_detail = _last_admin_screen(admin_harness)
@@ -1038,6 +950,7 @@ async def test_admin_text_navigation_verification_reports_users_activity(
         "Laporan",
         "Cari User",
         "Dashboard",
+        "Pengumuman Shutdown",
         "Aktivitas",
         "Logout",
     ]

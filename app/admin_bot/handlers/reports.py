@@ -65,9 +65,7 @@ def _parse_id(value: str) -> int | None:
 
 
 def _report_detail_text(report: ReportView) -> str:
-    description = (
-        escape(report.description, quote=False) if report.description else "-"
-    )
+    description = escape(report.description, quote=False) if report.description else "-"
     lines = [
         f"<b>Laporan #{report.report_id}</b>",
         "",
@@ -84,9 +82,7 @@ def _report_detail_text(report: ReportView) -> str:
     return "\n".join(lines)
 
 
-def _reports_text(
-    reports: list[ReportView], *, status: str, page: int, total: int
-) -> str:
+def _reports_text(reports: list[ReportView], *, status: str, page: int, total: int) -> str:
     lines = [f"<b>Laporan: {safe(report_status_label(status))}</b>", ""]
     if not reports:
         lines.append("Tidak ada laporan pada status ini.")
@@ -145,14 +141,10 @@ async def _send_reports(
     status: str,
     page: int,
 ) -> None:
-    text, keyboard, ids, resolved = await _reports_payload(
-        app, admin_telegram_id, status, page
-    )
+    text, keyboard, ids, resolved = await _reports_payload(app, admin_telegram_id, status, page)
     if state is not None:
         await state.set_state(AdminReportStates.list)
-        await state.set_data(
-            {"status": status, "page": resolved, "report_ids": ids}
-        )
+        await state.set_data({"status": status, "page": resolved, "report_ids": ids})
     await send_screen(bot, chat_id, text, keyboard)
 
 
@@ -166,9 +158,7 @@ async def send_reports_screen(
     *,
     state: FSMContext | None = None,
 ) -> None:
-    await _send_reports(
-        bot, chat_id, state, app, admin_telegram_id, status, page
-    )
+    await _send_reports(bot, chat_id, state, app, admin_telegram_id, status, page)
 
 
 async def _send_report_detail(
@@ -182,15 +172,11 @@ async def _send_report_detail(
     page: int,
 ) -> str | None:
     try:
-        report = await app.admin_service.get_report_detail(
-            admin_telegram_id, report_id
-        )
+        report = await app.admin_service.get_report_detail(admin_telegram_id, report_id)
     except TelMatchError as exc:
         return str(exc)
     await state.set_state(AdminReportStates.detail)
-    await state.set_data(
-        {"status": status, "page": page, "report_id": report_id}
-    )
+    await state.set_data({"status": status, "page": page, "report_id": report_id})
     await send_screen(
         bot,
         chat_id,
@@ -203,14 +189,10 @@ async def _send_report_detail(
 def _moderation_notification(action: str) -> str | None:
     if action == "suspend":
         return (
-            "Akun kamu telah <b>ditangguhkan</b> oleh admin setelah "
-            "peninjauan laporan pelanggaran."
+            "Akun kamu telah <b>ditangguhkan</b> oleh admin setelah peninjauan laporan pelanggaran."
         )
     if action == "ban":
-        return (
-            "Akun kamu telah <b>dibanned</b> oleh admin setelah "
-            "peninjauan laporan pelanggaran."
-        )
+        return "Akun kamu telah <b>dibanned</b> oleh admin setelah peninjauan laporan pelanggaran."
     return None
 
 
@@ -227,9 +209,7 @@ async def _send_report_confirmation(
     report_id: int,
 ) -> str | None:
     try:
-        report = await app.admin_service.get_report_detail(
-            admin_telegram_id, report_id
-        )
+        report = await app.admin_service.get_report_detail(admin_telegram_id, report_id)
     except TelMatchError as exc:
         return str(exc)
     await state.set_state(AdminReportStates.confirm)
@@ -243,9 +223,7 @@ async def _send_report_confirmation(
     )
     label = "Suspend" if action == "suspend" else "Ban"
     reported_name = escape(report.reported_name or "-", quote=False)
-    account_status = escape(
-        account_status_label(report.reported_account_status), quote=False
-    )
+    account_status = escape(account_status_label(report.reported_account_status), quote=False)
     text = (
         f"<b>Konfirmasi {label}</b>\n\n"
         f"Laporan #{report.report_id}\n"
@@ -258,9 +236,7 @@ async def _send_report_confirmation(
         bot,
         chat_id,
         text,
-        report_confirm_keyboard(
-            action, status=status, page=page, report_id=report_id
-        ),
+        report_confirm_keyboard(action, status=status, page=page, report_id=report_id),
     )
     return None
 
@@ -280,16 +256,16 @@ async def _execute_report_action(
 ) -> str | None:
     try:
         result = await app.admin_service.review_report(
-            admin_telegram_id, report_id, action  # type: ignore[arg-type]
+            admin_telegram_id,
+            report_id,
+            action,  # type: ignore[arg-type]
         )
     except TelMatchError as exc:
         return str(exc)
 
     notification = _moderation_notification(action)
     if result.target_telegram_id is not None and notification is not None:
-        await send_user_notification(
-            notifier_bot, result.target_telegram_id, notification
-        )
+        await send_user_notification(notifier_bot, result.target_telegram_id, notification)
     try:
         return await _send_report_detail(
             bot,
@@ -328,17 +304,13 @@ async def handle_report_list(
         await callback.answer("Tombol tidak valid.", show_alert=True)
         return
     try:
-        text, keyboard, ids, resolved = await _reports_payload(
-            app, admin_telegram_id, status, page
-        )
+        text, keyboard, ids, resolved = await _reports_payload(app, admin_telegram_id, status, page)
     except TelMatchError as exc:
         await callback.answer(str(exc), show_alert=True)
         return
     await _set_main(state)
     await state.set_state(AdminReportStates.list)
-    await state.set_data(
-        {"status": status, "page": resolved, "report_ids": ids}
-    )
+    await state.set_data({"status": status, "page": resolved, "report_ids": ids})
     await callback.answer()
     await replace_callback_screen(callback, text, keyboard)
 
@@ -537,9 +509,7 @@ async def handle_report_queue_number(
     except ValueError:
         return
     if not isinstance(ids, list) or not 1 <= number <= len(ids):
-        await message.answer(
-            "Pilihan tidak dikenal. Pilih nomor laporan yang tersedia."
-        )
+        await message.answer("Pilihan tidak dikenal. Pilih nomor laporan yang tersedia.")
         return
     report_id = ids[number - 1]
     if not isinstance(report_id, int):
@@ -636,9 +606,7 @@ async def handle_report_detail_text(
         or page < 0
     ):
         await _set_main(state)
-        await message.answer(
-            "Sesi laporan sudah berakhir.", reply_markup=admin_reply_keyboard()
-        )
+        await message.answer("Sesi laporan sudah berakhir.", reply_markup=admin_reply_keyboard())
         return
     if label == "Kembali ke Daftar":
         try:
@@ -716,9 +684,7 @@ async def handle_report_confirm_text(
         or not isinstance(report_id, int)
     ):
         await _set_main(state)
-        await message.answer(
-            "Sesi laporan sudah berakhir.", reply_markup=admin_reply_keyboard()
-        )
+        await message.answer("Sesi laporan sudah berakhir.", reply_markup=admin_reply_keyboard())
         return
     if label == WIZARD_CANCEL_LABEL:
         error = await _send_report_detail(

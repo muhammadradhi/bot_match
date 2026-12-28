@@ -27,16 +27,12 @@ _CANCEL_COMMANDS = {"/cancel", "/batal"}
 
 
 class AdminAuthorizationMiddleware(BaseMiddleware):
-    def __init__(
-        self, settings: Settings, auth_service: AdminAuthService | None = None
-    ) -> None:
+    def __init__(self, settings: Settings, auth_service: AdminAuthService | None = None) -> None:
         self._settings = settings
         self._auth = auth_service or AdminAuthService(settings)
 
     @staticmethod
-    async def _answer_callback(
-        event: CallbackQuery, text: str, *, show_alert: bool = True
-    ) -> None:
+    async def _answer_callback(event: CallbackQuery, text: str, *, show_alert: bool = True) -> None:
         try:
             await event.answer(text, show_alert=show_alert)
         except TelegramAPIError:
@@ -142,13 +138,11 @@ class AdminAuthorizationMiddleware(BaseMiddleware):
                     return None
                 if await self._auth.is_pending_login(telegram_id):
                     await event.answer(
-                        message
-                        + "\n\nKirim kata sandi lagi atau /cancel untuk membatalkan."
+                        message + "\n\nKirim kata sandi lagi atau /cancel untuk membatalkan."
                     )
                 else:
                     await event.answer(
-                        message
-                        + "\n\nKirim /login untuk mencoba lagi setelahnya.",
+                        message + "\n\nKirim /login untuk mencoba lagi setelahnya.",
                         reply_markup=login_keyboard(),
                     )
                 return None
@@ -157,9 +151,7 @@ class AdminAuthorizationMiddleware(BaseMiddleware):
             return await handler(event, data)
 
         if not await self._auth.is_authenticated(telegram_id):
-            await event.answer(
-                _LOGIN_REQUIRED_TEXT, reply_markup=login_keyboard()
-            )
+            await event.answer(_LOGIN_REQUIRED_TEXT, reply_markup=login_keyboard())
             return None
 
         return await handler(event, data)

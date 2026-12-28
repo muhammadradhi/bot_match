@@ -22,9 +22,7 @@ async def test_admin_search_user_detail_and_extended_stats(
 ) -> None:
     alice = await make_user(6001, name="Alice Searchable")
     bob = await make_user(6002, name="Bob Target")
-    report_id = await moderation_service.report_user(
-        alice.id, bob.id, "harassment", "Pesan kasar"
-    )
+    report_id = await moderation_service.report_user(alice.id, bob.id, "harassment", "Pesan kasar")
 
     with pytest.raises(AdminRequired):
         await admin_service.search_users(alice.telegram_id, "Alice")
@@ -53,9 +51,7 @@ async def test_admin_search_user_detail_and_extended_stats(
     with pytest.raises(ValidationError):
         await admin_service.search_users(ADMIN_TELEGRAM_ID, "   ")
 
-    detail = await admin_service.get_user_detail(
-        ADMIN_TELEGRAM_ID, bob.telegram_id
-    )
+    detail = await admin_service.get_user_detail(ADMIN_TELEGRAM_ID, bob.telegram_id)
     assert detail.profile is not None
     assert detail.profile.name == "Bob Target"
     assert detail.account_status == "active"
@@ -126,9 +122,7 @@ async def test_admin_report_review_returns_result_and_audits(
     bob = await make_user(6021, name="Bob Reported")
     report_id = await moderation_service.report_user(alice.id, bob.id, "spam")
 
-    result = await admin_service.review_report(
-        ADMIN_TELEGRAM_ID, report_id, "suspend"
-    )
+    result = await admin_service.review_report(ADMIN_TELEGRAM_ID, report_id, "suspend")
     assert result.report_id == report_id
     assert result.action == "suspend"
     assert result.report_status == "actioned"
@@ -174,15 +168,11 @@ async def test_admin_campus_outfit_review_facade_and_audit(
     assert item.telegram_id == pending.telegram_id
     assert await admin_service.count_pending_campus_outfit(ADMIN_TELEGRAM_ID) == 1
 
-    detail = await admin_service.get_campus_outfit_detail(
-        ADMIN_TELEGRAM_ID, item.verification_id
-    )
+    detail = await admin_service.get_campus_outfit_detail(ADMIN_TELEGRAM_ID, item.verification_id)
     assert detail.status == "PENDING_REVIEW"
     assert detail.has_evidence is True
     assert (
-        await admin_service.load_campus_outfit_evidence(
-            ADMIN_TELEGRAM_ID, item.verification_id
-        )
+        await admin_service.load_campus_outfit_evidence(ADMIN_TELEGRAM_ID, item.verification_id)
         == VALID_PHOTO_BYTES
     )
 
@@ -216,9 +206,7 @@ async def test_admin_campus_outfit_review_facade_and_audit(
     )
     rejected_items = await admin_service.list_pending_campus_outfit(ADMIN_TELEGRAM_ID)
     rejected_item = next(
-        entry
-        for entry in rejected_items
-        if entry.telegram_id == rejected_user.telegram_id
+        entry for entry in rejected_items if entry.telegram_id == rejected_user.telegram_id
     )
     rejected = await admin_service.decide_campus_outfit(
         ADMIN_TELEGRAM_ID,
@@ -232,8 +220,6 @@ async def test_admin_campus_outfit_review_facade_and_audit(
     assert activity[0].action == "campus_outfit.reject"
     assert activity[0].target_id == rejected_item.verification_id
     async with database.session_factory() as session:
-        rejected_row = await session.get(
-            CampusOutfitVerification, rejected_item.verification_id
-        )
+        rejected_row = await session.get(CampusOutfitVerification, rejected_item.verification_id)
         assert rejected_row is not None and rejected_row.storage_key is None
     assert list(storage._root.iterdir()) == []

@@ -59,9 +59,7 @@ def _page_from_data(data: dict) -> int:
     return page if isinstance(page, int) and page >= 0 else 0
 
 
-async def _load_page(
-    user_id: int, page: int, app: AppServices
-) -> tuple[list, int, int]:
+async def _load_page(user_id: int, page: int, app: AppServices) -> tuple[list, int, int]:
     views, total = await app.likes_service.list_incoming_likes(
         user_id,
         limit=INCOMING_LIKES_PAGE_SIZE,
@@ -83,8 +81,7 @@ async def _load_page(
 def _list_text(views: list, *, page: int, total: int) -> str:
     if not views:
         return (
-            "<b>Likes You</b>\n\n"
-            "Belum ada Like masuk yang menunggu. Like baru akan muncul di sini."
+            "<b>Likes You</b>\n\nBelum ada Like masuk yang menunggu. Like baru akan muncul di sini."
         )
     total_pages = max(1, (total + INCOMING_LIKES_PAGE_SIZE - 1) // INCOMING_LIKES_PAGE_SIZE)
     return (
@@ -182,9 +179,7 @@ async def send_incoming_like_profile(
     note = incoming.note or ""
     caption = profile_caption(info, heading="<b>Profil Like Masuk</b>")
     if note:
-        caption += (
-            f"\n\n<b>Catatan dari pengirim:</b>\n{escape(note, quote=False)}"
-        )
+        caption += f"\n\n<b>Catatan dari pengirim:</b>\n{escape(note, quote=False)}"
     await state.set_state(MenuStates.like_profile)
     await state.set_data({"like_id": like_id, "page": page})
     await send_profile_photo(
@@ -219,11 +214,7 @@ async def _like_incoming(
     if result.match_created and result.match_id is not None:
         await notify_match(bot, app.matching_service, result.match_id)
         return "match", "💗 Kamu saling Love!"
-    if (
-        result.new_like
-        and result.like_id is not None
-        and result.receiver_telegram_id is not None
-    ):
+    if result.new_like and result.like_id is not None and result.receiver_telegram_id is not None:
         await notify_incoming_like(bot, result.receiver_telegram_id, result.like_id)
     if result.already_liked:
         return "already_liked", "Kamu sudah menyukai profil ini."
@@ -373,9 +364,7 @@ async def handle_like_profile_back(
     app: AppServices,
 ) -> None:
     page = _page_from_data(await state.get_data())
-    await send_incoming_likes_list(
-        message.bot, message.chat.id, user, app, page=page, state=state
-    )
+    await send_incoming_likes_list(message.bot, message.chat.id, user, app, page=page, state=state)
 
 
 @router.message(MenuStates.like_profile, F.text.in_({LIKE_PROFILE_HOME_LABEL, MAIN_MENU_LABEL}))
@@ -416,9 +405,7 @@ async def handle_like_profile_love_text(
         await _answer_message_error(message, exc)
         return
     await message.answer(text)
-    await send_incoming_likes_list(
-        message.bot, message.chat.id, user, app, page=page, state=state
-    )
+    await send_incoming_likes_list(message.bot, message.chat.id, user, app, page=page, state=state)
 
 
 @router.message(MenuStates.like_profile, F.text == LIKE_PROFILE_PASS_LABEL)
@@ -443,14 +430,10 @@ async def handle_like_profile_pass_text(
         await _answer_message_error(message, exc)
         return
     if status == "passed":
-        await message.answer(
-            "Profil di-Pass. Like ini tidak akan muncul lagi di Likes You."
-        )
+        await message.answer("Profil di-Pass. Like ini tidak akan muncul lagi di Likes You.")
     else:
         await message.answer(text)
-    await send_incoming_likes_list(
-        message.bot, message.chat.id, user, app, page=page, state=state
-    )
+    await send_incoming_likes_list(message.bot, message.chat.id, user, app, page=page, state=state)
 
 
 @router.callback_query(F.data.startswith("likes:view:"))

@@ -31,3 +31,8 @@ class AdminUserStates(StatesGroup):
 
 class AdminActivityStates(StatesGroup):
     list = State()
+
+
+class AdminShutdownStates(StatesGroup):
+    menu = State()
+    confirm = State()

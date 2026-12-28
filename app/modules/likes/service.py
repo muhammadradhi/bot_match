@@ -79,13 +79,9 @@ class LikesService:
         if user.account_status != AccountStatus.ACTIVE:
             raise AccountInactive("Akun sedang tidak aktif.")
         if normalize_telegram_username(user.telegram_username) is None:
-            raise UsernameRequired(
-                "Username Telegram wajib diatur sebelum melanjutkan."
-            )
+            raise UsernameRequired("Username Telegram wajib diatur sebelum melanjutkan.")
         if not await VerificationRepository(session).is_approved(user_id):
-            raise VerificationRequired(
-                "Akun kamu belum terverifikasi Campus Outfit."
-            )
+            raise VerificationRequired("Akun kamu belum terverifikasi Campus Outfit.")
         profile = await ProfileRepository(session).get_by_user_id(user_id)
         if profile is None:
             raise ProfileIncomplete("Profil belum lengkap.")
@@ -100,9 +96,7 @@ class LikesService:
         if not cleaned:
             raise ValidationError("Pesan Love + Note tidak boleh kosong.")
         if len(cleaned) > LOVE_NOTE_MAX_LENGTH:
-            raise ValidationError(
-                f"Pesan Love + Note maksimal {LOVE_NOTE_MAX_LENGTH} karakter."
-            )
+            raise ValidationError(f"Pesan Love + Note maksimal {LOVE_NOTE_MAX_LENGTH} karakter.")
         return cleaned
 
     async def like_user(
@@ -194,8 +188,7 @@ class LikesService:
                     await session.flush()
                     reciprocal = await likes_repo.get_like(receiver_id, sender_id)
                     reciprocal_fresh = (
-                        reciprocal is not None
-                        and reciprocal.created_at > match.updated_at
+                        reciprocal is not None and reciprocal.created_at > match.updated_at
                     )
                     if reciprocal_fresh:
                         match.status = MatchStatus.ACTIVE.value
@@ -334,9 +327,7 @@ class LikesService:
         self, user_id: int, *, limit: int, offset: int
     ) -> tuple[list[IncomingLikeView], int]:
         async with self._session_factory() as session:
-            await self._validate_active_participant(
-                session, user_id, require_discoverable=False
-            )
+            await self._validate_active_participant(session, user_id, require_discoverable=False)
             repo = LikesRepository(session)
             rows = await repo.list_incoming_likes(user_id, limit=limit, offset=offset)
             total = await repo.count_incoming_likes(user_id)
@@ -350,16 +341,10 @@ class LikesService:
                 for row in rows
             ], total
 
-    async def get_incoming_like(
-        self, user_id: int, like_id: int
-    ) -> IncomingLikeView | None:
+    async def get_incoming_like(self, user_id: int, like_id: int) -> IncomingLikeView | None:
         async with self._session_factory() as session:
-            await self._validate_active_participant(
-                session, user_id, require_discoverable=False
-            )
-            row = await LikesRepository(session).get_pending_incoming_like(
-                user_id, like_id
-            )
+            await self._validate_active_participant(session, user_id, require_discoverable=False)
+            row = await LikesRepository(session).get_pending_incoming_like(user_id, like_id)
             if row is None:
                 return None
             return IncomingLikeView(
@@ -387,9 +372,7 @@ class LikesService:
                     raise UserBlocked("Interaksi tidak dapat dilakukan.")
                 existing_like = await likes_repo.get_like(sender_id, receiver_id)
                 if existing_like is not None:
-                    match = await MatchingRepository(session).get_between(
-                        sender_id, receiver_id
-                    )
+                    match = await MatchingRepository(session).get_between(sender_id, receiver_id)
                     like_is_stale = (
                         match is not None
                         and match.status == MatchStatus.UNMATCHED.value

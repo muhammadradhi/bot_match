@@ -10,6 +10,7 @@ from app.integrations.storage.base import PrivateStorage
 from app.integrations.storage.factory import build_private_storage
 from app.modules.administration.service import AdministrationService
 from app.modules.authentication.service import AuthenticationService
+from app.modules.broadcast.service import BroadcastService
 from app.modules.discovery.service import DiscoveryService
 from app.modules.likes.service import LikesService
 from app.modules.matching.service import MatchingService
@@ -31,6 +32,7 @@ class AppServices:
     matching_service: MatchingService
     moderation_service: ModerationService
     admin_service: AdministrationService
+    broadcast_service: BroadcastService
 
 
 def build_services(
@@ -41,9 +43,7 @@ def build_services(
     db = database or Database(settings.database_url)
     session_factory = db.session_factory
     private_storage = storage or build_private_storage(settings)
-    verification_service = VerificationService(
-        session_factory, settings, private_storage
-    )
+    verification_service = VerificationService(session_factory, settings, private_storage)
     return AppServices(
         settings=settings,
         database=db,
@@ -55,7 +55,6 @@ def build_services(
         likes_service=LikesService(session_factory, settings),
         matching_service=MatchingService(session_factory),
         moderation_service=ModerationService(session_factory, settings),
-        admin_service=AdministrationService(
-            session_factory, settings, verification_service
-        ),
+        admin_service=AdministrationService(session_factory, settings, verification_service),
+        broadcast_service=BroadcastService(session_factory),
     )

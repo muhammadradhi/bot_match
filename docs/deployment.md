@@ -111,17 +111,32 @@ Bot menjalankan migrasi otomatis saat start. Untuk menjalankan manual:
 docker compose --env-file .env -f deployment/docker-compose.yml run --rm bot alembic upgrade head
 ```
 
-Jangan mengubah schema production secara manual. Perubahan schema harus melalui file migrasi Alembic dan diuji terlebih dahulu. Migrasi Phase 1 sebelumnya membuat tabel `ktm_verifications` dan menghapus `email_verifications`; `c1d2e3f4a5b6_campus_outfit_verification.py` membuat `campus_outfit_verifications` dan menghapus `ktm_verifications` tanpa backfill, sehingga semua akun lama wajib verifikasi Campus Outfit baru. Migrasi Phase 2 `e5f6a7b8c9d0_admin_audit_logs.py` menambahkan tabel `admin_audit_logs` untuk riwayat keputusan dan moderasi admin. Migrasi `f6a7b8c9d0e1_love_note_contact_reveal.py` menambahkan `likes.note` dengan batas 200 karakter dan menghapus kolom consent kontak dari `matches`.
+Jangan mengubah schema production secara manual. Perubahan schema harus melalui file migrasi Alembic dan diuji terlebih dahulu. Migrasi Phase 1 sebelumnya membuat tabel `ktm_verifications` dan menghapus `email_verifications`; `c1d2e3f4a5b6_campus_outfit_verification.py` membuat `campus_outfit_verifications` dan menghapus `ktm_verifications` tanpa backfill, sehingga semua akun lama wajib verifikasi Campus Outfit baru. Migrasi Phase 2 `e5f6a7b8c9d0_admin_audit_logs.py` menambahkan tabel `admin_audit_logs` untuk riwayat keputusan dan moderasi admin. Migrasi `f6a7b8c9d0e1_love_note_contact_reveal.py` menambahkan `likes.note` dengan batas 200 karakter dan menghapus kolom consent kontak dari `matches`. Migrasi `a1b2c3d4e5f6_shutdown_announcement_broadcast.py` membuat tabel `shutdown_announcements` dan `broadcast_delivery_status` untuk pengumuman shutdown dan pemulihan otomatis; downgrade menghapus kedua tabel tersebut.
 
 ## Review Campus Outfit dan Operasi Admin Bot
 
-Admin membuka chat pribadi dengan `@TMADMN_bot`, mengirim `/start` atau `/login`, lalu memasukkan password admin sebagai pesan teks. Bot meminta password dengan ReplyKeyboard `Batal Login` dan menghapus pesan password setelah verifikasi; password diverifikasi sebagai Argon2id terhadap `ADMIN_BOT_PASSWORD_HASH`, sesi berlaku sesuai `ADMIN_BOT_SESSION_TTL_MINUTES`, dan percobaan gagal dibatasi `ADMIN_BOT_MAX_LOGIN_ATTEMPTS` dengan lockout `ADMIN_BOT_LOCKOUT_MINUTES`. Setelah login, `/menu` atau `/admin` menampilkan menu ReplyKeyboard deskriptif: `Verifikasi`, `Laporan`, `Cari User`, `Dashboard`, `Aktivitas`, `Logout`.
+Admin membuka chat pribadi dengan `@TMADMN_bot`, mengirim `/start` atau `/login`, lalu memasukkan password admin sebagai pesan teks. Bot meminta password dengan ReplyKeyboard `Batal Login` dan menghapus pesan password setelah verifikasi; password diverifikasi sebagai Argon2id terhadap `ADMIN_BOT_PASSWORD_HASH`, sesi berlaku sesuai `ADMIN_BOT_SESSION_TTL_MINUTES`, dan percobaan gagal dibatasi `ADMIN_BOT_MAX_LOGIN_ATTEMPTS` dengan lockout `ADMIN_BOT_LOCKOUT_MINUTES`. Setelah login, `/menu` atau `/admin` menampilkan menu ReplyKeyboard deskriptif: `Verifikasi`, `Laporan`, `Cari User`, `Dashboard`, `Pengumuman Shutdown`, `Aktivitas`, `Logout`.
 
 Pilih **Verifikasi** untuk membuka antrean `PENDING_REVIEW` bernomor dengan paging; admin membuka detail beserta foto evidence, lalu memilih **Setujui** atau **Tolak** dengan alasan melalui ReplyKeyboard. Keputusan memakai `AdministrationService`/`VerificationService`: status di-commit dengan row lock sebelum evidence dihapus, `storage_key` dikosongkan setelah penghapusan berhasil, dan kegagalan hapus dipertahankan untuk retry. Pengguna menerima notifikasi melalui token Public Bot; kegagalan notifikasi tidak membatalkan keputusan. Pengajuan yang melewati `CAMPUS_OUTFIT_PENDING_TTL_HOURS` otomatis ditolak dan evidence dihapus.
 
 Setelah pengajuan baru berhasil di-commit, proses Public Bot mengirim notifikasi ke tiap admin melalui token Admin Bot jika `ADMIN_BOT_TOKEN` tersedia. Admin harus sudah memulai chat pribadi dengan `@TMADMN_bot` agar notifikasi dapat dikirim. Notifikasi berisi ID pengajuan, Telegram ID, waktu, dan tombol ReplyKeyboard `Tinjau Pengajuan #{id}` / `Verifikasi`, tanpa foto, `storage_key`, atau `file_id`; kegagalan satu pengiriman dicatat dan tidak memengaruhi pengajuan atau admin lain.
 
-Menu Admin Bot lainnya: **Dashboard** (statistik), **Laporan** (filter terbuka/ditindak/ditolak, detail, suspend/ban/tolak), **Cari User** (cari via Telegram ID/nama profil, detail, suspend/ban/restore), dan **Aktivitas** (riwayat `admin_audit_logs`). Semua akses dibatasi ke chat pribadi `ADMIN_TELEGRAM_IDS` dan sesi login yang masih berlaku, dengan pengecekan ulang di service. Aksi yang sudah tersimpan tidak boleh dianggap gagal hanya karena notifikasi Telegram gagal. `/logout` atau tombol `Logout` (alias lama `Logout Admin`) mengakhiri sesi admin saat ini tanpa memengaruhi sesi admin lain; restart proses Admin Bot juga menghapus semua sesi di memori sehingga admin perlu login ulang.
+Menu Admin Bot lainnya: **Dashboard** (statistik), **Laporan** (filter terbuka/ditindak/ditolak, detail, suspend/ban/tolak), **Cari User** (cari via Telegram ID/nama profil, detail, suspend/ban/restore), **Pengumuman Shutdown** (broadcast pengumuman maintenance/offline dan pemulihan otomatis), dan **Aktivitas** (riwayat `admin_audit_logs`). Semua akses dibatasi ke chat pribadi `ADMIN_TELEGRAM_IDS` dan sesi login yang masih berlaku, dengan pengecekan ulang di service. Aksi yang sudah tersimpan tidak boleh dianggap gagal hanya karena notifikasi Telegram gagal. `/logout` atau tombol `Logout` (alias lama `Logout Admin`) mengakhiri sesi admin saat ini tanpa memengaruhi sesi admin lain; restart proses Admin Bot juga menghapus semua sesi di memori sehingga admin perlu login ulang.
+
+## Pengumuman Shutdown dan Pemulihan Otomatis
+
+Fitur ini tidak memerlukan environment variable tambahan. Alurnya:
+
+1. Login ke Admin Bot `@TMADMN_bot`, tekan `Pengumuman Shutdown`.
+2. Pilih `Maintenance` atau `Offline Mode`.
+3. Periksa pratinjau pesan, lalu tekan `Ya, Kirim Pengumuman` untuk mengirim atau `Batal` untuk membatalkan tanpa mengirim apa pun. Teks atau pilihan lain yang tidak dikenal ditolak dan state tetap menunggu pilihan valid.
+4. Pengumuman awal dikirim ke seluruh pengguna terdaftar berdasarkan `users.telegram_id` (unik, terurut) melalui token Public Bot; ID bot sendiri dilewati. Status pengiriman tiap penerima (`sent`/`failed`, alasan error, waktu) disimpan di `broadcast_delivery_status` per `announcement_id` dan `delivery_type`. Error satu penerima tidak menghentikan pengiriman ke penerima lain.
+5. Admin menerima laporan total target, berhasil, dan gagal. Pengumuman **tidak** mematikan server; operator tetap menghentikan layanan secara manual setelah laporan diterima.
+6. Setelah pengumuman awal selesai, status pemulihan menjadi `pending`. Saat Public Bot atau Admin Bot dijalankan kembali, sebelum polling dimulai proses startup menjalankan expiry/cleanup Campus Outfit lalu `broadcast_service.recover_pending_startups()`; pengumuman pemulihan dikirim otomatis ke seluruh pengguna terdaftar saat itu. Tidak ada scheduler atau aksi manual tambahan untuk memicu recovery.
+7. Advisory lock PostgreSQL dan `FOR UPDATE SKIP LOCKED` mencegah Public Bot dan Admin Bot memproses recovery yang sama secara bersamaan. Bila proses terputus saat recovery, status `in_progress` diambil alih saat startup berikutnya dan penerima yang sudah tercatat `sent` untuk tipe `recovery` dilewati. Laporan recovery memakai hitungan kumulatif.
+8. Kegagalan recovery dibungkus try/except dan dicatat tanpa menghentikan bot untuk polling.
+
+Batasan Telegram: pengiriman bersifat at-least-once. Jika proses crash setelah Telegram menerima pesan tetapi sebelum status `sent` ter-commit, penerima tersebut dapat menerima pesan yang sama lagi saat resume. Jangan menjalankan beberapa replika proses dengan token bot yang sama.
 
 ## Operasional
 
@@ -153,11 +168,13 @@ Migrasi dijalankan lagi sebelum bot start; migrasi Alembic yang sudah diterapkan
 
 ### Menghentikan layanan
 
+Untuk penghentian terjadwal, kirim pengumuman `Maintenance` atau `Offline Mode` melalui menu **Pengumuman Shutdown** di Admin Bot, tunggu laporan pengiriman, lalu hentikan layanan secara manual:
+
 ```bash
 docker compose --env-file .env -f deployment/docker-compose.yml down
 ```
 
-Jangan gunakan `down -v` kecuali benar-benar ingin menghapus volume data PostgreSQL dan evidence Campus Outfit.
+Saat layanan dinyalakan kembali, pengumuman pemulihan dikirim otomatis sebelum polling. Jangan gunakan `down -v` kecuali benar-benar ingin menghapus volume data PostgreSQL dan evidence Campus Outfit.
 
 ## Backup
 

@@ -41,13 +41,17 @@ async def test_unmatch_allows_rediscovery_both_directions(
 
     async with database.session_factory() as session:
         retained_likes = (
-            await session.execute(
-                select(Like).where(
-                    Like.sender_id.in_([alice.id, bob.id]),
-                    Like.receiver_id.in_([alice.id, bob.id]),
+            (
+                await session.execute(
+                    select(Like).where(
+                        Like.sender_id.in_([alice.id, bob.id]),
+                        Like.receiver_id.in_([alice.id, bob.id]),
+                    )
                 )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         match = await session.get(Match, match_id)
         blocks = (await session.execute(select(Block))).scalars().all()
         passes = (await session.execute(select(Pass))).scalars().all()
@@ -80,14 +84,10 @@ async def test_fresh_like_after_unmatch_notifies_and_appears_in_likes_you(
         match = await session.get(Match, match_id)
         alice_like = (
             await session.execute(
-                select(Like).where(
-                    Like.sender_id == alice.id, Like.receiver_id == bob.id
-                )
+                select(Like).where(Like.sender_id == alice.id, Like.receiver_id == bob.id)
             )
         ).scalar_one()
-        like_count = (
-            await session.execute(select(func.count(Like.id)))
-        ).scalar_one()
+        like_count = (await session.execute(select(func.count(Like.id)))).scalar_one()
     assert match is not None and match.status == "unmatched"
     assert alice_like.id == relike.like_id
     assert alice_like.created_at > match.updated_at
@@ -117,9 +117,7 @@ async def test_fresh_like_after_unmatch_notifies_and_appears_in_likes_you(
     assert repeated.already_liked is True
     assert repeated.new_like is False
     assert await matching_service.list_matches(bob.id) == []
-    _, total_after_repeat = await likes_service.list_incoming_likes(
-        bob.id, limit=10, offset=0
-    )
+    _, total_after_repeat = await likes_service.list_incoming_likes(bob.id, limit=10, offset=0)
     assert total_after_repeat == 1
 
 
@@ -135,9 +133,7 @@ async def test_love_back_after_unmatch_creates_single_active_match_and_reveal(
 
     incoming = await likes_service.get_incoming_like(bob.id, relike.like_id)
     assert incoming is not None and incoming.sender_user_id == alice.id
-    rematch = await likes_service.like_user(
-        bob.id, alice.id, accept_incoming_like=True
-    )
+    rematch = await likes_service.like_user(bob.id, alice.id, accept_incoming_like=True)
     assert rematch.match_created is True
     assert rematch.match_id == match_id
     assert rematch.match_status == "active"
@@ -158,9 +154,7 @@ async def test_love_back_after_unmatch_creates_single_active_match_and_reveal(
     async with database.session_factory() as session:
         match_count = (await session.execute(select(func.count(Match.id)))).scalar_one()
         active_count = (
-            await session.execute(
-                select(func.count(Match.id)).where(Match.status == "active")
-            )
+            await session.execute(select(func.count(Match.id)).where(Match.status == "active"))
         ).scalar_one()
         like_count = (await session.execute(select(func.count(Like.id)))).scalar_one()
     assert match_count == 1
@@ -194,16 +188,12 @@ async def test_reverse_direction_fresh_like_and_love_back_after_unmatch(
     assert relike.receiver_telegram_id == alice.telegram_id
     assert relike.like_id is not None
 
-    incoming_views, total = await likes_service.list_incoming_likes(
-        alice.id, limit=10, offset=0
-    )
+    incoming_views, total = await likes_service.list_incoming_likes(alice.id, limit=10, offset=0)
     assert total == 1
     assert [view.sender_user_id for view in incoming_views] == [bob.id]
     assert await likes_service.get_incoming_like(alice.id, relike.like_id) is not None
 
-    rematch = await likes_service.like_user(
-        alice.id, bob.id, accept_incoming_like=True
-    )
+    rematch = await likes_service.like_user(alice.id, bob.id, accept_incoming_like=True)
     assert rematch.match_created is True
     assert rematch.match_id == match_id
     matches = await matching_service.list_matches(alice.id)
@@ -245,17 +235,11 @@ async def test_unmatch_preserves_preference_override_and_pass_semantics(
     discovery_service,
     moderation_service,
 ) -> None:
-    alice = await make_user(
-        9151, name="Alice", username="alice_pref", preference="dating"
-    )
-    bob = await make_user(
-        9152, name="Bob", username="bob_pref", preference="study_buddy"
-    )
+    alice = await make_user(9151, name="Alice", username="alice_pref", preference="dating")
+    bob = await make_user(9152, name="Bob", username="bob_pref", preference="study_buddy")
     await discovery_service.update_filters(alice.id, preferences=[])
     await likes_service.like_user(alice.id, bob.id)
-    matched = await likes_service.like_user(
-        bob.id, alice.id, accept_incoming_like=True
-    )
+    matched = await likes_service.like_user(bob.id, alice.id, accept_incoming_like=True)
     assert matched.match_created is True and matched.match_id is not None
 
     assert await matching_service.unmatch(alice.id, matched.match_id) is True
@@ -263,20 +247,14 @@ async def test_unmatch_preserves_preference_override_and_pass_semantics(
     assert relike.new_like is True and relike.like_id is not None
     assert await likes_service.get_incoming_like(bob.id, relike.like_id) is not None
 
-    rematch = await likes_service.like_user(
-        bob.id, alice.id, accept_incoming_like=True
-    )
+    rematch = await likes_service.like_user(bob.id, alice.id, accept_incoming_like=True)
     assert rematch.match_created is True
     assert rematch.match_id == matched.match_id
     assert rematch.match_status == "active"
 
     carol = await make_user(9153, name="Carol", username="carol_pass")
-    dave = await make_user(
-        9154, name="Dave", username="dave_pass", faculty="Fakultas B"
-    )
-    await discovery_service.update_filters(
-        carol.id, faculties=["Fakultas B"], preferences=[]
-    )
+    dave = await make_user(9154, name="Dave", username="dave_pass", faculty="Fakultas B")
+    await discovery_service.update_filters(carol.id, faculties=["Fakultas B"], preferences=[])
     carol_match = await _create_active_match(likes_service, carol, dave)
     assert await matching_service.unmatch(carol.id, carol_match) is True
     assert await likes_service.pass_user(carol.id, dave.id) is True
@@ -294,12 +272,8 @@ async def test_unmatch_isolation_between_pairs(
 ) -> None:
     alice = await make_user(9161, name="Alice", username="alice_iso")
     bob = await make_user(9162, name="Bob", username="bob_iso")
-    carol = await make_user(
-        9163, name="Carol", username="carol_iso", faculty="Fakultas B"
-    )
-    dave = await make_user(
-        9164, name="Dave", username="dave_iso", faculty="Fakultas B"
-    )
+    carol = await make_user(9163, name="Carol", username="carol_iso", faculty="Fakultas B")
+    dave = await make_user(9164, name="Dave", username="dave_iso", faculty="Fakultas B")
 
     ab_match = await _create_active_match(likes_service, alice, bob)
     cd_match = await _create_active_match(likes_service, carol, dave)
@@ -329,9 +303,7 @@ async def test_unmatch_isolation_between_pairs(
     carol_incoming, carol_total = await likes_service.list_incoming_likes(
         carol.id, limit=10, offset=0
     )
-    dave_incoming, dave_total = await likes_service.list_incoming_likes(
-        dave.id, limit=10, offset=0
-    )
+    dave_incoming, dave_total = await likes_service.list_incoming_likes(dave.id, limit=10, offset=0)
     assert carol_incoming == [] and carol_total == 0
     assert dave_incoming == [] and dave_total == 0
 
@@ -412,9 +384,7 @@ async def test_unmatched_match_does_not_unblock_unrelated_liked_candidate(
 ) -> None:
     alice = await make_user(9221, name="Alice", username="alice_pair")
     bob = await make_user(9222, name="Bob", username="bob_pair")
-    carol = await make_user(
-        9223, name="Carol", username="carol_pair", faculty="Fakultas B"
-    )
+    carol = await make_user(9223, name="Carol", username="carol_pair", faculty="Fakultas B")
     await discovery_service.update_filters(alice.id, faculties=["Fakultas B"])
     await likes_service.like_user(alice.id, carol.id)
     ab_match_id = await _create_active_match(likes_service, alice, bob)
@@ -451,13 +421,9 @@ async def test_repeated_unmatch_rematch_lifecycle_rediscovers_both_users(
         assert second_like.match_id == match_id
 
         async with database.session_factory() as session:
-            match_total = (
-                await session.execute(select(func.count(Match.id)))
-            ).scalar_one()
+            match_total = (await session.execute(select(func.count(Match.id)))).scalar_one()
             active_total = (
-                await session.execute(
-                    select(func.count(Match.id)).where(Match.status == "active")
-                )
+                await session.execute(select(func.count(Match.id)).where(Match.status == "active"))
             ).scalar_one()
         assert match_total == 1
         assert active_total == 1
@@ -480,17 +446,11 @@ async def test_repeated_unmatch_rematch_lifecycle_rediscovers_both_users(
 async def test_unmatch_respects_effective_preference_filters(
     make_user, likes_service, matching_service, discovery_service
 ) -> None:
-    alice = await make_user(
-        9241, name="Alice", username="alice_filter", preference="just_friend"
-    )
-    bob = await make_user(
-        9242, name="Bob", username="bob_filter", preference="study_buddy"
-    )
+    alice = await make_user(9241, name="Alice", username="alice_filter", preference="just_friend")
+    bob = await make_user(9242, name="Bob", username="bob_filter", preference="study_buddy")
     await discovery_service.update_filters(bob.id, preferences=[])
     assert (await likes_service.like_user(bob.id, alice.id)).new_like is True
-    matched = await likes_service.like_user(
-        alice.id, bob.id, accept_incoming_like=True
-    )
+    matched = await likes_service.like_user(alice.id, bob.id, accept_incoming_like=True)
     assert matched.match_created is True and matched.match_id is not None
 
     assert await matching_service.unmatch(alice.id, matched.match_id) is True

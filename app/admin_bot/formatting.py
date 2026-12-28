@@ -46,9 +46,7 @@ def verification_detail_text(detail: Any) -> str:
     if detail.decided_at is not None:
         lines.append(f"Waktu keputusan: {format_datetime(detail.decided_at)}")
     if detail.reviewed_by_admin_telegram_id is not None:
-        lines.append(
-            f"Ditinjau oleh admin: {detail.reviewed_by_admin_telegram_id}"
-        )
+        lines.append(f"Ditinjau oleh admin: {detail.reviewed_by_admin_telegram_id}")
     if detail.rejection_reason:
         lines.append(f"Alasan penolakan: {safe(detail.rejection_reason)}")
     lines.extend(

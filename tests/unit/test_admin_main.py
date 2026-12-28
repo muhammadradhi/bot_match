@@ -26,7 +26,22 @@ class FakeSession:
 
 class FakeBot:
     def __init__(self, events: list[str], name: str) -> None:
+        self.name = name
         self.session = FakeSession(events, name)
+
+
+class FakeBroadcastService:
+    def __init__(self, events: list[str], *, fail: bool = False) -> None:
+        self.events = events
+        self.fail = fail
+        self.bots: list[object] = []
+
+    async def recover_pending_startups(self, bot) -> list[object]:
+        self.events.append("recover")
+        self.bots.append(bot)
+        if self.fail:
+            raise RuntimeError("recovery failed")
+        return []
 
 
 class FakeDatabase:
@@ -71,12 +86,8 @@ def _settings(
         app_env="test",
         log_level="INFO",
         bot_token=FakeSecret("123456:PUBLIC"),
-        admin_bot_token=(
-            FakeSecret(admin_bot_token) if admin_bot_token is not None else None
-        ),
-        admin_bot_password_hash=(
-            FakeSecret(password_hash) if password_hash is not None else None
-        ),
+        admin_bot_token=(FakeSecret(admin_bot_token) if admin_bot_token is not None else None),
+        admin_bot_password_hash=(FakeSecret(password_hash) if password_hash is not None else None),
         admin_telegram_ids=admin_ids if admin_ids is not None else [999],
     )
 
@@ -123,8 +134,10 @@ async def test_admin_main_requires_admin_password_hash(monkeypatch) -> None:
 async def test_admin_main_starts_polling_and_closes_resources(monkeypatch) -> None:
     events: list[str] = []
     created_tokens: list[str] = []
+    broadcast = FakeBroadcastService(events)
     services = SimpleNamespace(
         verification_service=FakeVerificationService(events),
+        broadcast_service=broadcast,
         database=FakeDatabase(events),
     )
 
@@ -153,8 +166,51 @@ async def test_admin_main_starts_polling_and_closes_resources(monkeypatch) -> No
         "dispatcher",
         "expire",
         "cleanup",
+        "recover",
         "polling",
         "db_dispose",
         "admin_bot_close",
         "notifier_bot_close",
     ]
+    assert [bot.name for bot in broadcast.bots] == ["notifier_bot"]
+
+
+async def test_admin_main_recovery_failure_does_not_block_polling(monkeypatch) -> None:
+    events: list[str] = []
+    created_tokens: list[str] = []
+    broadcast = FakeBroadcastService(events, fail=True)
+    services = SimpleNamespace(
+        verification_service=FakeVerificationService(events),
+        broadcast_service=broadcast,
+        database=FakeDatabase(events),
+    )
+
+    def fake_create_bot(token: str):
+        created_tokens.append(token)
+        return FakeBot(events, "admin_bot" if len(created_tokens) == 1 else "notifier_bot")
+
+    monkeypatch.setattr(
+        admin_main,
+        "get_settings",
+        lambda: _settings(admin_bot_token="admin-token"),
+    )
+    monkeypatch.setattr(admin_main, "configure_logging", lambda level: None)
+    monkeypatch.setattr(admin_main, "build_services", lambda settings: services)
+    monkeypatch.setattr(admin_main, "create_bot", fake_create_bot)
+    monkeypatch.setattr(
+        admin_main,
+        "create_admin_dispatcher",
+        lambda app, notifier_bot: FakeDispatcher(events),
+    )
+
+    await admin_main.run()
+    assert events == [
+        "expire",
+        "cleanup",
+        "recover",
+        "polling",
+        "db_dispose",
+        "admin_bot_close",
+        "notifier_bot_close",
+    ]
+    assert [bot.name for bot in broadcast.bots] == ["notifier_bot"]

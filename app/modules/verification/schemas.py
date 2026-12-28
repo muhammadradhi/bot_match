@@ -57,7 +57,6 @@ def normalize_rejection_reason(value: str | None) -> str | None:
         return None
     if len(cleaned) > CAMPUS_OUTFIT_REJECTION_REASON_MAX_LENGTH:
         raise ValueError(
-            "Alasan penolakan maksimal "
-            f"{CAMPUS_OUTFIT_REJECTION_REASON_MAX_LENGTH} karakter."
+            f"Alasan penolakan maksimal {CAMPUS_OUTFIT_REJECTION_REASON_MAX_LENGTH} karakter."
         )
     return cleaned

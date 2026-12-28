@@ -79,9 +79,9 @@ def test_optional_admin_notifier_token_is_parsed() -> None:
 def test_admin_password_hash_and_auth_limits_validation() -> None:
     from argon2 import PasswordHasher
 
-    password_hash = PasswordHasher(
-        time_cost=1, memory_cost=8, parallelism=1
-    ).hash("test-password-123")
+    password_hash = PasswordHasher(time_cost=1, memory_cost=8, parallelism=1).hash(
+        "test-password-123"
+    )
     settings = Settings(
         **_base_kwargs(),
         admin_bot_password_hash=password_hash,

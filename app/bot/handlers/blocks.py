@@ -60,9 +60,7 @@ def _target_and_page(callback: CallbackQuery, prefix: str) -> tuple[int, int] | 
     return target_id, page
 
 
-async def _load_page(
-    user_id: int, page: int, app: AppServices
-) -> tuple[list, int, int]:
+async def _load_page(user_id: int, page: int, app: AppServices) -> tuple[list, int, int]:
     views, total = await app.moderation_service.list_blocked_users(
         user_id,
         limit=BLOCK_LIST_PAGE_SIZE,
@@ -84,10 +82,7 @@ async def _load_page(
 def _list_text(views: list, *, page: int, total: int) -> str:
     total_pages = max(1, (total + BLOCK_LIST_PAGE_SIZE - 1) // BLOCK_LIST_PAGE_SIZE)
     if not views:
-        return (
-            "<b>Daftar Blokir</b>\n\n"
-            "Belum ada pengguna yang kamu blokir."
-        )
+        return "<b>Daftar Blokir</b>\n\nBelum ada pengguna yang kamu blokir."
     lines = [
         "<b>Daftar Blokir</b>",
         "",
@@ -104,8 +99,7 @@ def _list_text(views: list, *, page: int, total: int) -> str:
     lines.extend(
         [
             "",
-            "Membuka blokir tidak mengembalikan match, kontak, atau pesan dari "
-            "match sebelumnya.",
+            "Membuka blokir tidak mengembalikan match, kontak, atau pesan dari match sebelumnya.",
         ]
     )
     return "\n".join(lines)
@@ -297,9 +291,7 @@ async def handle_unblock_confirm_text(
         return
     if view is None:
         await message.answer("Pengguna tidak ada dalam daftar blokir kamu.")
-        await send_block_list(
-            message.bot, message.chat.id, user, app, page=page, state=state
-        )
+        await send_block_list(message.bot, message.chat.id, user, app, page=page, state=state)
         return
     try:
         removed = await app.moderation_service.unblock_user(user.id, target_id)
@@ -308,18 +300,14 @@ async def handle_unblock_confirm_text(
         return
     if not removed:
         await message.answer("Pengguna sudah tidak ada dalam daftar blokir.")
-        await send_block_list(
-            message.bot, message.chat.id, user, app, page=page, state=state
-        )
+        await send_block_list(message.bot, message.chat.id, user, app, page=page, state=state)
         return
     name = escape(view.profile.name, quote=False)
     await message.answer(
         f"Blokir terhadap <b>{name}</b> telah dibuka.\n\n"
         "Match lama, kontak, dan pesan dari match sebelumnya tidak dikembalikan."
     )
-    await send_block_list(
-        message.bot, message.chat.id, user, app, page=page, state=state
-    )
+    await send_block_list(message.bot, message.chat.id, user, app, page=page, state=state)
 
 
 @router.message(MenuStates.unblock_confirm, F.text == WIZARD_CANCEL_LABEL)
@@ -358,9 +346,7 @@ async def handle_block_list_menu(
 ) -> None:
     await state.clear()
     await callback.answer()
-    await send_block_list(
-        callback.bot, callback.from_user.id, user, app, state=state
-    )
+    await send_block_list(callback.bot, callback.from_user.id, user, app, state=state)
 
 
 @router.message(MenuStates.blocks, F.text == MAIN_MENU_LABEL)
@@ -370,9 +356,7 @@ async def handle_blocks_main_menu(
     user: User,
     app: AppServices,
 ) -> None:
-    await send_main_menu(
-        message.bot, message.chat.id, app, user, state=state
-    )
+    await send_main_menu(message.bot, message.chat.id, app, user, state=state)
 
 
 @router.message(MenuStates.blocks, F.text.regexp(r"^\d+$"))
@@ -421,9 +405,7 @@ async def handle_blocks_next_page(
     page = data.get("page", 0)
     if not isinstance(page, int) or page < 0:
         page = 0
-    await send_block_list(
-        message.bot, message.chat.id, user, app, page=page + 1, state=state
-    )
+    await send_block_list(message.bot, message.chat.id, user, app, page=page + 1, state=state)
 
 
 @router.message(MenuStates.blocks, F.text == "Sebelumnya")
@@ -468,9 +450,7 @@ async def handle_block_detail_back_to_list(
     page = data.get("page", 0)
     if not isinstance(page, int) or page < 0:
         page = 0
-    await send_block_list(
-        message.bot, message.chat.id, user, app, page=page, state=state
-    )
+    await send_block_list(message.bot, message.chat.id, user, app, page=page, state=state)
 
 
 @router.message(MenuStates.block_detail, F.text == "Kembali")
@@ -507,9 +487,7 @@ async def handle_block_list_page(
         return
     await state.clear()
     await callback.answer()
-    await send_block_list(
-        callback.bot, callback.from_user.id, user, app, page=page, state=state
-    )
+    await send_block_list(callback.bot, callback.from_user.id, user, app, page=page, state=state)
 
 
 @router.callback_query(F.data.startswith("blocks:view:"))
@@ -530,9 +508,7 @@ async def handle_blocked_user_view(
         await callback.answer(str(exc), show_alert=True)
         return
     if view is None:
-        await callback.answer(
-            "Pengguna tidak ada dalam daftar blokir kamu.", show_alert=True
-        )
+        await callback.answer("Pengguna tidak ada dalam daftar blokir kamu.", show_alert=True)
         return
     await callback.answer()
     await send_blocked_user_detail(
@@ -564,9 +540,7 @@ async def handle_unblock_ask(
         await callback.answer(str(exc), show_alert=True)
         return
     if view is None:
-        await callback.answer(
-            "Pengguna tidak ada dalam daftar blokir kamu.", show_alert=True
-        )
+        await callback.answer("Pengguna tidak ada dalam daftar blokir kamu.", show_alert=True)
         return
     await callback.answer()
     await send_unblock_confirmation(
@@ -598,9 +572,7 @@ async def handle_unblock(
         await callback.answer(str(exc), show_alert=True)
         return
     if view is None:
-        await callback.answer(
-            "Pengguna tidak ada dalam daftar blokir kamu.", show_alert=True
-        )
+        await callback.answer("Pengguna tidak ada dalam daftar blokir kamu.", show_alert=True)
         return
     try:
         removed = await app.moderation_service.unblock_user(user.id, target_id)
@@ -608,9 +580,7 @@ async def handle_unblock(
         await callback.answer(str(exc), show_alert=True)
         return
     if not removed:
-        await callback.answer(
-            "Pengguna sudah tidak ada dalam daftar blokir.", show_alert=True
-        )
+        await callback.answer("Pengguna sudah tidak ada dalam daftar blokir.", show_alert=True)
         await send_block_list(
             callback.bot,
             callback.from_user.id,

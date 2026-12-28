@@ -81,8 +81,7 @@ def _user_results_text(users: list[AdminUserSummary], query: str) -> str:
     else:
         for user in users:
             lines.append(
-                f"• {safe(user.name or 'Tanpa nama')} — "
-                f"Telegram ID <code>{user.telegram_id}</code>"
+                f"• {safe(user.name or 'Tanpa nama')} — Telegram ID <code>{user.telegram_id}</code>"
             )
             lines.append(
                 f"  Akun: {safe(account_status_label(user.account_status))} • "
@@ -103,15 +102,11 @@ def _user_detail_text(detail: AdminUserDetail) -> str:
         f"Terdaftar: {format_datetime(detail.created_at)}",
     ]
     if detail.verification_submitted_at is not None:
-        lines.append(
-            f"Diajukan: {format_datetime(detail.verification_submitted_at)}"
-        )
+        lines.append(f"Diajukan: {format_datetime(detail.verification_submitted_at)}")
     if detail.verification_decided_at is not None:
         lines.append(f"Ditinjau: {format_datetime(detail.verification_decided_at)}")
     if detail.verification_rejection_reason:
-        lines.append(
-            f"Alasan penolakan: {safe(detail.verification_rejection_reason)}"
-        )
+        lines.append(f"Alasan penolakan: {safe(detail.verification_rejection_reason)}")
 
     lines.append("")
     if profile is None:
@@ -124,8 +119,7 @@ def _user_detail_text(detail: AdminUserDetail) -> str:
                 f"Angkatan: {profile.academic_year}",
                 f"Fakultas: {safe(profile.faculty)}",
                 f"Preferensi: {safe(preference_label(profile.preference))}",
-                "Deskripsi: "
-                + (safe(profile.description) if profile.description else "-"),
+                "Deskripsi: " + (safe(profile.description) if profile.description else "-"),
             ]
         )
 
@@ -144,9 +138,7 @@ def _user_detail_text(detail: AdminUserDetail) -> str:
     return "\n".join(lines)
 
 
-def _user_detail_keyboard(
-    detail: AdminUserDetail, admin_telegram_id: int
-):
+def _user_detail_keyboard(detail: AdminUserDetail, admin_telegram_id: int):
     return user_detail_keyboard(
         detail.telegram_id,
         account_status=detail.account_status,
@@ -154,24 +146,19 @@ def _user_detail_keyboard(
     )
 
 
-async def _send_users_menu(
-    bot: Bot, chat_id: int, state: FSMContext | None = None
-) -> None:
+async def _send_users_menu(bot: Bot, chat_id: int, state: FSMContext | None = None) -> None:
     if state is not None:
         await state.set_state(AdminUserStates.menu)
         await state.set_data({})
     await send_screen(
         bot,
         chat_id,
-        "<b>Manajemen Pengguna</b>\n\n"
-        "Gunakan pencarian berdasarkan Telegram ID atau nama profil.",
+        "<b>Manajemen Pengguna</b>\n\nGunakan pencarian berdasarkan Telegram ID atau nama profil.",
         user_menu_keyboard(),
     )
 
 
-async def send_users_menu_screen(
-    bot: Bot, chat_id: int, state: FSMContext | None = None
-) -> None:
+async def send_users_menu_screen(bot: Bot, chat_id: int, state: FSMContext | None = None) -> None:
     await _send_users_menu(bot, chat_id, state)
 
 
@@ -217,9 +204,7 @@ async def _send_user_detail(
     target_id: int,
 ) -> str | None:
     try:
-        detail = await app.admin_service.get_user_detail(
-            admin_telegram_id, target_id
-        )
+        detail = await app.admin_service.get_user_detail(admin_telegram_id, target_id)
     except TelMatchError as exc:
         return str(exc)
     await state.set_state(AdminUserStates.detail)
@@ -243,9 +228,7 @@ async def _send_user_confirm(
     action: str,
 ) -> str | None:
     try:
-        detail = await app.admin_service.get_user_detail(
-            admin_telegram_id, target_id
-        )
+        detail = await app.admin_service.get_user_detail(admin_telegram_id, target_id)
     except TelMatchError as exc:
         return str(exc)
     await state.set_state(AdminUserStates.confirm)
@@ -290,25 +273,17 @@ async def _execute_user_action(
 ) -> str | None:
     try:
         if action == "suspend":
-            result = await app.admin_service.suspend_user(
-                admin_telegram_id, target_id
-            )
+            result = await app.admin_service.suspend_user(admin_telegram_id, target_id)
         elif action == "ban":
-            result = await app.admin_service.ban_user(
-                admin_telegram_id, target_id
-            )
+            result = await app.admin_service.ban_user(admin_telegram_id, target_id)
         else:
-            result = await app.admin_service.restore_user(
-                admin_telegram_id, target_id
-            )
+            result = await app.admin_service.restore_user(admin_telegram_id, target_id)
     except TelMatchError as exc:
         return str(exc)
 
     notification = _status_notification(action)
     if notification is not None:
-        await send_user_notification(
-            notifier_bot, result.telegram_id, notification
-        )
+        await send_user_notification(notifier_bot, result.telegram_id, notification)
     error = await _send_user_detail(
         bot,
         chat_id,
@@ -481,24 +456,19 @@ async def handle_user_search_query(
         return
     if not query or len(query) > _SEARCH_MAX_LENGTH:
         await message.answer(
-            "Kata kunci wajib diisi dan maksimal "
-            f"{_SEARCH_MAX_LENGTH} karakter.",
+            f"Kata kunci wajib diisi dan maksimal {_SEARCH_MAX_LENGTH} karakter.",
             reply_markup=cancel_keyboard("adm:usr:menu"),
         )
         return
     try:
-        users = await app.admin_service.search_users(
-            admin_telegram_id, query, limit=10
-        )
+        users = await app.admin_service.search_users(admin_telegram_id, query, limit=10)
     except TelMatchError as exc:
         await message.answer(
             escape(str(exc), quote=False),
             reply_markup=cancel_keyboard("adm:usr:menu"),
         )
         return
-    await _send_user_results(
-        message.bot, message.chat.id, state, users, query
-    )
+    await _send_user_results(message.bot, message.chat.id, state, users, query)
 
 
 @router.message(AdminUserStates.results, F.text.regexp(r"^\d+$"))
@@ -515,9 +485,7 @@ async def handle_user_result_number(
     except ValueError:
         return
     if not isinstance(ids, list) or not 1 <= number <= len(ids):
-        await message.answer(
-            "Pilihan tidak dikenal. Pilih nomor pengguna yang tersedia."
-        )
+        await message.answer("Pilihan tidak dikenal. Pilih nomor pengguna yang tersedia.")
         return
     target_id = ids[number - 1]
     if not isinstance(target_id, int):
@@ -554,9 +522,7 @@ async def handle_user_detail_action(
     target_id = data.get("telegram_id")
     if not isinstance(target_id, int):
         await _set_main(state)
-        await message.answer(
-            "Sesi pengguna sudah berakhir.", reply_markup=admin_reply_keyboard()
-        )
+        await message.answer("Sesi pengguna sudah berakhir.", reply_markup=admin_reply_keyboard())
         return
     action = _ACTION_BY_LABEL[(message.text or "").strip()]
     error = await _send_user_confirm(
@@ -594,9 +560,7 @@ async def handle_user_confirm_text(
     target_id = data.get("telegram_id")
     if action not in _ACTION_LABELS or not isinstance(target_id, int):
         await _set_main(state)
-        await message.answer(
-            "Sesi pengguna sudah berakhir.", reply_markup=admin_reply_keyboard()
-        )
+        await message.answer("Sesi pengguna sudah berakhir.", reply_markup=admin_reply_keyboard())
         return
     if label == WIZARD_CANCEL_LABEL:
         error = await _send_user_detail(

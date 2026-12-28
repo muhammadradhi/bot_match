@@ -200,9 +200,7 @@ async def continue_wizard(bot: Bot, chat_id: int, state: FSMContext, app: AppSer
     await show_preview(bot, chat_id, state, app)
 
 
-async def send_onboarding_photo_prompt(
-    bot: Bot, chat_id: int, app: AppServices
-) -> None:
+async def send_onboarding_photo_prompt(bot: Bot, chat_id: int, app: AppServices) -> None:
     await bot.send_message(
         chat_id=chat_id,
         text=(
@@ -240,10 +238,7 @@ async def send_profile_view(
         info,
         caption=profile_caption(
             info,
-            heading=(
-                "<b>Profil Kamu</b>\n\n"
-                "1. Edit Profil\n2. Cari Profil\n3. Menu Utama"
-            ),
+            heading=("<b>Profil Kamu</b>\n\n1. Edit Profil\n2. Cari Profil\n3. Menu Utama"),
         ),
         reply_markup=profile_keyboard(),
     )

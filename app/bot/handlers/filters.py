@@ -138,9 +138,7 @@ async def send_filters_summary(
         view = await app.discovery_service.get_filters(user.id)
     except TelMatchError as exc:
         await state.clear()
-        await bot.send_message(
-            chat_id, str(exc), reply_markup=next_actions_keyboard()
-        )
+        await bot.send_message(chat_id, str(exc), reply_markup=next_actions_keyboard())
         return False
     await state.set_state(MenuStates.filters)
     await state.set_data({})
@@ -211,9 +209,7 @@ async def handle_filters_main_menu(
     user: User,
     app: AppServices,
 ) -> None:
-    await send_main_menu(
-        message.bot, message.chat.id, app, user, state=state
-    )
+    await send_main_menu(message.bot, message.chat.id, app, user, state=state)
 
 
 @router.message(MenuStates.filters, F.text == FILTER_BACK_LABEL)
@@ -228,9 +224,7 @@ async def handle_filters_back_label(
         "Kembali ke filter pencarian.",
         reply_markup=remove_keyboard(),
     )
-    await send_filters_summary(
-        message.bot, message.chat.id, user, app, state=state
-    )
+    await send_filters_summary(message.bot, message.chat.id, user, app, state=state)
 
 
 @router.message(MenuStates.filters, F.text == "Mulai Cari")
@@ -259,9 +253,7 @@ async def handle_filters_reset_label(
         "Filter pencarian direset ke default.",
         reply_markup=remove_keyboard(),
     )
-    await send_filters_summary(
-        message.bot, message.chat.id, user, app, state=state
-    )
+    await send_filters_summary(message.bot, message.chat.id, user, app, state=state)
 
 
 @router.message(MenuStates.filters, F.text == "1")
@@ -419,9 +411,7 @@ async def handle_filter_reset(
         "Filter pencarian direset ke default.",
         reply_markup=remove_keyboard(),
     )
-    await send_filters_summary(
-        callback.bot, callback.from_user.id, user, app, state=state
-    )
+    await send_filters_summary(callback.bot, callback.from_user.id, user, app, state=state)
 
 
 async def _close_filter_selection(
@@ -434,9 +424,7 @@ async def _close_filter_selection(
 ) -> None:
     await state.clear()
     await message.answer(notice, reply_markup=remove_keyboard())
-    await send_filters_summary(
-        message.bot, message.chat.id, user, app, state=state
-    )
+    await send_filters_summary(message.bot, message.chat.id, user, app, state=state)
 
 
 async def _handle_filter_text(
@@ -536,9 +524,7 @@ async def handle_filter_preference(
 
 
 @router.message(StateFilter(DiscoveryFilterStates))
-async def handle_filter_invalid(
-    message: Message, state: FSMContext, app: AppServices
-) -> None:
+async def handle_filter_invalid(message: Message, state: FSMContext, app: AppServices) -> None:
     category = _STATE_CATEGORY.get(await state.get_state())
     if category is None:
         await state.clear()

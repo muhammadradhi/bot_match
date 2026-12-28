@@ -53,10 +53,7 @@ async def handle_unmatched_message(
         # onboarding prompt. Resume the wizard from the actual message.
         if message.photo:
             largest = message.photo[-1]
-            if (
-                largest.file_size is not None
-                and largest.file_size > MAX_PHOTO_BYTES
-            ):
+            if largest.file_size is not None and largest.file_size > MAX_PHOTO_BYTES:
                 await state.set_state(ProfileWizardStates.waiting_photo)
                 await state.set_data({"current_step": "photo"})
                 await message.answer("Ukuran foto maksimal 5 MB.")

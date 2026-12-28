@@ -182,9 +182,7 @@ async def test_campus_outfit_approval_profile_wizard_optional_description_and_pr
     assert any("Menu Utama" in m.text for m in harness.messages)
 
 
-async def test_wizard_preview_uses_single_reply_keyboard(
-    harness: BotHarness, make_user
-) -> None:
+async def test_wizard_preview_uses_single_reply_keyboard(harness: BotHarness, make_user) -> None:
     wizard = await make_user(
         9901,
         name="Wizard",
@@ -201,9 +199,7 @@ async def test_wizard_preview_uses_single_reply_keyboard(
     assert "Cek kembali profil kamu sebelum disimpan." in (preview.caption or "")
     assert _inline_buttons(preview) == []
     assert _reply_labels(preview) == ["Simpan Profil", "Ubah Data", "Batal"]
-    assert not any(
-        "Ringkasan pilihan profil" in (m.text or "") for m in harness.messages
-    )
+    assert not any("Ringkasan pilihan profil" in (m.text or "") for m in harness.messages)
 
     harness.clear()
     await harness.send_message(wizard.telegram_id, "Ubah Data")
@@ -280,9 +276,7 @@ async def test_rejected_campus_outfit_shows_reason_and_allows_resubmission(
     assert len(list(harness.services.storage._root.iterdir())) == 1
 
 
-async def test_unverified_user_cannot_bypass_profile_wizard(
-    harness: BotHarness, database
-) -> None:
+async def test_unverified_user_cannot_bypass_profile_wizard(harness: BotHarness, database) -> None:
     from aiogram.fsm.storage.base import StorageKey
 
     from app.bot.states.registration import ProfileWizardStates
@@ -310,10 +304,7 @@ async def test_unverified_user_cannot_bypass_profile_wizard(
     )
     harness.clear()
     await harness.click(chat_id, "wz:confirm")
-    assert any(
-        "belum terverifikasi" in (answer.text or "")
-        for answer in harness.callback_answers
-    )
+    assert any("belum terverifikasi" in (answer.text or "") for answer in harness.callback_answers)
     assert await harness.services.profile_service.get_profile(user.id) is None
     _assert_no_internal_error(harness)
 
@@ -407,9 +398,7 @@ async def test_profile_edit_flow_settings_toggle_and_reply_keyboards(
 async def test_discovery_filters_menu_reply_keyboard_and_reset(
     harness: BotHarness, make_user
 ) -> None:
-    alice = await make_user(
-        520, name="Alice", preference="dating", photo_file_id="photo-alice"
-    )
+    alice = await make_user(520, name="Alice", preference="dating", photo_file_id="photo-alice")
     bob = await make_user(
         521,
         name="Bob",
@@ -497,10 +486,7 @@ async def test_discovery_filters_menu_reply_keyboard_and_reset(
     harness.clear()
     await harness.send_message(alice.telegram_id, "Mulai Cari")
     assert harness.photos and harness.photos[-1].photo == "photo-bob"
-    assert not any(
-        "Memuat" in (message.text or "")
-        for message in harness.messages
-    )
+    assert not any("Memuat" in (message.text or "") for message in harness.messages)
 
     harness.clear()
     await harness.click(alice.telegram_id, "menu:discover")
@@ -508,15 +494,9 @@ async def test_discovery_filters_menu_reply_keyboard_and_reset(
     _assert_no_internal_error(harness)
 
 
-async def test_discovery_love_match_reveal_and_unmatch(
-    harness: BotHarness, make_user
-) -> None:
-    alice = await make_user(
-        601, name="Alice", photo_file_id="photo-alice", username="alice_user"
-    )
-    bob = await make_user(
-        602, name="Bob", photo_file_id="photo-bob", username="bob_user"
-    )
+async def test_discovery_love_match_reveal_and_unmatch(harness: BotHarness, make_user) -> None:
+    alice = await make_user(601, name="Alice", photo_file_id="photo-alice", username="alice_user")
+    bob = await make_user(602, name="Bob", photo_file_id="photo-bob", username="bob_user")
     harness.usernames[alice.telegram_id] = "alice_user"
     harness.usernames[bob.telegram_id] = "bob_user"
     harness.clear()
@@ -528,10 +508,7 @@ async def test_discovery_love_match_reveal_and_unmatch(
     assert "Bob" in (candidate_photo.caption or "")
     assert _inline_buttons(candidate_photo) == []
     assert _reply_labels(candidate_photo) == ["💗", "👎", "💌", "⋯", "🏠"]
-    assert not any(
-        "Gunakan tombol navigasi di bawah" in (m.text or "")
-        for m in harness.messages
-    )
+    assert not any("Gunakan tombol navigasi di bawah" in (m.text or "") for m in harness.messages)
     _assert_no_internal_error(harness)
 
     harness.clear()
@@ -544,9 +521,7 @@ async def test_discovery_love_match_reveal_and_unmatch(
     matches = await harness.services.matching_service.list_matches(alice.id)
     assert len(matches) == 1
     match_id = matches[0].match_id
-    notification_photos = [
-        p for p in harness.photos if "It's a Match!" in (p.caption or "")
-    ]
+    notification_photos = [p for p in harness.photos if "It's a Match!" in (p.caption or "")]
     assert {int(p.chat_id) for p in notification_photos} == {
         alice.telegram_id,
         bob.telegram_id,
@@ -554,20 +529,17 @@ async def test_discovery_love_match_reveal_and_unmatch(
     by_chat = {int(p.chat_id): p for p in notification_photos}
     assert "Username Telegram: @bob_user" in (by_chat[alice.telegram_id].caption or "")
     assert "Username Telegram: @alice_user" in (by_chat[bob.telegram_id].caption or "")
-    assert [
-        button.url
-        for button in _inline_buttons(by_chat[alice.telegram_id])
-        if button.url
-    ] == ["https://t.me/bob_user"]
-    assert [
-        button.url for button in _inline_buttons(by_chat[bob.telegram_id]) if button.url
-    ] == ["https://t.me/alice_user"]
+    assert [button.url for button in _inline_buttons(by_chat[alice.telegram_id]) if button.url] == [
+        "https://t.me/bob_user"
+    ]
+    assert [button.url for button in _inline_buttons(by_chat[bob.telegram_id]) if button.url] == [
+        "https://t.me/alice_user"
+    ]
     for telegram_id in (alice.telegram_id, bob.telegram_id):
         followups = [
             message
             for message in harness.messages
-            if int(message.chat_id) == telegram_id
-            and "Lihat Match" in (message.text or "")
+            if int(message.chat_id) == telegram_id and "Lihat Match" in (message.text or "")
         ]
         assert len(followups) == 1
         assert "Pilih Lihat Match" in (followups[0].text or "")
@@ -613,9 +585,9 @@ async def test_discovery_love_match_reveal_and_unmatch(
         for message in harness.messages
         if "Buka chat dengan pasanganmu?" in (message.text or "")
     )
-    assert [
-        button.url for button in _inline_buttons(chat_prompt) if button.url
-    ] == ["https://t.me/bob_user"]
+    assert [button.url for button in _inline_buttons(chat_prompt) if button.url] == [
+        "https://t.me/bob_user"
+    ]
     decline = next(
         button
         for button in _inline_buttons(chat_prompt)
@@ -628,9 +600,7 @@ async def test_discovery_love_match_reveal_and_unmatch(
     await harness.click(alice.telegram_id, decline.callback_data or "")
     _assert_no_internal_error(harness)
     assert len(await harness.services.matching_service.list_matches(alice.id)) == 1
-    assert any(
-        "Profil Match" in (photo.caption or "") for photo in harness.photos
-    )
+    assert any("Profil Match" in (photo.caption or "") for photo in harness.photos)
 
     harness.clear()
     await harness.send_message(alice.telegram_id, "💔 Unmatch")
@@ -646,9 +616,7 @@ async def test_discovery_love_match_reveal_and_unmatch(
     await harness.send_message(alice.telegram_id, "Ya, Unmatch")
     _assert_no_internal_error(harness)
     assert await harness.services.matching_service.list_matches(alice.id) == []
-    unmatched = await harness.services.matching_service.get_match_detail(
-        alice.id, match_id
-    )
+    unmatched = await harness.services.matching_service.get_match_detail(alice.id, match_id)
     assert unmatched.status == "unmatched"
     assert unmatched.chat_url is None
     assert unmatched.contact_available is False
@@ -682,9 +650,7 @@ async def test_love_note_preview_confirm_edit_cancel_and_delivery(
     harness.clear()
     await harness.click(alice.telegram_id, f"disc:lovenote:{bob.id}")
     await harness.send_message(alice.telegram_id, "Halo Bob, salam kenal!")
-    preview = next(
-        m for m in harness.messages if "Pratinjau Love + Note" in (m.text or "")
-    )
+    preview = next(m for m in harness.messages if "Pratinjau Love + Note" in (m.text or ""))
     assert "Bob" in (preview.text or "")
     assert "Halo Bob, salam kenal!" in (preview.text or "")
     await harness.click(alice.telegram_id, f"ln:send:{bob.id}")
@@ -701,16 +667,10 @@ async def test_love_note_preview_confirm_edit_cancel_and_delivery(
 
     harness.clear()
     await harness.click(bob.telegram_id, f"disc:like:{alice.id}")
-    notifications = [
-        photo for photo in harness.photos if "It's a Match!" in (photo.caption or "")
-    ]
+    notifications = [photo for photo in harness.photos if "It's a Match!" in (photo.caption or "")]
     by_chat = {int(photo.chat_id): photo for photo in notifications}
-    assert "💌 Pesan untukmu: Halo Bob, salam kenal!" in (
-        by_chat[bob.telegram_id].caption or ""
-    )
-    assert "Halo Bob, salam kenal!" not in (
-        by_chat[alice.telegram_id].caption or ""
-    )
+    assert "💌 Pesan untukmu: Halo Bob, salam kenal!" in (by_chat[bob.telegram_id].caption or "")
+    assert "Halo Bob, salam kenal!" not in (by_chat[alice.telegram_id].caption or "")
     matches = await harness.services.matching_service.list_matches(bob.id)
     assert len(matches) == 1
     assert matches[0].incoming_note == "Halo Bob, salam kenal!"
@@ -843,9 +803,7 @@ async def test_public_bot_has_no_admin_commands_or_callbacks(
     alice = await harness.services.auth_service.get_user_by_id(alice.id)
     assert alice is not None
     await harness.services.auth_service.get_or_create_user(admin_id)
-    report_id = await moderation_service.report_user(
-        alice.id, bob.id, "spam", "spam"
-    )
+    report_id = await moderation_service.report_user(alice.id, bob.id, "spam", "spam")
     harness.clear()
 
     for command in ("/admin", "/reports", f"/restore {bob.telegram_id}"):
@@ -869,9 +827,7 @@ async def test_public_bot_has_no_admin_commands_or_callbacks(
     bob_after = await harness.services.auth_service.get_user_by_id(bob.id)
     assert bob_after is not None and bob_after.account_status == "active"
     async with database.session_factory() as session:
-        report = (
-            await session.execute(select(Report).where(Report.id == report_id))
-        ).scalar_one()
+        report = (await session.execute(select(Report).where(Report.id == report_id))).scalar_one()
         assert report.status == "open"
     _assert_no_internal_error(harness)
 
@@ -1003,9 +959,7 @@ async def test_account_deletion_choices_create_fresh_or_postpone(
     harness.clear()
     await harness.click(chat_create, "settings:delete_confirm")
     harness.clear()
-    await harness.send_message(
-        chat_create, "Buat Akun Baru", username="Create_Fresh"
-    )
+    await harness.send_message(chat_create, "Buat Akun Baru", username="Create_Fresh")
     _assert_no_internal_error(harness)
     created = await harness.services.auth_service.get_user_by_telegram_id(chat_create)
     assert created is not None and created.id != old_create.id
@@ -1014,7 +968,6 @@ async def test_account_deletion_choices_create_fresh_or_postpone(
     assert await harness.services.profile_service.get_profile(created.id) is None
     assert "Campus Outfit" in harness.messages[-1].text
     assert "OTP" not in _all_sent_text(harness)
-
 
 
 async def test_post_delete_later_tolerates_surrounding_whitespace(
@@ -1059,12 +1012,16 @@ async def test_campus_outfit_submission_notifies_admin_via_admin_bot(
         assert observed_user_id is not None
         async with harness.services.database.session_factory() as session:
             rows = (
-                await session.execute(
-                    select(CampusOutfitVerification).where(
-                        CampusOutfitVerification.user_id == observed_user_id
+                (
+                    await session.execute(
+                        select(CampusOutfitVerification).where(
+                            CampusOutfitVerification.user_id == observed_user_id
+                        )
                     )
                 )
-            ).scalars().all()
+                .scalars()
+                .all()
+            )
             observed_notifier_statuses.append([(row.id, row.status) for row in rows])
         return await original_send(*args, **kwargs)
 
@@ -1178,15 +1135,9 @@ async def test_username_is_synced_from_telegram_profile(harness: BotHarness) -> 
     assert user is not None and user.telegram_username == "changed_two"
 
 
-async def test_active_match_detail_uses_latest_username(
-    harness: BotHarness, make_user
-) -> None:
-    alice = await make_user(
-        511, name="Alice", photo_file_id="photo-alice", username="alice_user"
-    )
-    bob = await make_user(
-        512, name="Bob", photo_file_id="photo-bob", username="bob_old"
-    )
+async def test_active_match_detail_uses_latest_username(harness: BotHarness, make_user) -> None:
+    alice = await make_user(511, name="Alice", photo_file_id="photo-alice", username="alice_user")
+    bob = await make_user(512, name="Bob", photo_file_id="photo-bob", username="bob_old")
     harness.usernames[alice.telegram_id] = "alice_user"
     harness.usernames[bob.telegram_id] = "bob_old"
 
@@ -1210,9 +1161,9 @@ async def test_active_match_detail_uses_latest_username(
         for message in harness.messages
         if "Buka chat dengan pasanganmu?" in (message.text or "")
     )
-    assert [
-        button.url for button in _inline_buttons(first_prompt) if button.url
-    ] == ["https://t.me/bob_old"]
+    assert [button.url for button in _inline_buttons(first_prompt) if button.url] == [
+        "https://t.me/bob_old"
+    ]
 
     await harness.send_message(bob.telegram_id, "/start", username="Bob_Renamed")
     user = await harness.services.auth_service.get_user_by_telegram_id(bob.telegram_id)
@@ -1233,9 +1184,9 @@ async def test_active_match_detail_uses_latest_username(
         for message in harness.messages
         if "Buka chat dengan pasanganmu?" in (message.text or "")
     )
-    assert [
-        button.url for button in _inline_buttons(latest_prompt) if button.url
-    ] == ["https://t.me/bob_renamed"]
+    assert [button.url for button in _inline_buttons(latest_prompt) if button.url] == [
+        "https://t.me/bob_renamed"
+    ]
     assert "bob_old" not in (latest_prompt.text or "")
 
 
@@ -1252,12 +1203,8 @@ async def test_menu_home_returns_to_main_menu(harness: BotHarness, make_user) ->
 async def test_menu_home_after_match_shows_main_menu_not_photo_onboarding(
     harness: BotHarness, make_user
 ) -> None:
-    alice = await make_user(
-        671, name="Alice", photo_file_id="photo-alice", username="alice_user"
-    )
-    bob = await make_user(
-        672, name="Bob", photo_file_id="photo-bob", username="bob_user"
-    )
+    alice = await make_user(671, name="Alice", photo_file_id="photo-alice", username="alice_user")
+    bob = await make_user(672, name="Bob", photo_file_id="photo-bob", username="bob_user")
     harness.usernames[alice.telegram_id] = "alice_user"
     harness.usernames[bob.telegram_id] = "bob_user"
 
@@ -1274,9 +1221,7 @@ async def test_menu_home_after_match_shows_main_menu_not_photo_onboarding(
         await harness.click(user.telegram_id, "menu:home")
         _assert_no_internal_error(harness)
         assert any("Menu Utama" in message.text for message in harness.messages)
-        assert not any(
-            "Kirim foto profil" in message.text for message in harness.messages
-        )
+        assert not any("Kirim foto profil" in message.text for message in harness.messages)
 
 
 async def test_incomplete_profile_menu_home_still_starts_photo_onboarding(
@@ -1349,9 +1294,7 @@ async def test_block_list_pagination_detail_unblock_and_refresh(
         "Kembali",
         "Menu Utama",
     ]
-    page_two, _ = await moderation_service.list_blocked_users(
-        alice.id, limit=1, offset=5
-    )
+    page_two, _ = await moderation_service.list_blocked_users(alice.id, limit=1, offset=5)
     target_id = page_two[0].user_id
 
     harness.clear()
@@ -1390,9 +1333,7 @@ async def test_block_list_pagination_detail_unblock_and_refresh(
     assert "Total: 5" in harness.messages[-1].text
     assert _inline_buttons(harness.messages[-1]) == []
     assert await moderation_service.get_blocked_user(alice.id, target_id) is None
-    remaining, total = await moderation_service.list_blocked_users(
-        alice.id, limit=10, offset=0
-    )
+    remaining, total = await moderation_service.list_blocked_users(alice.id, limit=10, offset=0)
     assert total == 5
     assert target_id not in {item.user_id for item in remaining}
     _assert_no_internal_error(harness)
@@ -1422,9 +1363,7 @@ async def test_block_list_callback_manipulation_is_rejected(
 
     harness.clear()
     await harness.click(alice.telegram_id, f"blocks:unblock:{carol.id}:0")
-    carol_list, _ = await moderation_service.list_blocked_users(
-        carol.id, limit=10, offset=0
-    )
+    carol_list, _ = await moderation_service.list_blocked_users(carol.id, limit=10, offset=0)
     assert {item.user_id for item in carol_list} == {alice.id}
 
     harness.clear()
@@ -1452,9 +1391,7 @@ async def test_love_note_validation_duplicate_callback_and_incoming_note(
     await harness.send_message(alice.telegram_id, "x" * 201)
     assert any("maksimal 200 karakter" in m.text for m in harness.messages)
     async with database.session_factory() as session:
-        assert (
-            await session.execute(select(func.count(Like.id)))
-        ).scalar_one() == 0
+        assert (await session.execute(select(func.count(Like.id)))).scalar_one() == 0
 
     await harness.send_message(alice.telegram_id, "x" * 200)
     assert any("Pratinjau Love + Note" in m.text for m in harness.messages)
@@ -1462,9 +1399,7 @@ async def test_love_note_validation_duplicate_callback_and_incoming_note(
     async with database.session_factory() as session:
         stored = (
             await session.execute(
-                select(Like).where(
-                    Like.sender_id == alice.id, Like.receiver_id == bob.id
-                )
+                select(Like).where(Like.sender_id == alice.id, Like.receiver_id == bob.id)
             )
         ).scalar_one()
     assert stored.note == "x" * 200
@@ -1474,8 +1409,7 @@ async def test_love_note_validation_duplicate_callback_and_incoming_note(
     harness.clear()
     await harness.click(alice.telegram_id, f"ln:send:{bob.id}")
     assert any(
-        "Sesi Love + Note tidak valid" in (answer.text or "")
-        for answer in harness.callback_answers
+        "Sesi Love + Note tidak valid" in (answer.text or "") for answer in harness.callback_answers
     )
     async with database.session_factory() as session:
         like_count = (
@@ -1558,17 +1492,11 @@ async def test_username_gate_blocks_features_and_resumes(harness: BotHarness) ->
         harness.clear()
         await harness.click(chat_id, data, username="")
         _assert_no_internal_error(harness)
-        assert any(
-            "Username Telegram Dibutuhkan" in (m.text or "")
-            for m in harness.messages
-        ), data
+        assert any("Username Telegram Dibutuhkan" in (m.text or "") for m in harness.messages), data
 
     harness.clear()
     await harness.send_message(chat_id, "Cek Username Lagi", username="")
-    assert any(
-        "Username Telegram Dibutuhkan" in (m.text or "")
-        for m in harness.messages
-    )
+    assert any("Username Telegram Dibutuhkan" in (m.text or "") for m in harness.messages)
 
     harness.clear()
     await harness.send_message(chat_id, "Cek Username Lagi", username="Now_Set")
@@ -1581,21 +1509,15 @@ async def test_username_gate_blocks_features_and_resumes(harness: BotHarness) ->
 async def test_incoming_like_notification_view_nope_and_love(
     harness: BotHarness, make_user
 ) -> None:
-    alice = await make_user(
-        811, name="Alice", photo_file_id="photo-alice", username="alice_user"
-    )
-    bob = await make_user(
-        812, name="Bob", photo_file_id="photo-bob", username="bob_user"
-    )
+    alice = await make_user(811, name="Alice", photo_file_id="photo-alice", username="alice_user")
+    bob = await make_user(812, name="Bob", photo_file_id="photo-bob", username="bob_user")
     harness.usernames[alice.telegram_id] = "alice_user"
     harness.usernames[bob.telegram_id] = "bob_user"
 
     harness.clear()
     await harness.click(alice.telegram_id, f"disc:like:{bob.id}")
     _assert_no_internal_error(harness)
-    bob_prompts = [
-        m for m in harness.messages if int(m.chat_id) == bob.telegram_id
-    ]
+    bob_prompts = [m for m in harness.messages if int(m.chat_id) == bob.telegram_id]
     assert len(bob_prompts) == 1
     prompt = bob_prompts[0]
     assert prompt.text == "Ada yang Like kamu nih! 💗\n\nMau lihat siapa orangnya?"
@@ -1603,10 +1525,8 @@ async def test_incoming_like_notification_view_nope_and_love(
     assert "alice_user" not in (prompt.text or "")
     assert _inline_buttons(prompt) == []
     assert _reply_labels(prompt) == ["💗 Mau lihat", "🙈 Ngga dulu"]
-    incoming_views, incoming_total = (
-        await harness.services.likes_service.list_incoming_likes(
-            bob.id, limit=1, offset=0
-        )
+    incoming_views, incoming_total = await harness.services.likes_service.list_incoming_likes(
+        bob.id, limit=1, offset=0
     )
     assert incoming_total == 1
     like_id = incoming_views[0].like_id
@@ -1627,27 +1547,20 @@ async def test_incoming_like_notification_view_nope_and_love(
     assert harness.photos[0].reply_markup is None
     profile_keyboard = harness.messages[-1].reply_markup
     assert profile_keyboard is not None
-    assert [
-        [button.text for button in row] for row in profile_keyboard.keyboard
-    ] == [
+    assert [[button.text for button in row] for row in profile_keyboard.keyboard] == [
         ["💗 Love", "👎 Pass"],
         ["↩️ Kembali ke Daftar"],
         ["🏠 Menu Utama"],
     ]
-    assert await harness.services.likes_service.get_incoming_like(
-        bob.id, like_id
-    ) is not None
+    assert await harness.services.likes_service.get_incoming_like(bob.id, like_id) is not None
 
     harness.clear()
     await harness.send_message(bob.telegram_id, "🙈 Ngga dulu")
     _assert_no_internal_error(harness)
     assert any(
-        "Kamu bisa melihat Like masuk kapan saja" in (m.text or "")
-        for m in harness.messages
+        "Kamu bisa melihat Like masuk kapan saja" in (m.text or "") for m in harness.messages
     )
-    assert await harness.services.likes_service.get_incoming_like(
-        bob.id, like_id
-    ) is not None
+    assert await harness.services.likes_service.get_incoming_like(bob.id, like_id) is not None
     assert await harness.services.matching_service.list_matches(bob.id) == []
     from sqlalchemy import func, select
 
@@ -1669,23 +1582,17 @@ async def test_incoming_like_notification_view_nope_and_love(
     _assert_no_internal_error(harness)
     likes_list = harness.messages[-1]
     assert "Likes You" in (likes_list.text or "")
-    assert "Pilih nomor Like untuk membuka profil pengirimnya." in (
-        likes_list.text or ""
-    )
+    assert "Pilih nomor Like untuk membuka profil pengirimnya." in (likes_list.text or "")
     assert _reply_labels(likes_list) == ["1", "Cari Profil", "Menu Utama"]
     assert _inline_buttons(likes_list) == []
-    assert await harness.services.likes_service.get_incoming_like(
-        bob.id, like_id
-    ) is not None
+    assert await harness.services.likes_service.get_incoming_like(bob.id, like_id) is not None
 
     harness.clear()
     await harness.send_message(bob.telegram_id, "1")
     _assert_no_internal_error(harness)
     assert len(harness.photos) == 1
     assert "Profil Like Masuk" in (harness.photos[0].caption or "")
-    assert await harness.services.likes_service.get_incoming_like(
-        bob.id, like_id
-    ) is not None
+    assert await harness.services.likes_service.get_incoming_like(bob.id, like_id) is not None
 
     harness.clear()
     await harness.send_message(bob.telegram_id, "💗 Love")
@@ -1693,17 +1600,11 @@ async def test_incoming_like_notification_view_nope_and_love(
     assert any("saling Love" in (m.text or "") for m in harness.messages)
     matches = await harness.services.matching_service.list_matches(bob.id)
     assert len(matches) == 1 and matches[0].status == "active"
-    assert await harness.services.likes_service.get_incoming_like(
-        bob.id, like_id
-    ) is None
-    assert await harness.services.likes_service.get_incoming_like(
-        bob.id, like_id
-    ) is None
+    assert await harness.services.likes_service.get_incoming_like(bob.id, like_id) is None
+    assert await harness.services.likes_service.get_incoming_like(bob.id, like_id) is None
 
 
-async def test_incoming_like_pass_and_stale_callbacks(
-    harness: BotHarness, make_user
-) -> None:
+async def test_incoming_like_pass_and_stale_callbacks(harness: BotHarness, make_user) -> None:
     alice = await make_user(821, name="Alice", username="alice_user")
     bob = await make_user(822, name="Bob", username="bob_user")
     harness.usernames[alice.telegram_id] = "alice_user"
@@ -1715,13 +1616,8 @@ async def test_incoming_like_pass_and_stale_callbacks(
     harness.clear()
     await harness.click(bob.telegram_id, f"likes:pass:{like_id}")
     _assert_no_internal_error(harness)
-    assert any(
-        "di-Pass" in (answer.text or "")
-        for answer in harness.callback_answers
-    )
-    assert await harness.services.likes_service.get_incoming_like(
-        bob.id, like_id
-    ) is None
+    assert any("di-Pass" in (answer.text or "") for answer in harness.callback_answers)
+    assert await harness.services.likes_service.get_incoming_like(bob.id, like_id) is None
     assert await harness.services.matching_service.list_matches(bob.id) == []
 
     for data in (
@@ -1733,10 +1629,9 @@ async def test_incoming_like_pass_and_stale_callbacks(
         harness.clear()
         await harness.click(bob.telegram_id, data)
         _assert_no_internal_error(harness)
-        assert any(
-            "tidak berlaku" in (answer.text or "")
-            for answer in harness.callback_answers
-        ), data
+        assert any("tidak berlaku" in (answer.text or "") for answer in harness.callback_answers), (
+            data
+        )
         assert harness.photos == []
         assert await harness.services.matching_service.list_matches(bob.id) == []
 
@@ -1769,9 +1664,7 @@ async def test_incoming_like_profile_contextual_keyboard_lifecycle(
     from aiogram.types import ReplyKeyboardMarkup
 
     assert isinstance(profile_markup, ReplyKeyboardMarkup)
-    assert [
-        [button.text for button in row] for row in profile_markup.keyboard
-    ] == [
+    assert [[button.text for button in row] for row in profile_markup.keyboard] == [
         ["💗 Love", "👎 Pass"],
         ["↩️ Kembali ke Daftar"],
         ["🏠 Menu Utama"],
@@ -1815,12 +1708,8 @@ async def test_incoming_like_profile_text_love_pass_and_repeated_press(
     receiver = await make_user(843, name="Receiver", username="receiver_u")
     love_sender = await make_user(844, name="Love Sender", username="love_u")
     pass_sender = await make_user(845, name="Pass Sender", username="pass_u")
-    love_like = await harness.services.likes_service.like_user(
-        love_sender.id, receiver.id
-    )
-    pass_like = await harness.services.likes_service.like_user(
-        pass_sender.id, receiver.id
-    )
+    love_like = await harness.services.likes_service.like_user(love_sender.id, receiver.id)
+    pass_like = await harness.services.likes_service.like_user(pass_sender.id, receiver.id)
     assert love_like.like_id is not None and pass_like.like_id is not None
 
     harness.clear()
@@ -1836,9 +1725,10 @@ async def test_incoming_like_profile_text_love_pass_and_repeated_press(
     ]
     matches = await harness.services.matching_service.list_matches(receiver.id)
     assert len(matches) == 1
-    assert await harness.services.likes_service.get_incoming_like(
-        receiver.id, love_like.like_id
-    ) is None
+    assert (
+        await harness.services.likes_service.get_incoming_like(receiver.id, love_like.like_id)
+        is None
+    )
 
     harness.clear()
     await harness.send_message(receiver.telegram_id, "💗 Love")
@@ -1853,9 +1743,10 @@ async def test_incoming_like_profile_text_love_pass_and_repeated_press(
     _assert_no_internal_error(harness)
     assert any("di-Pass" in (m.text or "") for m in harness.messages)
     assert _reply_labels(harness.messages[-1]) == ["Cari Profil", "Menu Utama"]
-    assert await harness.services.likes_service.get_incoming_like(
-        receiver.id, pass_like.like_id
-    ) is None
+    assert (
+        await harness.services.likes_service.get_incoming_like(receiver.id, pass_like.like_id)
+        is None
+    )
     assert await harness.services.matching_service.list_matches(receiver.id) == matches
 
     harness.clear()
@@ -1885,9 +1776,7 @@ async def test_likes_menu_pagination(harness: BotHarness, make_user) -> None:
     harness.clear()
     await harness.click(receiver.telegram_id, "menu:likes")
     _assert_no_internal_error(harness)
-    first = next(
-        m for m in harness.messages if "Halaman 1/2" in (m.text or "")
-    )
+    first = next(m for m in harness.messages if "Halaman 1/2" in (m.text or ""))
     assert _inline_buttons(first) == []
     assert _reply_labels(first) == [
         "1",
@@ -1903,9 +1792,7 @@ async def test_likes_menu_pagination(harness: BotHarness, make_user) -> None:
     harness.clear()
     await harness.send_message(receiver.telegram_id, "Lanjut ➡️")
     _assert_no_internal_error(harness)
-    second = next(
-        m for m in harness.messages if "Halaman 2/2" in (m.text or "")
-    )
+    second = next(m for m in harness.messages if "Halaman 2/2" in (m.text or ""))
     assert _inline_buttons(second) == []
     assert _reply_labels(second) == [
         "1",
@@ -1916,9 +1803,7 @@ async def test_likes_menu_pagination(harness: BotHarness, make_user) -> None:
 
     harness.clear()
     await harness.send_message(receiver.telegram_id, "⬅️ Kembali")
-    back_first = next(
-        m for m in harness.messages if "Halaman 1/2" in (m.text or "")
-    )
+    back_first = next(m for m in harness.messages if "Halaman 1/2" in (m.text or ""))
     assert _reply_labels(back_first)[:5] == ["1", "2", "3", "4", "5"]
 
 
@@ -1966,9 +1851,7 @@ async def test_likes_you_view_with_and_without_note_and_actions(
     note_like = await harness.services.likes_service.like_user(
         sender_with_note.id, receiver.id, note="Halo <i>Cantik</i>"
     )
-    plain_like = await harness.services.likes_service.like_user(
-        sender_without_note.id, receiver.id
-    )
+    plain_like = await harness.services.likes_service.like_user(sender_without_note.id, receiver.id)
     assert note_like.like_id is not None and plain_like.like_id is not None
 
     harness.clear()
@@ -2012,10 +1895,7 @@ async def test_navigation_callbacks_do_not_delete_previous_messages(
     await harness.click(alice.telegram_id, "menu:matches")
     await harness.click(alice.telegram_id, "menu:home")
     _assert_no_internal_error(harness)
-    assert not any(
-        isinstance(request, DeleteMessage)
-        for request in harness.session.requests
-    )
+    assert not any(isinstance(request, DeleteMessage) for request in harness.session.requests)
     assert any("Menu Utama" in m.text for m in harness.messages)
     assert harness.photos
 
@@ -2076,9 +1956,7 @@ async def test_likes_you_love_back_matches_for_all_preference_pairs(
     await harness.send_message(receiver.telegram_id, "💗 Love")
     _assert_no_internal_error(harness)
     assert any("saling Love" in (m.text or "") for m in harness.messages)
-    assert not any(
-        "Preferensi profil tidak sesuai" in (m.text or "") for m in harness.messages
-    )
+    assert not any("Preferensi profil tidak sesuai" in (m.text or "") for m in harness.messages)
 
     matches = await harness.services.matching_service.list_matches(receiver.id)
     assert len(matches) == 1
@@ -2089,18 +1967,13 @@ async def test_likes_you_love_back_matches_for_all_preference_pairs(
     async with harness.services.database.session_factory() as session:
         match_count = (await session.execute(select(func.count(Match.id)))).scalar_one()
     assert match_count == 1
-    assert (
-        await harness.services.likes_service.get_incoming_like(receiver.id, like_id)
-        is None
-    )
+    assert await harness.services.likes_service.get_incoming_like(receiver.id, like_id) is None
 
 
 async def test_likes_you_cross_preference_callback_love_is_idempotent(
     harness: BotHarness, make_user
 ) -> None:
-    sender = await make_user(
-        8621, name="Sender", username="sender_u", preference="dating"
-    )
+    sender = await make_user(8621, name="Sender", username="sender_u", preference="dating")
     receiver = await make_user(
         8622, name="Receiver", username="receiver_u", preference="just_friend"
     )
@@ -2118,8 +1991,5 @@ async def test_likes_you_cross_preference_callback_love_is_idempotent(
     harness.clear()
     await harness.click(receiver.telegram_id, f"likes:love:{sent.like_id}")
     _assert_no_internal_error(harness)
-    assert any(
-        "tidak berlaku" in (answer.text or "")
-        for answer in harness.callback_answers
-    )
+    assert any("tidak berlaku" in (answer.text or "") for answer in harness.callback_answers)
     assert await harness.services.matching_service.list_matches(receiver.id) == matches

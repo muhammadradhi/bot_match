@@ -65,27 +65,17 @@ async def dispatch_navigation_label(
     elif label == NAV_DISCOVER_LABEL:
         await send_next_candidate(message.bot, message.chat.id, user, app, state=state)
     elif label == NAV_FILTERS_LABEL:
-        await send_filters_summary(
-            message.bot, message.chat.id, user, app, state=state
-        )
+        await send_filters_summary(message.bot, message.chat.id, user, app, state=state)
     elif label == NAV_PROFILE_LABEL:
-        shown = await send_profile_view(
-            message.bot, message.chat.id, user.id, app, state=state
-        )
+        shown = await send_profile_view(message.bot, message.chat.id, user.id, app, state=state)
         if not shown:
             await start_wizard(message.bot, message.chat.id, state, app)
     elif label == NAV_MATCHES_LABEL:
-        await send_matches_list(
-            message.bot, message.chat.id, user, app, state=state
-        )
+        await send_matches_list(message.bot, message.chat.id, user, app, state=state)
     elif label == NAV_LIKES_LABEL:
-        await send_incoming_likes_list(
-            message.bot, message.chat.id, user, app, page=0, state=state
-        )
+        await send_incoming_likes_list(message.bot, message.chat.id, user, app, page=0, state=state)
     elif label == NAV_BLOCKS_LABEL:
-        await send_block_list(
-            message.bot, message.chat.id, user, app, state=state
-        )
+        await send_block_list(message.bot, message.chat.id, user, app, state=state)
     elif label == NAV_SETTINGS_LABEL:
         await show_settings(message.bot, message.chat.id, user, app, state=state)
 

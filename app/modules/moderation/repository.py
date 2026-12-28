@@ -94,9 +94,7 @@ class ModerationRepository:
         await self._session.flush()
         return report
 
-    async def get_report(
-        self, report_id: int, *, for_update: bool = False
-    ) -> Report | None:
+    async def get_report(self, report_id: int, *, for_update: bool = False) -> Report | None:
         if not for_update:
             return await self._session.get(Report, report_id)
         result = await self._session.execute(
@@ -146,15 +144,10 @@ class ModerationRepository:
             return None
         return (row[0], row[1], row[2], row[3], row[4])
 
-    async def list_reports_for_user(
-        self, user_id: int, limit: int = 10
-    ) -> list[Report]:
+    async def list_reports_for_user(self, user_id: int, limit: int = 10) -> list[Report]:
         result = await self._session.execute(
             select(Report)
-            .where(
-                (Report.reporter_id == user_id)
-                | (Report.reported_user_id == user_id)
-            )
+            .where((Report.reporter_id == user_id) | (Report.reported_user_id == user_id))
             .order_by(Report.created_at.desc(), Report.id.desc())
             .limit(limit)
         )

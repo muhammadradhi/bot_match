@@ -84,9 +84,7 @@ def test_match_notification_inline_is_url_only() -> None:
 
 
 def test_chat_open_inline_has_url_and_decline_callback_only() -> None:
-    markup = chat_open_keyboard(
-        42, chat_url="https://t.me/bob_user", other_username="bob_user"
-    )
+    markup = chat_open_keyboard(42, chat_url="https://t.me/bob_user", other_username="bob_user")
     assert isinstance(markup, InlineKeyboardMarkup)
     assert len(markup.inline_keyboard) == 2
     accept = markup.inline_keyboard[0][0]
@@ -98,9 +96,7 @@ def test_chat_open_inline_has_url_and_decline_callback_only() -> None:
     assert decline.url is None
     assert decline.callback_data == "match:chat_decline:42"
 
-    fallback = chat_open_keyboard(
-        7, chat_url="https://t.me/partner", other_username=None
-    )
+    fallback = chat_open_keyboard(7, chat_url="https://t.me/partner", other_username=None)
     assert fallback.inline_keyboard[0][0].text == "Buka chat dengan pasangan"
     assert fallback.inline_keyboard[1][0].text == "Bukan chat dengan pasangan ini"
     assert fallback.inline_keyboard[1][0].callback_data == "match:chat_decline:7"

@@ -35,15 +35,27 @@ async def test_discovery_does_not_filter_by_gender_by_default(make_user, discove
 async def test_explicit_faculty_year_and_gender_filters(make_user, discovery_service) -> None:
     viewer = await make_user(3012, preference="dating")
     bob = await make_user(
-        3013, name="Bob", gender="M", preference="dating", academic_year=2023,
+        3013,
+        name="Bob",
+        gender="M",
+        preference="dating",
+        academic_year=2023,
         faculty="Fakultas A",
     )
     carol = await make_user(
-        3014, name="Carol", gender="F", preference="dating", academic_year=2023,
+        3014,
+        name="Carol",
+        gender="F",
+        preference="dating",
+        academic_year=2023,
         faculty="Fakultas B",
     )
     dave = await make_user(
-        3015, name="Dave", gender="M", preference="dating", academic_year=2022,
+        3015,
+        name="Dave",
+        gender="M",
+        preference="dating",
+        academic_year=2022,
         faculty="Fakultas B",
     )
 
@@ -57,9 +69,7 @@ async def test_explicit_faculty_year_and_gender_filters(make_user, discovery_ser
     result = await discovery_service.get_next_candidate(viewer.id)
     assert result is not None and result.user_id == carol.id
 
-    view = await discovery_service.update_filters(
-        viewer.id, genders=[], academic_years=[2022]
-    )
+    view = await discovery_service.update_filters(viewer.id, genders=[], academic_years=[2022])
     assert view.genders == () and view.academic_years == (2022,)
     result = await discovery_service.get_next_candidate(viewer.id)
     assert result is not None and result.user_id == dave.id

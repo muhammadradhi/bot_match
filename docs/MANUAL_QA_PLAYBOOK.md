@@ -175,14 +175,14 @@ Gunakan Akun A dan Akun B yang saling eligible di discovery.
 
 ## H. Admin Bot
 
-Prasyarat: akun admin ada di `ADMIN_TELEGRAM_IDS`; password admin diketahui owner.
+Prasyarat: akun admin ada di `ADMIN_TELEGRAM_IDS`; password admin diketahui owner. Untuk pengujian **Pengumuman Shutdown**, gunakan environment test dengan bot dan database test; jangan menguji broadcast massal ke pengguna production.
 
 | ID | Langkah di Telegram | Expected Result | Actual Result | Status |
 |---|---|---|---|---|
 | A-01 | Dari chat pribadi `@TMADMN_bot`, kirim `/start` atau `/login` | Bot meminta password admin dengan ReplyKeyboard `Batal Login` (tanpa tombol inline). | | |
 | A-02 | Kirim password salah 1x | Ditolak; pesan password dihapus otomatis; diminta mencoba lagi. | | |
 | A-03 | Kirim password salah sampai batas percobaan | Setelah batas (default 5x) akun terkunci sementara (default 15 menit) dengan pesan jelas. | | |
-| A-04 | Tunggu/unlock atau gunakan sesi baru, kirim password benar | Login berhasil; pesan password dihapus otomatis; menu admin langsung muncul dengan ReplyKeyboard deskriptif `[Verifikasi][Laporan]` / `[Cari User][Dashboard]` / `[Aktivitas][Logout]` dan teks penjelasan tiap fitur (bukan instruksi angka 1–5). | | |
+| A-04 | Tunggu/unlock atau gunakan sesi baru, kirim password benar | Login berhasil; pesan password dihapus otomatis; menu admin langsung muncul dengan ReplyKeyboard deskriptif `[Verifikasi][Laporan]` / `[Cari User][Dashboard]` / `[Pengumuman Shutdown]` / `[Aktivitas][Logout]` dan teks penjelasan tiap fitur (bukan instruksi angka 1–5). | | |
 | A-05 | Tekan `Dashboard` (atau angka `1` kompatibilitas lama) | Statistik pengguna, verifikasi, laporan, suspend/ban tampil; hanya satu permukaan menu (tidak ada menu inline duplikat). | | |
 | A-06 | Tekan `Verifikasi` (atau angka `2` kompatibilitas lama) | Antrean pengajuan `PENDING_REVIEW` tampil dengan ReplyKeyboard nomor pengajuan, navigasi halaman, `Segarkan`, dan `Kembali ke Menu`. | | |
 | A-07 | Pilih nomor pengajuan lalu tekan ReplyKeyboard `Setujui` | Evidence terhapus setelah keputusan; pengguna menerima notifikasi; keyboard menu admin tetap konsisten. | | |
@@ -198,6 +198,13 @@ Prasyarat: akun admin ada di `ADMIN_TELEGRAM_IDS`; password admin diketahui owne
 | A-17 | Dari akun non-admin kirim `/start` ke `@TMADMN_bot` | Akses ditolak. | | |
 | A-18 | From Public Bot account, pastikan tidak ada command admin seperti `/admin`, `/login` admin | Public Bot tidak mengeksekusi fitur admin; fallback/bot biasa menangani. | | |
 | A-19 | Saat prompt alasan penolakan aktif, kirim teks `Dashboard` | Teks tetap diperlakukan sebagai alasan penolakan, bukan navigasi ke Dashboard. Saat prompt pencarian pengguna aktif, teks `Dashboard` diperlakukan sebagai kata kunci pencarian. | | |
+| A-20 | Tekan `Pengumuman Shutdown`, lalu kirim teks tidak dikenal saat pemilihan jenis | Bot menolak pilihan tidak dikenal dan tetap menampilkan pilihan `Maintenance`/`Offline Mode` atau `Batal`. | | |
+| A-21 | Pilih `Maintenance`, periksa pratinjau, lalu tekan `Batal` | Pratinjau pesan pemeliharaan tampil dengan `Ya, Kirim Pengumuman`/`Batal`; setelah `Batal`, tidak ada pengumuman yang dibuat atau dikirim dan menu admin kembali. | | |
+| A-22 | Tekan `Pengumuman Shutdown` → `Offline Mode` → `Ya, Kirim Pengumuman` (environment test) | Pesan offline dikirim ke seluruh `users.telegram_id` terdaftar (tanpa ID bot sendiri, duplikat tidak dikirim); satu kegagalan penerima tidak menghentikan penerima lain; laporan total target/berhasil/gagal tampil dan menu admin kembali. | | |
+| A-23 | Periksa database test setelah A-22 | Baris `shutdown_announcements` berstatus `completed` dengan `recovery_status=pending`; status per penerima tersimpan di `broadcast_delivery_status` dengan tipe `initial`; belum ada pengiriman recovery sebelum restart. | | |
+| A-24 | Hentikan lalu nyalakan kembali Public Bot (atau Admin Bot) setelah A-23 | Sebelum polling, pengumuman pemulihan dikirim otomatis ke pengguna terdaftar; `recovery_status` menjadi `completed`; laporan recovery kumulatif; tidak ada konfigurasi tambahan yang diminta. | | |
+| A-25 | Restart lagi setelah A-24 selesai | Tidak ada pengiriman pemulihan kedua untuk pengumuman yang sama. | | |
+| A-26 | Jalankan Public Bot dan Admin Bot bersamaan saat ada pengumuman menunggu recovery | Hanya satu proses yang menjalankan recovery untuk pengumuman tersebut; tidak ada pengiriman ganda akibat dua proses startup. | | |
 
 ## I. Regression dan UX Checklist
 
@@ -233,7 +240,7 @@ Setelah menerima bug report, OpenCode akan mengisi Root cause, Files affected, F
 
 ## K. Automated Verification (saat ini)
 
-- `ruff check app scripts tests`: PASS.
-- `pytest -q`: **223 passed** menggunakan PostgreSQL sementara terisolasi di `127.0.0.1:55432/telmatch_test`.
-- Mencakup unit keyboard policy, functional Public Bot, functional Admin Bot, integration, dan lifecycle backend.
+- `ruff check app scripts tests` dan `ruff format --check app scripts tests`: PASS.
+- `pytest -q`: **287 passed** menggunakan PostgreSQL sementara terisolasi di `127.0.0.1:55432/telmatch_test`.
+- Mencakup unit keyboard policy, functional Public Bot, functional Admin Bot (termasuk pengumuman shutdown dan pemulihan otomatis), integration, schema broadcast, dan lifecycle backend.
 - Jangan arahkan test ke database aplikasi (`telmatch`) karena fixture mereset schema `public`. Siapkan database PostgreSQL test terpisah terlebih dahulu, lalu jalankan dengan `TEST_DATABASE_URL` yang menunjuk database test tersebut.

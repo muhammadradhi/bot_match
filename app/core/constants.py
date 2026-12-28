@@ -149,6 +149,93 @@ ADMIN_PREV_LABEL = "Sebelumnya"
 ADMIN_NEXT_LABEL = "Berikutnya"
 ADMIN_VERIFICATION_NOTIFY_REVIEW_PREFIX = "Tinjau Pengajuan #"
 
+# --- Shutdown Announcement & Automatic Recovery Broadcast ---
+ADMIN_MENU_SHUTDOWN_LABEL = "Pengumuman Shutdown"
+SHUTDOWN_CONFIRM_LABEL = "Ya, Kirim Pengumuman"
+SHUTDOWN_TYPE_MAINTENANCE = "maintenance"
+SHUTDOWN_TYPE_OFFLINE_MODE = "offline_mode"
+SHUTDOWN_TYPE_LABELS: dict[str, str] = {
+    "maintenance": "Maintenance",
+    "offline_mode": "Offline Mode",
+}
+
+ANNOUNCEMENT_STATUS_PENDING = "pending"
+ANNOUNCEMENT_STATUS_IN_PROGRESS = "in_progress"
+ANNOUNCEMENT_STATUS_COMPLETED = "completed"
+ANNOUNCEMENT_STATUS_FAILED = "failed"
+
+RECOVERY_STATUS_NONE = "none"
+RECOVERY_STATUS_PENDING = "pending"
+RECOVERY_STATUS_IN_PROGRESS = "in_progress"
+RECOVERY_STATUS_COMPLETED = "completed"
+RECOVERY_STATUS_FAILED = "failed"
+
+DELIVERY_TYPE_INITIAL = "initial"
+DELIVERY_TYPE_RECOVERY = "recovery"
+
+DELIVERY_STATUS_SENT = "sent"
+DELIVERY_STATUS_FAILED = "failed"
+DELIVERY_STATUS_PENDING = "pending"
+
+
+def shutdown_maintenance_title() -> str:
+    return "Pengumuman Pemeliharaan TelMatch"
+
+
+def shutdown_maintenance_content() -> str:
+    return (
+        "<b>🔧 TelMatch Sedang Pemeliharaan</b>\n\n"
+        "Layanan TelMatch sedang dalam pemeliharaan sementara.\n"
+        "Beberapa fitur mungkin tidak tersedia selama ini.\n\n"
+        "Kami akan segera menginformasikan kapan layanan kembali "
+        "beroperasi normal.\n\n"
+        "Terima kasih telah bersabar."
+    )
+
+
+def shutdown_offline_title() -> str:
+    return "TelMatch Tidak Tersedia"
+
+
+def shutdown_offline_content() -> str:
+    return (
+        "<b>🛑 TelMatch Tidak Tersedia</b>\n\n"
+        "Layanan TelMatch sedang tidak dapat diakses (mode offline).\n"
+        "Kami akan segera memulihkan layanan.\n\n"
+        "Terima kasih."
+    )
+
+
+def shutdown_recovery_title() -> str:
+    return "TelMatch Kembali Tersedia"
+
+
+def shutdown_recovery_content() -> str:
+    return (
+        "<b>✅ TelMatch Kembali Tersedia</b>\n\n"
+        "Layanan TelMatch telah kembali beroperasi normal.\n"
+        "Kamu dapat kembali menggunakan fitur penemuan teman, like, dan "
+        "match.\n\n"
+        "Selamat menggunakan TelMatch."
+    )
+
+
+def shutdown_content_by_type(announcement_type: str) -> str:
+    if announcement_type == SHUTDOWN_TYPE_MAINTENANCE:
+        return shutdown_maintenance_content()
+    if announcement_type == SHUTDOWN_TYPE_OFFLINE_MODE:
+        return shutdown_offline_content()
+    return shutdown_recovery_content()
+
+
+def shutdown_title_by_type(announcement_type: str) -> str:
+    if announcement_type == SHUTDOWN_TYPE_MAINTENANCE:
+        return shutdown_maintenance_title()
+    if announcement_type == SHUTDOWN_TYPE_OFFLINE_MODE:
+        return shutdown_offline_title()
+    return shutdown_recovery_title()
+
+
 GLOBAL_NAVIGATION_LABELS: frozenset[str] = frozenset(
     {
         MAIN_MENU_LABEL,

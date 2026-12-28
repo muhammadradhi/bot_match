@@ -70,9 +70,7 @@ def wizard_step_keyboard(
     elif step == "description":
         rows = [[KeyboardButton(text=DESCRIPTION_SKIP_LABEL)]]
     elif step == "preference":
-        rows = [
-            [KeyboardButton(text=label) for label in PREFERENCE_LABELS.values()]
-        ]
+        rows = [[KeyboardButton(text=label) for label in PREFERENCE_LABELS.values()]]
     else:
         rows = []
     rows.append(_navigation_row(include_back=include_back))
@@ -113,9 +111,7 @@ def edit_step_keyboard(
             input_field_placeholder="Ketik deskripsi baru atau hapus",
         )
     elif step == "preference":
-        rows = [
-            [KeyboardButton(text=label) for label in PREFERENCE_LABELS.values()]
-        ]
+        rows = [[KeyboardButton(text=label) for label in PREFERENCE_LABELS.values()]]
     else:
         rows = []
     rows.append([KeyboardButton(text=WIZARD_CANCEL_LABEL)])

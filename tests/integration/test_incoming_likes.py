@@ -20,18 +20,14 @@ async def test_incoming_likes_queue_fifo_filters_and_pagination(
         result = await likes_service.like_user(sender.id, receiver.id)
         assert result.new_like is True
 
-    first_page, total = await likes_service.list_incoming_likes(
-        receiver.id, limit=2, offset=0
-    )
+    first_page, total = await likes_service.list_incoming_likes(receiver.id, limit=2, offset=0)
     assert total == 6
     assert [view.sender_user_id for view in first_page] == [
         senders[0].id,
         senders[1].id,
     ]
 
-    second_page, total = await likes_service.list_incoming_likes(
-        receiver.id, limit=2, offset=2
-    )
+    second_page, total = await likes_service.list_incoming_likes(receiver.id, limit=2, offset=2)
     assert total == 6
     assert [view.sender_user_id for view in second_page] == [
         senders[2].id,
@@ -44,9 +40,7 @@ async def test_incoming_likes_queue_fifo_filters_and_pagination(
     assert mutual.match_created is True
     await auth_service.update_telegram_username(senders[1].telegram_id, None)
 
-    remaining, total = await likes_service.list_incoming_likes(
-        receiver.id, limit=10, offset=0
-    )
+    remaining, total = await likes_service.list_incoming_likes(receiver.id, limit=10, offset=0)
     assert total == 2
     assert [view.sender_user_id for view in remaining] == [
         senders[0].id,
@@ -129,9 +123,7 @@ async def test_incoming_like_pass_makes_callback_stale(
 
     assert await likes_service.pass_user(receiver.id, sender.id) is True
     assert await likes_service.get_incoming_like(receiver.id, created.like_id) is None
-    views, total = await likes_service.list_incoming_likes(
-        receiver.id, limit=10, offset=0
-    )
+    views, total = await likes_service.list_incoming_likes(receiver.id, limit=10, offset=0)
     assert views == [] and total == 0
 
 
@@ -150,9 +142,7 @@ async def test_incoming_like_block_and_username_requirement(
     with pytest.raises(UserBlocked):
         await likes_service.like_user(receiver.id, sender.id)
 
-    no_username = await make_user(
-        7303, name="NoUser", username=None, create_profile=False
-    )
+    no_username = await make_user(7303, name="NoUser", username=None, create_profile=False)
     with pytest.raises(UsernameRequired):
         await likes_service.like_user(no_username.id, receiver.id)
     with pytest.raises(UsernameRequired):
@@ -164,22 +154,16 @@ async def test_incoming_like_view_exposes_note(make_user, likes_service) -> None
     with_note = await make_user(7402, name="Note Sender", username="note_sender")
     without_note = await make_user(7403, name="Plain Sender", username="plain_sender")
 
-    created = await likes_service.like_user(
-        with_note.id, receiver.id, note="Halo dari note"
-    )
+    created = await likes_service.like_user(with_note.id, receiver.id, note="Halo dari note")
     created_plain = await likes_service.like_user(without_note.id, receiver.id)
     assert created.like_id is not None and created_plain.like_id is not None
 
     incoming = await likes_service.get_incoming_like(receiver.id, created.like_id)
     assert incoming is not None and incoming.note == "Halo dari note"
-    plain = await likes_service.get_incoming_like(
-        receiver.id, created_plain.like_id
-    )
+    plain = await likes_service.get_incoming_like(receiver.id, created_plain.like_id)
     assert plain is not None and plain.note is None
 
-    views, total = await likes_service.list_incoming_likes(
-        receiver.id, limit=10, offset=0
-    )
+    views, total = await likes_service.list_incoming_likes(receiver.id, limit=10, offset=0)
     assert total == 2
     by_id = {view.like_id: view for view in views}
     assert by_id[created.like_id].note == "Halo dari note"
@@ -199,9 +183,7 @@ async def test_love_back_requires_actual_incoming_like(
         7502, name="Receiver", username="receiver_u", preference="just_friend"
     )
     with pytest.raises(ValidationError):
-        await likes_service.like_user(
-            receiver.id, sender.id, accept_incoming_like=True
-        )
+        await likes_service.like_user(receiver.id, sender.id, accept_incoming_like=True)
 
     async with database.session_factory() as session:
         like_count = (await session.execute(select(func.count(Like.id)))).scalar_one()
@@ -221,26 +203,20 @@ async def test_love_back_keeps_self_block_and_pass_restrictions(
         7512, name="Receiver", username="receiver_u", preference="just_friend"
     )
     with pytest.raises(SelfInteraction):
-        await likes_service.like_user(
-            receiver.id, receiver.id, accept_incoming_like=True
-        )
+        await likes_service.like_user(receiver.id, receiver.id, accept_incoming_like=True)
 
     await discovery_service.update_filters(sender.id, preferences=[])
     assert (await likes_service.like_user(sender.id, receiver.id)).new_like is True
 
     await moderation_service.block_user(receiver.id, sender.id)
     with pytest.raises(UserBlocked):
-        await likes_service.like_user(
-            receiver.id, sender.id, accept_incoming_like=True
-        )
+        await likes_service.like_user(receiver.id, sender.id, accept_incoming_like=True)
     assert await matching_service.list_matches(receiver.id) == []
 
     await moderation_service.unblock_user(receiver.id, sender.id)
     assert await likes_service.pass_user(receiver.id, sender.id) is True
     with pytest.raises(ValidationError):
-        await likes_service.like_user(
-            receiver.id, sender.id, accept_incoming_like=True
-        )
+        await likes_service.like_user(receiver.id, sender.id, accept_incoming_like=True)
     assert await matching_service.list_matches(receiver.id) == []
 
 

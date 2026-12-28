@@ -23,6 +23,7 @@ TelMatch adalah bot Telegram untuk student dating dan social discovery khusus ma
 - Block dan report tersedia bagi pengguna melalui Public Bot; fitur admin tidak tersedia di Public Bot.
 - Admin Bot terpisah `@TMADMN_bot` (`python -m app.admin_bot.main`): hanya chat pribadi `ADMIN_TELEGRAM_IDS`, login password Argon2id (`ADMIN_BOT_PASSWORD_HASH`) dengan sesi dan lockout, dashboard statistik, antrean review Campus Outfit dengan foto evidence, approve/reject beralasan, notifikasi pengguna lewat Public Bot, tombol `Logout` (alias lama `Logout Admin` tetap dikenali) untuk mengakhiri sesi admin saat ini, manajemen laporan, pencarian/detail pengguna, suspend/ban/restore, serta riwayat audit admin. Proses Public Bot juga mengirim notifikasi pengajuan Campus Outfit baru ke tiap admin melalui token Admin Bot bila `ADMIN_BOT_TOKEN` tersedia; notifikasi memuat ID pengajuan, Telegram ID, dan waktu pengajuan tanpa foto atau `file_id`, dengan tombol ReplyKeyboard `Tinjau Pengajuan #{id}` / `Verifikasi`, dan kegagalannya tidak memengaruhi pengajuan.
 - Audit admin disimpan di tabel `admin_audit_logs` untuk keputusan Campus Outfit, review laporan, dan moderasi pengguna.
+- Pengumuman shutdown dari Admin Bot melalui menu **Pengumuman Shutdown**: pilih `Maintenance` atau `Offline Mode`, lihat pratinjau, lalu konfirmasi `Ya, Kirim Pengumuman` atau `Batal`. Pengumuman dikirim ke seluruh pengguna terdaftar (`users.telegram_id`) memakai token Public Bot, dengan status pengiriman per penerima dan laporan total/berhasil/gagal. Setelah pengumuman awal selesai, proses startup berikutnya dari Public Bot atau Admin Bot mengirim pengumuman pemulihan secara otomatis sebelum polling, melanjutkan sisa penerima bila proses sebelumnya terputus, dan memakai advisory lock PostgreSQL agar tidak berjalan ganda. Fitur ini tidak mematikan server secara otomatis dan tidak memerlukan konfigurasi tambahan.
 - Tidak ada registrasi email atau OTP. Kolom email lama dipertahankan di database untuk kompatibilitas data, tetapi tidak dipakai alur registrasi.
 
 ## Teknologi
@@ -45,12 +46,12 @@ TelMatch adalah bot Telegram untuk student dating dan social discovery khusus ma
 ```text
 app/
   core/                 konfigurasi, database, logging, constants, exceptions
-  database/models/      model SQLAlchemy (users, profiles, campus_outfit_verifications, discovery_filters, likes, passes, matches, blocks, reports)
+  database/models/      model SQLAlchemy (users, profiles, campus_outfit_verifications, discovery_filters, likes, passes, matches, blocks, reports, admin_audit_logs, shutdown_announcements, broadcast_delivery_status)
   integrations/storage/ private file storage untuk evidence Campus Outfit
   modules/              authentication, verification, profiles, discovery, likes,
-                        matching, moderation, administration
+                        matching, moderation, administration, broadcast
   bot/                  presentation layer Public Bot: dispatcher, middlewares, states, keyboards, utils, handlers
-  admin_bot/            presentation layer Admin Bot @TMADMN_bot: auth, middleware admin, keyboards, FSM, handlers
+  admin_bot/            presentation layer Admin Bot @TMADMN_bot: auth, middleware admin, keyboards, FSM, handlers (termasuk shutdown)
   main.py               entry point Public Bot
   admin_bot/main.py     entry point Admin Bot
 alembic/                lingkungan dan versi migrasi
@@ -220,7 +221,7 @@ Fixture tes mereset schema lalu menjalankan `alembic upgrade head` secara otomat
 
 - Unit: konfigurasi, password hash Admin Bot, sesi/login/lockout admin, validasi profil, filter discovery, normalisasi username.
 - Integration: pengajuan dan keputusan Campus Outfit, expiry/cleanup evidence, profil, filter discovery, like/pass, catatan Love + Note, Likes You (FIFO, pagination, filter validitas, Pass/Block/Match/Unmatch), matching mutual dan duplikat, notifikasi like tanpa identitas, reveal username terbaru setelah match aktif, unmatch/block, report, moderasi, administrasi, audit log, pencarian/detail pengguna, notifikasi admin untuk pengajuan baru, dan penghapusan akun.
-- Functional: alur Public Bot dari `/start` hingga Love + Note/match/unmatch/block/moderation, seluruh ReplyKeyboard kontekstual, pilihan `Buat Akun Baru`/`Nanti Saja` setelah penghapusan, serta alur Admin Bot `@TMADMN_bot`: otorisasi admin/chat pribadi, login/logout/password deletion/lockout, dashboard, antrean review Campus Outfit dengan foto, approve/reject beralasan, notifikasi pengguna, tombol `Logout`, laporan, pencarian/moderasi pengguna, aktivitas audit, dan keyboard kontekstual. Unit `test_keyboard_policy.py` memastikan hanya dua InlineKeyboard yang diizinkan.
+- Functional: alur Public Bot dari `/start` hingga Love + Note/match/unmatch/block/moderation, seluruh ReplyKeyboard kontekstual, pilihan `Buat Akun Baru`/`Nanti Saja` setelah penghapusan, serta alur Admin Bot `@TMADMN_bot`: otorisasi admin/chat pribadi, login/logout/password deletion/lockout, dashboard, antrean review Campus Outfit dengan foto, approve/reject beralasan, notifikasi pengguna, tombol `Logout`, laporan, pencarian/moderasi pengguna, aktivitas audit, pengumuman shutdown beserta laporan dan pemulihan otomatis, dan keyboard kontekstual. Unit `test_keyboard_policy.py` memastikan hanya dua InlineKeyboard yang diizinkan.
 
 Lint:
 
@@ -244,7 +245,7 @@ Script ini hanya untuk development/testing, memasukkan empat akun demo berstatus
 - `/status` mengecek status verifikasi Campus Outfit.
 - Menu utama memakai ReplyKeyboard angka 1-7: 1 Cari Profil, 2 Filter Pencarian, 3 Profil Saya, 4 Match Saya, 5 Likes You, 6 Daftar Blokir, 7 Pengaturan. Semua layar publik memakai ReplyKeyboard kontekstual; angka hanya diproses pada state yang sesuai, bukan di tengah input wizard teks. InlineKeyboard hanya muncul pada tombol URL chat notifikasi Match berhasil dan prompt chat detail Match (`Buka chat dengan @username` + `Bukan chat dengan @username`).
 - Public Bot tidak memiliki perintah atau callback admin.
-- Admin Bot `@TMADMN_bot` (hanya chat pribadi `ADMIN_TELEGRAM_IDS`): `/start` atau `/login` meminta password dengan ReplyKeyboard `Batal Login`, `/logout` mengakhiri sesi. Mengetik password saat login akan menghapus pesan password setelah diverifikasi. Setelah login: `/menu` atau `/admin` membuka ReplyKeyboard `Verifikasi`, `Laporan`, `Cari User`, `Dashboard`, `Aktivitas`, `Logout` beserta teks penjelasan fitur. `/cancel` atau tombol `Batal` membatalkan input alasan penolakan atau pencarian pengguna.
+- Admin Bot `@TMADMN_bot` (hanya chat pribadi `ADMIN_TELEGRAM_IDS`): `/start` atau `/login` meminta password dengan ReplyKeyboard `Batal Login`, `/logout` mengakhiri sesi. Mengetik password saat login akan menghapus pesan password setelah diverifikasi. Setelah login: `/menu` atau `/admin` membuka ReplyKeyboard `Verifikasi`, `Laporan`, `Cari User`, `Dashboard`, `Pengumuman Shutdown`, `Aktivitas`, `Logout` beserta teks penjelasan fitur. Tombol `Pengumuman Shutdown` membuka pilihan `Maintenance`/`Offline Mode`, pratinjau, lalu `Ya, Kirim Pengumuman` atau `Batal`; setelah pengiriman, admin melihat laporan total target/berhasil/gagal. Pengumuman pemulihan dikirim otomatis pada startup berikutnya. `/cancel` atau tombol `Batal` membatalkan input alasan penolakan, pencarian pengguna, atau pengumuman shutdown.
 
 ## Backup Database
 
@@ -290,4 +291,5 @@ Script restore menghentikan bot, memverifikasi backup, menjalankan restore dalam
 - Filter discovery mencakup fakultas, angkatan, gender, dan preferensi yang dipilih pengguna; tidak ada aturan kompatibilitas gender lain di luar filter tersebut.
 - Chat anonim/relay belum diimplementasikan; username wajib dimiliki dan match aktif membuka username terbaru beserta tautan chat Telegram secara otomatis.
 - FSM disimpan di memori proses. Restart bot menghapus state percakapan yang sedang berjalan, tetapi data bisnis dan evidence yang sudah tersimpan tetap ada di PostgreSQL/private storage; pengguna dapat mengulang langkah melalui `/start`.
+- Pengumuman shutdown tidak mematikan server secara otomatis; operator tetap menghentikan layanan secara manual setelah laporan pengiriman. Pengiriman Telegram bersifat at-least-once: bila proses crash setelah Telegram menerima pesan tetapi sebelum status `sent` tersimpan, penerima tersebut dapat menerima pesan ulang saat resume. Status per penerima dan advisory lock meminimalkan duplikasi, bukan menjamin exactly-once.
 - Belum ada antarmuka web atau aplikasi mobile terpisah.

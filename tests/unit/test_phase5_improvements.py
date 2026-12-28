@@ -32,6 +32,7 @@ class TestUnmatchBlockLogic:
     async def test_block_exception_exists(self) -> None:
         """Test that UserBlocked exception exists."""
         from app.core.exceptions import UserBlocked
+
         assert UserBlocked.__name__ == "UserBlocked"
 
 
@@ -90,9 +91,7 @@ class TestPhase2Navigation:
         keyboard = filters_menu_keyboard()
         assert isinstance(keyboard, ReplyKeyboardMarkup)
         labels = [button.text for row in keyboard.keyboard for button in row]
-        assert {"1", "2", "3", "4", "Reset Filter", "Mulai Cari", "Menu Utama"} <= set(
-            labels
-        )
+        assert {"1", "2", "3", "4", "Reset Filter", "Mulai Cari", "Menu Utama"} <= set(labels)
         assert keyboard.keyboard[-1][0].text == "Menu Utama"
 
     @pytest.mark.asyncio
@@ -102,9 +101,7 @@ class TestPhase2Navigation:
 
         keyboard = profile_keyboard()
         assert isinstance(keyboard, ReplyKeyboardMarkup)
-        assert [
-            [button.text for button in row] for row in keyboard.keyboard
-        ] == [["1", "2", "3"]]
+        assert [[button.text for button in row] for row in keyboard.keyboard] == [["1", "2", "3"]]
 
     @pytest.mark.asyncio
     async def test_settings_keyboard_uses_compact_numeric_actions(self) -> None:
@@ -112,9 +109,7 @@ class TestPhase2Navigation:
 
         keyboard = settings_keyboard(discovery_enabled=True)
         assert isinstance(keyboard, ReplyKeyboardMarkup)
-        assert [
-            [button.text for button in row] for row in keyboard.keyboard
-        ] == [["1", "2", "3"]]
+        assert [[button.text for button in row] for row in keyboard.keyboard] == [["1", "2", "3"]]
 
     @pytest.mark.asyncio
     async def test_discovery_result_has_no_redundant_navigation_message(self) -> None:
@@ -122,9 +117,9 @@ class TestPhase2Navigation:
 
         keyboard = match_detail_nav_keyboard()
         assert isinstance(keyboard, ReplyKeyboardMarkup)
-        assert [
-            [button.text for button in row] for row in keyboard.keyboard
-        ] == [["Kembali ke Daftar", "Menu Utama"]]
+        assert [[button.text for button in row] for row in keyboard.keyboard] == [
+            ["Kembali ke Daftar", "Menu Utama"]
+        ]
 
     @pytest.mark.asyncio
     async def test_admin_menu_is_compact_reply_keyboard(self) -> None:
@@ -132,11 +127,10 @@ class TestPhase2Navigation:
 
         keyboard = admin_reply_keyboard()
         assert isinstance(keyboard, ReplyKeyboardMarkup)
-        assert [
-            [button.text for button in row] for row in keyboard.keyboard
-        ] == [
+        assert [[button.text for button in row] for row in keyboard.keyboard] == [
             ["Verifikasi", "Laporan"],
             ["Cari User", "Dashboard"],
+            ["Pengumuman Shutdown"],
             ["Aktivitas", "Logout"],
         ]
 
@@ -195,9 +189,7 @@ class TestNetworkErrorReliability:
         # Create a bot mock with send_message that raises TelegramAPIError
         bot = MagicMock()
         bot.send_message = MagicMock(
-            side_effect=TelegramAPIError(
-                method=None, message="Simulated network error"
-            )
+            side_effect=TelegramAPIError(method=None, message="Simulated network error")
         )
 
         app_mock = MagicMock()
@@ -207,6 +199,7 @@ class TestNetworkErrorReliability:
 
         # The function should return False, not raise
         from app.bot.utils.navigation import send_main_menu
+
         result = await send_main_menu(bot, 12345, app_mock, user_mock)
         assert result is False
 
@@ -229,5 +222,6 @@ class TestNetworkErrorReliability:
 
         # The function should return True on success
         from app.bot.utils.navigation import send_main_menu
+
         result = await send_main_menu(bot, 12345, app_mock, user_mock)
         assert result is True

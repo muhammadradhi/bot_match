@@ -76,9 +76,7 @@ async def test_campus_outfit_submission_pending_approval_and_evidence_deletion(
     verification_service, auth_service, database, storage
 ) -> None:
     user = await auth_service.get_or_create_user(1003)
-    view = await verification_service.submit_campus_outfit(
-        user.id, VALID_PHOTO_BYTES, consent=True
-    )
+    view = await verification_service.submit_campus_outfit(user.id, VALID_PHOTO_BYTES, consent=True)
     assert view.status == "PENDING_REVIEW"
     assert view.submitted_at is not None
 
@@ -97,9 +95,7 @@ async def test_campus_outfit_submission_pending_approval_and_evidence_deletion(
     pending = await verification_service.list_pending_for_review(ADMIN_TELEGRAM_ID)
     assert [item.verification_id for item in pending] == [row.id]
 
-    result = await verification_service.decide(
-        row.id, ADMIN_TELEGRAM_ID, approve=True
-    )
+    result = await verification_service.decide(row.id, ADMIN_TELEGRAM_ID, approve=True)
     assert result.status == "APPROVED"
     assert result.evidence_deleted is True
     assert not evidence.exists()
@@ -218,9 +214,7 @@ async def test_admin_service_campus_outfit_entry_points(
     assert len(pending) == 1
     assert pending[0].telegram_id == user.telegram_id
 
-    result = await admin_service.decide_campus_outfit(
-        ADMIN_TELEGRAM_ID, row.id, approve=True
-    )
+    result = await admin_service.decide_campus_outfit(ADMIN_TELEGRAM_ID, row.id, approve=True)
     assert result.status == "APPROVED"
     stats = await admin_service.get_stats(ADMIN_TELEGRAM_ID)
     assert stats.verified_users == 1
@@ -334,14 +328,11 @@ async def test_suspended_user_cannot_submit_campus_outfit(
         await verification_service.submit_campus_outfit(user.id, VALID_PHOTO_BYTES, consent=True)
 
 
-
 async def test_evidence_is_deleted_only_after_decision_commit(
     verification_service, auth_service, database, storage, monkeypatch
 ) -> None:
     user = await auth_service.get_or_create_user(1030)
-    await verification_service.submit_campus_outfit(
-        user.id, VALID_PHOTO_BYTES, consent=True
-    )
+    await verification_service.submit_campus_outfit(user.id, VALID_PHOTO_BYTES, consent=True)
     async with database.session_factory() as session:
         row = await VerificationRepository(session).get_pending_for_user(user.id)
     assert row is not None
@@ -372,9 +363,7 @@ async def test_decision_keeps_storage_key_when_delete_fails_then_retries(
     verification_service, auth_service, database, storage, monkeypatch
 ) -> None:
     user = await auth_service.get_or_create_user(1031)
-    await verification_service.submit_campus_outfit(
-        user.id, VALID_PHOTO_BYTES, consent=True
-    )
+    await verification_service.submit_campus_outfit(user.id, VALID_PHOTO_BYTES, consent=True)
     async with database.session_factory() as session:
         row = await VerificationRepository(session).get_pending_for_user(user.id)
     assert row is not None and row.storage_key is not None
@@ -407,9 +396,7 @@ async def test_expiry_commits_status_and_keeps_key_on_cleanup_failure(
     verification_service, auth_service, database, storage, settings, monkeypatch
 ) -> None:
     user = await auth_service.get_or_create_user(1032)
-    await verification_service.submit_campus_outfit(
-        user.id, VALID_PHOTO_BYTES, consent=True
-    )
+    await verification_service.submit_campus_outfit(user.id, VALID_PHOTO_BYTES, consent=True)
     async with database.session_factory() as session:
         async with session.begin():
             row = await VerificationRepository(session).get_pending_for_user(user.id)
@@ -448,9 +435,7 @@ async def test_concurrent_decisions_only_one_succeeds(
     import asyncio
 
     user = await auth_service.get_or_create_user(1033)
-    await verification_service.submit_campus_outfit(
-        user.id, VALID_PHOTO_BYTES, consent=True
-    )
+    await verification_service.submit_campus_outfit(user.id, VALID_PHOTO_BYTES, consent=True)
     async with database.session_factory() as session:
         row = await VerificationRepository(session).get_pending_for_user(user.id)
     assert row is not None
@@ -496,9 +481,7 @@ async def test_concurrent_duplicate_submissions_create_one_pending(
         assert pending is not None
 
 
-async def test_legacy_email_verified_does_not_approve_campus_outfit(
-    auth_service, database
-) -> None:
+async def test_legacy_email_verified_does_not_approve_campus_outfit(auth_service, database) -> None:
     from sqlalchemy import text
 
     user = await auth_service.get_or_create_user(1035)
@@ -514,9 +497,7 @@ async def test_legacy_email_verified_does_not_approve_campus_outfit(
             await session.execute(text("SELECT to_regclass('public.ktm_verifications')"))
         ).scalar_one()
         campus_table = (
-            await session.execute(
-                text("SELECT to_regclass('public.campus_outfit_verifications')")
-            )
+            await session.execute(text("SELECT to_regclass('public.campus_outfit_verifications')"))
         ).scalar_one()
     assert ktm_table is None
     assert campus_table is not None
@@ -529,9 +510,7 @@ async def test_delete_account_fails_when_storage_unavailable_with_evidence(
 
     auth_without_storage = AuthenticationService(database.session_factory, None)
     user = await auth_without_storage.get_or_create_user(1040)
-    await verification_service.submit_campus_outfit(
-        user.id, VALID_PHOTO_BYTES, consent=True
-    )
+    await verification_service.submit_campus_outfit(user.id, VALID_PHOTO_BYTES, consent=True)
     async with database.session_factory() as session:
         row = await VerificationRepository(session).get_pending_for_user(user.id)
     assert row is not None and row.storage_key is not None
@@ -564,9 +543,7 @@ async def test_delete_account_storage_exception_preserves_account_and_reference(
     await auth_service.get_or_create_user(1042)
     user = await auth_service.get_user_by_telegram_id(1042)
     assert user is not None
-    await verification_service.submit_campus_outfit(
-        user.id, VALID_PHOTO_BYTES, consent=True
-    )
+    await verification_service.submit_campus_outfit(user.id, VALID_PHOTO_BYTES, consent=True)
     async with database.session_factory() as session:
         row = await VerificationRepository(session).get_pending_for_user(user.id)
     assert row is not None and row.storage_key is not None
@@ -594,9 +571,7 @@ async def test_delete_account_database_failure_keeps_account_for_retry(
     await auth_service.get_or_create_user(1043)
     user = await auth_service.get_user_by_telegram_id(1043)
     assert user is not None
-    await verification_service.submit_campus_outfit(
-        user.id, VALID_PHOTO_BYTES, consent=True
-    )
+    await verification_service.submit_campus_outfit(user.id, VALID_PHOTO_BYTES, consent=True)
     async with database.session_factory() as session:
         row = await VerificationRepository(session).get_pending_for_user(user.id)
     assert row is not None and row.storage_key is not None

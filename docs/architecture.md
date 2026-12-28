@@ -14,7 +14,7 @@ Telegram Bot API (long polling)
 Proses Bot (aiogram 3 + modular monolith)
        |
        +--> modul bisnis (authentication, verification, profiles, discovery,
-       |                  likes, matching, moderation, administration)
+       |                  likes, matching, moderation, administration, broadcast)
        |
        +--> private file storage (evidence Campus Outfit sementara, 0700/0600)
        |
@@ -31,7 +31,7 @@ PostgreSQL (private network pada deployment Docker)
 - Format pesan HTML dengan escaping konten pengguna.
 - Middleware memuat atau membuat pengguna berdasarkan `telegram_id`, menyinkronkan username Telegram ternormalisasi, dan memblokir akun nonaktif. Handler fitur utama memeriksa username valid sebelum melanjutkan dan menampilkan gate `Cek Username Lagi` bila belum ada.
 - State wizard (`app/bot/states/registration.py`, `app/admin_bot/states.py`) hanya menyimpan input sementara (termasuk catatan Love + Note dan state menu bernomor); data bisnis tetap di PostgreSQL.
-- Public Bot tidak mendaftarkan handler admin. Admin Bot terpisah `app/admin_bot/`: middleware `AdminAuthorizationMiddleware` membatasi update ke chat pribadi dan `ADMIN_TELEGRAM_IDS`, login password Argon2id (`ADMIN_BOT_PASSWORD_HASH`) dengan sesi berbatas waktu dan lockout, dispatcher sendiri, handler auth/menu/dashboard/Campus Outfit/laporan/pengguna/aktivitas, FSM, keyboard, dan fallback. Otorisasi tetap diperiksa ulang di service. Token polling admin adalah `ADMIN_BOT_TOKEN`; notifikasi pengguna memakai bot terpisah bertoken `BOT_TOKEN`. Proses Public Bot juga membuat klien non-polling opsional dari `ADMIN_BOT_TOKEN` untuk mengirim notifikasi pengajuan Campus Outfit baru ke chat pribadi admin; kegagalannya diisolasi per admin dan tidak memengaruhi pengajuan. Admin Bot memakai ReplyKeyboard kontekstual untuk menu dan seluruh alurnya serta tombol `Logout` (alias lama `Logout Admin` tetap dikenali) untuk mengakhiri sesi admin saat ini saja; input alasan, pencarian, dan login memakai keyboard `Batal`/`Batal Login`.
+- Public Bot tidak mendaftarkan handler admin. Admin Bot terpisah `app/admin_bot/`: middleware `AdminAuthorizationMiddleware` membatasi update ke chat pribadi dan `ADMIN_TELEGRAM_IDS`, login password Argon2id (`ADMIN_BOT_PASSWORD_HASH`) dengan sesi berbatas waktu dan lockout, dispatcher sendiri, handler auth/menu/dashboard/Campus Outfit/laporan/pengguna/aktivitas/shutdown, FSM, keyboard, dan fallback. Otorisasi tetap diperiksa ulang di service. Token polling admin adalah `ADMIN_BOT_TOKEN`; notifikasi pengguna dan pengumuman shutdown/pemulihan memakai bot terpisah bertoken `BOT_TOKEN`. Proses Public Bot juga membuat klien non-polling opsional dari `ADMIN_BOT_TOKEN` untuk mengirim notifikasi pengajuan Campus Outfit baru ke chat pribadi admin; kegagalannya diisolasi per admin dan tidak memengaruhi pengajuan. Admin Bot memakai ReplyKeyboard kontekstual untuk menu dan seluruh alurnya serta tombol `Logout` (alias lama `Logout Admin` tetap dikenali) untuk mengakhiri sesi admin saat ini saja; input alasan, pencarian, dan login memakai keyboard `Batal`/`Batal Login`.
 
 ### Application Layer (`app/modules/*/service.py`)
 
@@ -66,6 +66,7 @@ PostgreSQL (private network pada deployment Docker)
 | `matching` | Daftar/detail match dengan catatan masuk dan username/chat URL otomatis untuk match aktif, unmatch, data notifikasi. |
 | `moderation` | Block dan report. |
 | `administration` | Statistik admin, pencarian/detail pengguna, daftar laporan, review laporan, suspend/ban/restore, antrean dan keputusan Campus Outfit, audit log (`admin_audit_logs`). |
+| `broadcast` | Pengumuman shutdown maintenance/offline, status pengiriman per penerima, laporan broadcast, dan pemulihan otomatis saat startup. |
 
 ## Alur Utama
 
@@ -123,6 +124,15 @@ Urutan langkah: foto (foto Telegram), gender (`M`/`F`), nama, angkatan, fakultas
 
 Penghapusan akun menghapus baris pengguna; foreign key `ON DELETE CASCADE` menghapus profil, verifikasi Campus Outfit, filter, like, pass, match, block, dan report terkait. Evidence Campus Outfit di private storage dihapus terlebih dahulu; kegagalan penghapusan file tidak menyisakan akun, tetapi dicatat untuk penanganan operator. Setelah penghapusan berhasil, bot menampilkan ReplyKeyboard `Buat Akun Baru` dan `Nanti Saja`. `Nanti Saja` membersihkan state dan menghapus keyboard tanpa membuat akun; middleware melewati pembuatan pengguna untuk pesan tersebut ketika akun sudah tidak ada. `Buat Akun Baru` atau `/start` kapan saja membuat akun baru dan pengguna harus mengajukan verifikasi Campus Outfit serta mengisi profil dari awal. Jika `telegram_id` yang sama mendaftar kembali, data akun yang sudah dihapus tidak diwariskan.
 
+### 8. Shutdown Announcement dan Pemulihan Otomatis
+
+1. Admin membuka menu **Pengumuman Shutdown** di Admin Bot, memilih `Maintenance` atau `Offline Mode`, melihat pratinjau, lalu mengonfirmasi `Ya, Kirim Pengumuman` atau `Batal`. Tidak ada pesan yang dikirim sebelum konfirmasi.
+2. `BroadcastService` membuat baris `shutdown_announcements` lalu menjalankan pengiriman awal. Penerima adalah seluruh `users.telegram_id` yang terdaftar (unik dan terurut), tanpa memandang status verifikasi/profil/akun, kecuali ID bot sendiri. Pesan dikirim melalui token Public Bot dengan pacing aman dan error per penerima diisolasi.
+3. Setelah setiap percobaan kirim, hasil (`sent`/`failed`, error, waktu) di-upsert ke `broadcast_delivery_status` untuk `delivery_type=initial`. Setelah selesai, laporan total/berhasil/gagal ditampilkan ke admin dan `status=completed`, `recovery_status=pending`.
+4. Fitur tidak mematikan server. Operator menghentikan layanan secara manual setelah laporan. Pada startup Public Bot maupun Admin Bot, urutan sebelum polling adalah expiry/cleanup Campus Outfit lalu `recover_pending_startups()`; kegagalan tahap sebelumnya tidak menghentikan recovery, dan kegagalan recovery dicatat tanpa menghentikan polling.
+5. Recovery mengklaim pengumuman dengan `FOR UPDATE SKIP LOCKED`, memakai teks pemulihan, dan mencatat hasil dengan `delivery_type=recovery`. Penerima yang sudah `sent` untuk recovery dilewati; recovery yang terputus (`in_progress`) dilanjutkan. Advisory lock PostgreSQL session-level (`pg_try_advisory_lock`) mencegah Public Bot dan Admin Bot menjalankan recovery bersamaan.
+6. Laporan initial tidak ditimpa; laporan recovery memakai hitungan kumulatif. Tidak ada scheduler berkala dan tidak ada environment variable tambahan. Pengiriman mengikuti semantik Telegram at-least-once: crash setelah Telegram menerima pesan tetapi sebelum status tersimpan dapat menyebabkan pengiriman ulang saat resume.
+
 ## Error Handling dan Logging
 
 - Exception domain di `app/core/exceptions.py` diterjemahkan menjadi pesan pengguna yang aman.
@@ -135,3 +145,4 @@ Penghapusan akun menghapus baris pengguna; foreign key `ON DELETE CASCADE` mengh
 - Chat anonim/relay belum diimplementasikan; username wajib dimiliki dan match aktif membuka username terbaru beserta tautan Telegram secara otomatis.
 - FSM memakai `MemoryStorage`; restart proses menghapus state percakapan yang belum selesai, tetapi keputusan admin dan data bisnis tetap tersimpan di PostgreSQL.
 - Dua proses bot (Public Bot dan Admin Bot) berbagi PostgreSQL dan private evidence storage. Notifikasi hasil dari Admin Bot dikirim melalui token Public Bot; kegagalan notifikasi tidak membatalkan keputusan yang sudah committed. Notifikasi pengajuan baru ke admin dikirim proses Public Bot melalui token Admin Bot jika `ADMIN_BOT_TOKEN` tersedia; admin harus sudah memulai chat pribadi dengan Admin Bot untuk dapat menerimanya, dan kegagalan pengiriman tidak memengaruhi pengajuan. Sesi login Admin Bot disimpan di memori proses dan hilang saat restart sehingga admin perlu login ulang; tombol `Logout` (alias lama `Logout Admin`) mengakhiri sesi admin yang menekannya tanpa memengaruhi admin lain.
+- Pengumuman shutdown/pemulihan dikirim melalui Telegram Bot API yang bersifat at-least-once; status per penerima dan resume meminimalkan pengiriman ganda, tetapi crash tepat setelah pengiriman sebelum commit status dapat menyebabkan penerima menerima pesan yang sama lagi. Fitur tidak menjamin exactly-once dan tidak mematikan server secara otomatis.

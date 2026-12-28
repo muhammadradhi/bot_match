@@ -122,9 +122,7 @@ async def test_profile_update_preserves_legacy_faculty_value(
     async with database.session_factory() as session:
         async with session.begin():
             profile = (
-                await session.execute(
-                    select(Profile).where(Profile.user_id == user.id)
-                )
+                await session.execute(select(Profile).where(Profile.user_id == user.id))
             ).scalar_one()
             profile.faculty = legacy_faculty
 

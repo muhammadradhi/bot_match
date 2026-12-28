@@ -106,21 +106,11 @@ class AdministrationService:
                 active_matches=await repo.count_active_matches(),
                 open_reports=await repo.count_open_reports(),
                 pending_verifications=await repo.count_pending_verifications(),
-                active_users=await repo.count_users_by_status(
-                    AccountStatus.ACTIVE.value
-                ),
-                approved_verifications=await repo.count_verifications_by_status(
-                    "APPROVED"
-                ),
-                rejected_verifications=await repo.count_verifications_by_status(
-                    "REJECTED"
-                ),
-                suspended_users=await repo.count_users_by_status(
-                    AccountStatus.SUSPENDED.value
-                ),
-                banned_users=await repo.count_users_by_status(
-                    AccountStatus.BANNED.value
-                ),
+                active_users=await repo.count_users_by_status(AccountStatus.ACTIVE.value),
+                approved_verifications=await repo.count_verifications_by_status("APPROVED"),
+                rejected_verifications=await repo.count_verifications_by_status("REJECTED"),
+                suspended_users=await repo.count_users_by_status(AccountStatus.SUSPENDED.value),
+                banned_users=await repo.count_users_by_status(AccountStatus.BANNED.value),
             )
 
     async def list_reports(
@@ -130,17 +120,13 @@ class AdministrationService:
         if status not in _REPORT_STATUSES:
             raise ValidationError("Status laporan tidak dikenal.")
         async with self._session_factory() as session:
-            rows = await ModerationRepository(session).list_reports_by_status(
-                status, limit, offset
-            )
+            rows = await ModerationRepository(session).list_reports_by_status(status, limit, offset)
             return [_report_view(row) for row in rows]
 
     async def list_open_reports(
         self, admin_telegram_id: int, limit: int = 10, offset: int = 0
     ) -> list[ReportView]:
-        return await self.list_reports(
-            admin_telegram_id, "open", limit=limit, offset=offset
-        )
+        return await self.list_reports(admin_telegram_id, "open", limit=limit, offset=offset)
 
     async def count_reports(self, admin_telegram_id: int, status: str = "open") -> int:
         self._require_admin(admin_telegram_id)
@@ -149,9 +135,7 @@ class AdministrationService:
         async with self._session_factory() as session:
             return await ModerationRepository(session).count_reports_by_status(status)
 
-    async def get_report_detail(
-        self, admin_telegram_id: int, report_id: int
-    ) -> ReportView:
+    async def get_report_detail(self, admin_telegram_id: int, report_id: int) -> ReportView:
         self._require_admin(admin_telegram_id)
         async with self._session_factory() as session:
             row = await ModerationRepository(session).get_report_row(report_id)
@@ -299,17 +283,11 @@ class AdministrationService:
                 raise UserNotFound("Akun tidak ditemukan.")
             profile = await ProfileRepository(session).get_by_user_id(user.id)
             verification = await VerificationRepository(session).get_latest(user.id)
-            reports = await ModerationRepository(session).list_reports_for_user(
-                user.id, limit=10
-            )
+            reports = await ModerationRepository(session).list_reports_for_user(user.id, limit=10)
             history = tuple(
                 UserModerationHistoryItem(
                     report_id=report.id,
-                    role=(
-                        "reported"
-                        if report.reported_user_id == user.id
-                        else "reporter"
-                    ),
+                    role=("reported" if report.reported_user_id == user.id else "reporter"),
                     category=report.category,
                     status=report.status,
                     created_at=report.created_at,
@@ -324,12 +302,8 @@ class AdministrationService:
                 discovery_enabled=bool(user.discovery_enabled),
                 created_at=user.created_at,
                 verification_status=verification.status if verification else None,
-                verification_submitted_at=(
-                    verification.submitted_at if verification else None
-                ),
-                verification_decided_at=(
-                    verification.decided_at if verification else None
-                ),
+                verification_submitted_at=(verification.submitted_at if verification else None),
+                verification_decided_at=(verification.decided_at if verification else None),
                 verification_rejection_reason=(
                     verification.rejection_reason if verification else None
                 ),
@@ -355,9 +329,7 @@ class AdministrationService:
         async with self._session_factory() as session:
             async with session.begin():
                 users_repo = AuthenticationRepository(session)
-                user = await users_repo.get_user_by_telegram_id(
-                    target_telegram_id, for_update=True
-                )
+                user = await users_repo.get_user_by_telegram_id(target_telegram_id, for_update=True)
                 if user is None:
                     raise UserNotFound("Akun tidak ditemukan.")
                 previous = user.account_status
@@ -404,23 +376,17 @@ class AdministrationService:
     async def suspend_user(
         self, admin_telegram_id: int, target_telegram_id: int
     ) -> UserModerationResult:
-        return await self._change_user_status(
-            admin_telegram_id, target_telegram_id, "suspend"
-        )
+        return await self._change_user_status(admin_telegram_id, target_telegram_id, "suspend")
 
     async def ban_user(
         self, admin_telegram_id: int, target_telegram_id: int
     ) -> UserModerationResult:
-        return await self._change_user_status(
-            admin_telegram_id, target_telegram_id, "ban"
-        )
+        return await self._change_user_status(admin_telegram_id, target_telegram_id, "ban")
 
     async def restore_user(
         self, admin_telegram_id: int, target_telegram_id: int
     ) -> UserModerationResult:
-        return await self._change_user_status(
-            admin_telegram_id, target_telegram_id, "restore"
-        )
+        return await self._change_user_status(admin_telegram_id, target_telegram_id, "restore")
 
     async def _record_audit_after_commit(
         self,
@@ -454,9 +420,7 @@ class AdministrationService:
         self, admin_telegram_id: int, limit: int = 20, offset: int = 0
     ) -> list[PendingCampusOutfitReview]:
         """Backend entry point for the Phase 2 Admin Bot."""
-        return await self._verifications().list_pending_for_review(
-            admin_telegram_id, limit, offset
-        )
+        return await self._verifications().list_pending_for_review(admin_telegram_id, limit, offset)
 
     async def count_pending_campus_outfit(self, admin_telegram_id: int) -> int:
         return await self._verifications().count_pending_for_review(admin_telegram_id)
@@ -464,16 +428,12 @@ class AdministrationService:
     async def get_campus_outfit_detail(
         self, admin_telegram_id: int, verification_id: int
     ) -> CampusOutfitReviewDetail:
-        return await self._verifications().get_review_detail(
-            admin_telegram_id, verification_id
-        )
+        return await self._verifications().get_review_detail(admin_telegram_id, verification_id)
 
     async def load_campus_outfit_evidence(
         self, admin_telegram_id: int, verification_id: int
     ) -> bytes:
-        return await self._verifications().load_evidence(
-            admin_telegram_id, verification_id
-        )
+        return await self._verifications().load_evidence(admin_telegram_id, verification_id)
 
     async def decide_campus_outfit(
         self,
@@ -492,9 +452,7 @@ class AdministrationService:
         )
         await self._record_audit_after_commit(
             admin_telegram_id=admin_telegram_id,
-            action=(
-                "campus_outfit.approve" if approve else "campus_outfit.reject"
-            ),
+            action=("campus_outfit.approve" if approve else "campus_outfit.reject"),
             target_type="campus_outfit_verification",
             target_id=verification_id,
             details={
@@ -511,9 +469,7 @@ class AdministrationService:
     ) -> list[AdminAuditView]:
         self._require_admin(admin_telegram_id)
         async with self._session_factory() as session:
-            rows = await AdministrationRepository(session).list_audit_logs(
-                limit, offset
-            )
+            rows = await AdministrationRepository(session).list_audit_logs(limit, offset)
             return [
                 AdminAuditView(
                     id=row.id,

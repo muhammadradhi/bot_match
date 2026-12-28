@@ -42,9 +42,7 @@ router = Router(name="global_actions")
 _HOME_LABELS = {MAIN_MENU_LABEL, "🏠 Menu Utama"}
 
 
-async def _require_username(
-    message: Message, user: User, state: FSMContext
-) -> bool:
+async def _require_username(message: Message, user: User, state: FSMContext) -> bool:
     if has_valid_username(user.telegram_username):
         return True
     await state.clear()
@@ -93,9 +91,7 @@ async def handle_global_view_match(
         return
     if not await _require_username(message, user, state):
         return
-    await send_matches_list(
-        message.bot, message.chat.id, user, app, state=state
-    )
+    await send_matches_list(message.bot, message.chat.id, user, app, state=state)
 
 
 @router.message(F.text == LIKE_NOTIFY_VIEW_LABEL)
@@ -111,9 +107,7 @@ async def handle_global_view_latest_like(
     if not await _require_username(message, user, state):
         return
     try:
-        _, total = await app.likes_service.list_incoming_likes(
-            user.id, limit=1, offset=0
-        )
+        _, total = await app.likes_service.list_incoming_likes(user.id, limit=1, offset=0)
         if total <= 0:
             await send_incoming_likes_list(
                 message.bot, message.chat.id, user, app, page=0, state=state
@@ -126,9 +120,7 @@ async def handle_global_view_latest_like(
         await message.answer(escape(str(exc), quote=False))
         return
     if not latest_views:
-        await send_incoming_likes_list(
-            message.bot, message.chat.id, user, app, page=0, state=state
-        )
+        await send_incoming_likes_list(message.bot, message.chat.id, user, app, page=0, state=state)
         return
     page = (total - 1) // INCOMING_LIKES_PAGE_SIZE
     shown = await send_incoming_like_profile(
@@ -159,12 +151,8 @@ async def handle_global_dismiss_like_notification(
         return
     if not await _require_username(message, user, state):
         return
-    await message.answer(
-        "Oke! Kamu bisa melihat Like masuk kapan saja melalui menu Likes You."
-    )
-    await send_incoming_likes_list(
-        message.bot, message.chat.id, user, app, page=0, state=state
-    )
+    await message.answer("Oke! Kamu bisa melihat Like masuk kapan saja melalui menu Likes You.")
+    await send_incoming_likes_list(message.bot, message.chat.id, user, app, page=0, state=state)
 
 
 @router.message(F.text == USERNAME_CHECK_LABEL)
@@ -198,18 +186,14 @@ async def handle_global_start_verification(
         return
     status = await app.verification_service.get_status(user.id)
     if status is not None and status.status == VerificationStatus.PENDING_REVIEW.value:
-        await message.answer(
-            "Pengajuan kamu masih diperiksa oleh admin."
-        )
+        await message.answer("Pengajuan kamu masih diperiksa oleh admin.")
         await send_verification_status(message.bot, message.chat.id, user, app)
         return
     if status is not None and status.status == VerificationStatus.APPROVED.value:
         await message.answer("Akun kamu sudah terverifikasi.")
         await send_verification_status(message.bot, message.chat.id, user, app)
         return
-    await send_verification_intro(
-        message.bot, message.chat.id, state, app
-    )
+    await send_verification_intro(message.bot, message.chat.id, state, app)
 
 
 @router.message(F.text == VERIFICATION_CHECK_STATUS_LABEL)

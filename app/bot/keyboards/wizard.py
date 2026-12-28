@@ -31,14 +31,8 @@ def wizard_preview_keyboard() -> ReplyKeyboardMarkup:
 
 def wizard_pick_keyboard() -> ReplyKeyboardMarkup:
     rows = [
-        [
-            KeyboardButton(text=PROFILE_FIELD_LABELS[field])
-            for field in ("photo", "gender", "name")
-        ],
-        [
-            KeyboardButton(text=PROFILE_FIELD_LABELS[field])
-            for field in ("year", "faculty")
-        ],
+        [KeyboardButton(text=PROFILE_FIELD_LABELS[field]) for field in ("photo", "gender", "name")],
+        [KeyboardButton(text=PROFILE_FIELD_LABELS[field]) for field in ("year", "faculty")],
         [
             KeyboardButton(text=PROFILE_FIELD_LABELS[field])
             for field in ("description", "preference")
@@ -56,14 +50,8 @@ def wizard_pick_keyboard() -> ReplyKeyboardMarkup:
 
 def edit_menu_keyboard() -> ReplyKeyboardMarkup:
     rows = [
-        [
-            KeyboardButton(text=PROFILE_FIELD_LABELS[field])
-            for field in ("photo", "gender", "name")
-        ],
-        [
-            KeyboardButton(text=PROFILE_FIELD_LABELS[field])
-            for field in ("year", "faculty")
-        ],
+        [KeyboardButton(text=PROFILE_FIELD_LABELS[field]) for field in ("photo", "gender", "name")],
+        [KeyboardButton(text=PROFILE_FIELD_LABELS[field]) for field in ("year", "faculty")],
         [
             KeyboardButton(text=PROFILE_FIELD_LABELS[field])
             for field in ("description", "preference")

@@ -81,8 +81,7 @@ async def handle_report_category(
     await callback.answer()
     await callback.bot.send_message(
         callback.from_user.id,
-        "Alasan laporan dipilih.\n\n"
-        "Kirim penjelasan singkat (opsional), atau tekan Lewati.",
+        "Alasan laporan dipilih.\n\nKirim penjelasan singkat (opsional), atau tekan Lewati.",
         reply_markup=report_description_keyboard(),
     )
 
@@ -102,17 +101,14 @@ async def handle_report_category_text(
         return
     text = (message.text or "").strip()
     if text == "Menu Utama":
-        await send_main_menu(
-            message.bot, message.chat.id, app, user, state=state
-        )
+        await send_main_menu(message.bot, message.chat.id, app, user, state=state)
         return
     if text == "Batal":
         await state.clear()
         await state.set_state(MenuStates.main)
         await state.set_data({})
         await message.answer(
-            "Laporan dibatalkan.\n\n"
-            "Ketik angka 1-7 atau tekan tombol untuk melanjutkan.",
+            "Laporan dibatalkan.\n\nKetik angka 1-7 atau tekan tombol untuk melanjutkan.",
             reply_markup=main_menu_keyboard(),
         )
         return
@@ -122,18 +118,14 @@ async def handle_report_category_text(
         if 1 <= number <= len(categories):
             category = categories[number - 1]
             await state.set_state(ReportStates.waiting_description)
-            await state.set_data(
-                {"target_id": target_id, "category": category}
-            )
+            await state.set_data({"target_id": target_id, "category": category})
             await message.answer(
                 "Alasan laporan dipilih.\n\n"
                 "Kirim penjelasan singkat (opsional), atau tekan Lewati.",
                 reply_markup=report_description_keyboard(),
             )
             return
-    await message.answer(
-        "Pilihan tidak dikenal. Ketik angka 1-5 atau tekan tombol."
-    )
+    await message.answer("Pilihan tidak dikenal. Ketik angka 1-5 atau tekan tombol.")
     await message.answer(
         report_category_prompt(),
         reply_markup=report_categories_keyboard(target_id),
@@ -173,8 +165,7 @@ async def handle_report_cancel(
     await callback.answer()
     await callback.bot.send_message(
         callback.from_user.id,
-        "Laporan dibatalkan.\n\n"
-        "Ketik angka 1-7 atau tekan tombol untuk melanjutkan.",
+        "Laporan dibatalkan.\n\nKetik angka 1-7 atau tekan tombol untuk melanjutkan.",
         reply_markup=main_menu_keyboard(),
     )
 
@@ -206,15 +197,12 @@ async def handle_report_skip_text(
 
 
 @router.message(ReportStates.waiting_description, F.text == "Batal")
-async def handle_report_cancel_text(
-    message: Message, state: FSMContext
-) -> None:
+async def handle_report_cancel_text(message: Message, state: FSMContext) -> None:
     await state.clear()
     await state.set_state(MenuStates.main)
     await state.set_data({})
     await message.answer(
-        "Laporan dibatalkan.\n\n"
-        "Ketik angka 1-7 atau tekan tombol untuk melanjutkan.",
+        "Laporan dibatalkan.\n\nKetik angka 1-7 atau tekan tombol untuk melanjutkan.",
         reply_markup=main_menu_keyboard(),
     )
 

@@ -57,9 +57,7 @@ class AuthenticationService:
             repo = AuthenticationRepository(session)
             return await repo.get_user_by_id(user_id)
 
-    async def update_telegram_username(
-        self, telegram_id: int, username: str | None
-    ) -> User | None:
+    async def update_telegram_username(self, telegram_id: int, username: str | None) -> User | None:
         normalized = normalize_telegram_username(username)
         async with self._session_factory() as session:
             async with session.begin():
@@ -95,9 +93,7 @@ class AuthenticationService:
             if user.account_status != AccountStatus.ACTIVE:
                 raise AccountInactive("Akun kamu sedang tidak aktif.")
             if not await VerificationRepository(session).is_approved(user.id):
-                raise VerificationRequired(
-                    "Akun kamu belum terverifikasi Campus Outfit."
-                )
+                raise VerificationRequired("Akun kamu belum terverifikasi Campus Outfit.")
         return user
 
     async def delete_account(self, telegram_id: int) -> None:
@@ -128,8 +124,7 @@ class AuthenticationService:
                         deleted = False
                     if not deleted:
                         raise VerificationStorageError(
-                            "Bukti Campus Outfit gagal dihapus. Coba lagi sebelum "
-                            "menghapus akun."
+                            "Bukti Campus Outfit gagal dihapus. Coba lagi sebelum menghapus akun."
                         )
                 await repo.delete_user(user_id)
         logger.info("account_deleted", extra={"user_id": user_id})

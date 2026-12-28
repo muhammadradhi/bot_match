@@ -155,6 +155,45 @@ Riwayat keputusan dan aksi admin dari Admin Bot. Tidak menyimpan token, password
 
 Index pada `created_at` dan `admin_telegram_id` untuk daftar aktivitas terbaru/admin. Audit untuk review laporan dan moderasi pengguna ditulis dalam transaksi yang sama dengan perubahan status; audit keputusan Campus Outfit ditulis setelah keputusan commit dan kegagalan audit tidak membatalkan keputusan.
 
+### 11. `shutdown_announcements`
+
+Satu baris per operasi pengumuman shutdown atau pemulihan otomatis. Tidak menyimpan token, salinan data pengguna, atau isi pesan per penerima.
+
+| Kolom | Tipe | Keterangan |
+|---|---|---|
+| `id` | INTEGER PK | Primary key. |
+| `announcement_type` | VARCHAR(32) NOT NULL | `maintenance`, `offline_mode`, atau `recovery`. |
+| `title` | VARCHAR(255) NOT NULL | Judul internal pengumuman. |
+| `content` | TEXT NOT NULL | Isi pesan HTML yang dikirim. |
+| `status` | VARCHAR(32) NOT NULL DEFAULT `pending` | Status pengumuman awal: `pending`, `in_progress`, `completed`, atau `failed`. |
+| `total_targets` | INTEGER NOT NULL DEFAULT 0 | Jumlah target pada pengumuman awal. |
+| `successful`, `failed` | INTEGER NOT NULL DEFAULT 0 | Hasil pengiriman awal. |
+| `started_at`, `completed_at` | TIMESTAMPTZ NULL | Waktu mulai/selesai pengiriman awal. |
+| `recovery_status` | VARCHAR(32) NOT NULL DEFAULT `none` | Status pemulihan: `none`, `pending`, `in_progress`, `completed`, atau `failed`. |
+| `recovery_total`, `recovery_successful`, `recovery_failed` | INTEGER NOT NULL DEFAULT 0 | Hasil pengiriman pemulihan kumulatif. |
+| `recovery_started_at`, `recovery_completed_at` | TIMESTAMPTZ NULL | Waktu mulai/selesai pemulihan. |
+| `admin_telegram_id` | BIGINT NOT NULL | Admin yang membuat pengumuman. |
+| `created_at`, `updated_at` | TIMESTAMPTZ NOT NULL | Metadata teknis. |
+
+Constraint: check `announcement_type`, `status`, dan `recovery_status`. Index pada `recovery_status`, `(status, created_at)`, dan `admin_telegram_id`. Pengumuman awal yang selesai mengubah `recovery_status` menjadi `pending`; startup berikutnya mengklaim baris dengan `FOR UPDATE SKIP LOCKED` dan advisory lock PostgreSQL.
+
+### 12. `broadcast_delivery_status`
+
+Status pengiriman per penerima per jenis pengiriman (`initial` atau `recovery`). Penerima tidak diduplikasi ke tabel kontak; hanya `users.telegram_id` yang dirujuk secara logis tanpa foreign key agar riwayat pengiriman tetap tersimpan saat akun dihapus atau dibuat ulang.
+
+| Kolom | Tipe | Keterangan |
+|---|---|---|
+| `id` | INTEGER PK | Primary key. |
+| `announcement_id` | INTEGER NOT NULL FK -> `shutdown_announcements.id` ON DELETE CASCADE | Pengumuman terkait. |
+| `telegram_id` | BIGINT NOT NULL | ID Telegram penerima saat pengiriman. |
+| `delivery_type` | VARCHAR(16) NOT NULL | `initial` atau `recovery`. |
+| `status` | VARCHAR(32) NOT NULL DEFAULT `pending` | `pending`, `sent`, atau `failed`. |
+| `error_reason` | TEXT NULL | Jenis error singkat bila gagal. |
+| `sent_at` | TIMESTAMPTZ NULL | Waktu sukses kirim. |
+| `created_at` | TIMESTAMPTZ NOT NULL | Metadata teknis. |
+
+Constraint: check `delivery_type` dan `status`; unique `(announcement_id, telegram_id, delivery_type)`; index `(announcement_id, delivery_type, status)` dan `telegram_id`. Penerima yang sudah `sent` untuk tipe yang sama dilewati saat resume; status `failed` tidak dianggap terkirim.
+
 ## Relasi
 
 ```text
@@ -167,14 +206,17 @@ users *---* users melalui matches (user_one_id, user_two_id)
 users *---* users melalui blocks (blocker_id, blocked_id)
 users 1---* reports (reporter_id / reported_user_id)
 admin (Telegram ID) 1---* admin_audit_logs
+shutdown_announcements 1---* broadcast_delivery_status (announcement_id FK ON DELETE CASCADE)
+users.telegram_id 1---* broadcast_delivery_status (logis, tanpa FK)
 ```
 
 Semua foreign key memakai `ON DELETE CASCADE` sesuai kebijakan penghapusan akun saat ini. Penghapusan akun pengguna menghapus data terkait; evidence file di private storage dihapus melalui service sebelum baris akun dihapus.
 
 ## Index dan Integritas
 
-- Unique constraint: `users.telegram_id`, `users.email` (legacy), `profiles.user_id`, `discovery_filters.user_id`, pasangan like, pasangan pass, pasangan match, pasangan block.
+- Unique constraint: `users.telegram_id`, `users.email` (legacy), `profiles.user_id`, `discovery_filters.user_id`, pasangan like, pasangan pass, pasangan match, pasangan block, serta `(announcement_id, telegram_id, delivery_type)` pada `broadcast_delivery_status`.
 - Migrasi `f6a7b8c9d0e1_love_note_contact_reveal.py` menambahkan `likes.note` beserta check panjang maksimal 200 karakter dan menghapus kolom consent dari `matches`; downgrade mengembalikan kolom consent dan menghapus `likes.note`.
+- Migrasi `a1b2c3d4e5f6_shutdown_announcement_broadcast.py` membuat `shutdown_announcements` dan `broadcast_delivery_status` beserta check, unique, foreign key cascade, dan index; downgrade menghapus keduanya.
 - Index tambahan: penerima like/pass, pasangan match per pengguna, blokir per pengguna, laporan berdasarkan status dan pengguna terlapor, verifikasi Campus Outfit berdasarkan pengguna/waktu dan status/waktu, serta index unik filter per pengguna.
 - Constraint check di database melengkapi validasi aplikasi untuk nilai enum penting dan larangan self-like/self-pass/self-match/self-block/self-report.
 - Operasi kritis (mutual matching) memakai transaksi dan row lock pada baris pengguna untuk menghindari race condition like timbal balik.
@@ -186,6 +228,7 @@ Semua foreign key memakai `ON DELETE CASCADE` sesuai kebijakan penghapusan akun 
 - Migrasi `c1d2e3f4a5b6_campus_outfit_verification.py` membuat tabel `campus_outfit_verifications` dan menghapus tabel `ktm_verifications` beserta index-nya. Tidak ada backfill status: akun lama wajib melakukan verifikasi Campus Outfit baru.
 - Migrasi Phase 2 `e5f6a7b8c9d0_admin_audit_logs.py` (revises `d4e5f6a7b8c9`) membuat tabel `admin_audit_logs` beserta index `created_at` dan `admin_telegram_id`; downgrade menghapus index dan tabel tersebut tanpa mengubah data inti.
 - Downgrade migrasi Campus Outfit membuat ulang tabel `ktm_verifications` kosong dan menghapus `campus_outfit_verifications`. Keputusan Campus Outfit yang sudah tercatat tidak dapat dikembalikan dan tidak di-backfill ke KTM.
+- Migrasi `a1b2c3d4e5f6_shutdown_announcement_broadcast.py` (revises `f6a7b8c9d0e1`) membuat tabel `shutdown_announcements` dan `broadcast_delivery_status`; tidak ada backfill data pengguna.
 - `alembic/env.py` memakai `DATABASE_URL` dari environment/`.env` melalui `load_database_url()`.
 - Menjalankan migrasi: `alembic upgrade head` (lokal) atau melalui service bot Docker Compose.
 - Jangan mengubah schema production secara manual. Fixture tes mereset schema database tes lalu menjalankan `alembic upgrade head`, sehingga migrasi ikut teruji.

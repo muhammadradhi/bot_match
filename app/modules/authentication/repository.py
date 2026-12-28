@@ -22,9 +22,7 @@ class AuthenticationRepository:
         result = await self._session.execute(statement)
         return result.scalar_one_or_none()
 
-    async def get_user_by_id(
-        self, user_id: int, *, for_update: bool = False
-    ) -> User | None:
+    async def get_user_by_id(self, user_id: int, *, for_update: bool = False) -> User | None:
         if not for_update:
             return await self._session.get(User, user_id)
         result = await self._session.execute(

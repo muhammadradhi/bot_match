@@ -88,9 +88,7 @@ async def send_matches_list(
         ]
     )
     await state.set_state(MenuStates.matches)
-    await state.set_data(
-        {"match_ids": [match.match_id for match in matches]}
-    )
+    await state.set_data({"match_ids": [match.match_id for match in matches]})
     await bot.send_message(
         chat_id,
         "\n".join(lines),
@@ -108,9 +106,7 @@ async def handle_matches_menu(
         await send_username_required(callback.bot, callback.from_user.id)
         return
     await callback.answer()
-    await send_matches_list(
-        callback.bot, callback.from_user.id, user, app, state=state
-    )
+    await send_matches_list(callback.bot, callback.from_user.id, user, app, state=state)
 
 
 @router.message(MenuStates.matches, F.text == MAIN_MENU_LABEL)
@@ -120,9 +116,7 @@ async def handle_matches_main_menu(
     user: User,
     app: AppServices,
 ) -> None:
-    await send_main_menu(
-        message.bot, message.chat.id, app, user, state=state
-    )
+    await send_main_menu(message.bot, message.chat.id, app, user, state=state)
 
 
 @router.message(MenuStates.matches, F.text.regexp(r"^\d+$"))
@@ -144,9 +138,7 @@ async def handle_matches_number(
         )
         return
     match_id = match_ids[number - 1]
-    found = await send_match_detail(
-        message.bot, message.chat.id, user, match_id, app, state=state
-    )
+    found = await send_match_detail(message.bot, message.chat.id, user, match_id, app, state=state)
     if not found:
         await message.answer("Match tidak ditemukan.")
 
@@ -178,9 +170,7 @@ async def handle_matches_likes_label(
         return
     from app.bot.handlers.likes import send_incoming_likes_list
 
-    await send_incoming_likes_list(
-        message.bot, message.chat.id, user, app, state=state
-    )
+    await send_incoming_likes_list(message.bot, message.chat.id, user, app, state=state)
 
 
 def _contact_note(detail) -> str:
@@ -190,8 +180,7 @@ def _contact_note(detail) -> str:
     elif detail.chat_url and detail.other_username:
         username = escape(detail.other_username, quote=False)
         lines.append(
-            f"Username Telegram: @{username}\n"
-            "Kamu bisa membuka chat lewat tombol di bawah."
+            f"Username Telegram: @{username}\nKamu bisa membuka chat lewat tombol di bawah."
         )
     else:
         lines.append(
@@ -361,9 +350,7 @@ async def handle_unmatch_ask_text(
         return
     if detail.status != "active":
         await message.answer("Match ini sudah tidak aktif.")
-        await send_match_detail(
-            message.bot, message.chat.id, user, match_id, app, state=state
-        )
+        await send_match_detail(message.bot, message.chat.id, user, match_id, app, state=state)
         return
     name = escape(detail.other_profile.name, quote=False)
     await state.set_state(MenuStates.match_unmatch_confirm)
@@ -436,9 +423,7 @@ async def handle_unmatch_cancel_text(
         await state.clear()
         await message.answer("Sesi match sudah berakhir.")
         return
-    await send_match_detail(
-        message.bot, message.chat.id, user, match_id, app, state=state
-    )
+    await send_match_detail(message.bot, message.chat.id, user, match_id, app, state=state)
 
 
 @router.message(MenuStates.match_block_confirm, F.text == BLOCK_CONFIRM_LABEL)
@@ -453,9 +438,7 @@ async def handle_match_block_confirm_text(
         await state.clear()
         await message.answer("Sesi match sudah berakhir.")
         return
-    ok, text = await _perform_block(
-        message.bot, message.chat.id, user, match_id, app, state=state
-    )
+    ok, text = await _perform_block(message.bot, message.chat.id, user, match_id, app, state=state)
     if not ok:
         await message.answer(text)
 
@@ -472,9 +455,7 @@ async def handle_match_block_cancel_text(
         await state.clear()
         await message.answer("Sesi match sudah berakhir.")
         return
-    await send_match_detail(
-        message.bot, message.chat.id, user, match_id, app, state=state
-    )
+    await send_match_detail(message.bot, message.chat.id, user, match_id, app, state=state)
 
 
 @router.callback_query(F.data.startswith("match:chat_decline:"))

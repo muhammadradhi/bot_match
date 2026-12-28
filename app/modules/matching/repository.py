@@ -100,7 +100,5 @@ class MatchingRepository:
     async def delete_match(self, user_a: int, user_b: int) -> None:
         one, two = canonical_pair(user_a, user_b)
         await self._session.execute(
-            delete(Match).where(
-                Match.user_one_id == one, Match.user_two_id == two
-            )
+            delete(Match).where(Match.user_one_id == one, Match.user_two_id == two)
         )

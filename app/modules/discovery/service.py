@@ -60,9 +60,7 @@ class DiscoveryService:
         if viewer.account_status != AccountStatus.ACTIVE:
             raise AccountInactive("Akun kamu sedang tidak aktif.")
         if normalize_telegram_username(viewer.telegram_username) is None:
-            raise UsernameRequired(
-                "Username Telegram wajib diatur sebelum mengakses discovery."
-            )
+            raise UsernameRequired("Username Telegram wajib diatur sebelum mengakses discovery.")
         if not await VerificationRepository(session).is_approved(viewer_user_id):
             raise VerificationRequired("Akun kamu belum terverifikasi Campus Outfit.")
         profile = await ProfileRepository(session).get_by_user_id(viewer_user_id)

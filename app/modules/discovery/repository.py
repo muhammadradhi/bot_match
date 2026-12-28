@@ -82,14 +82,18 @@ class DiscoveryRepository:
         preferences: tuple[str, ...] = (),
     ) -> tuple[Profile, int] | None:
         viewer_like = aliased(Like, name="viewer_like")
-        stale_unmatched_match = exists().where(
-            Match.status == MatchStatus.UNMATCHED.value,
-            or_(
-                and_(Match.user_one_id == viewer_id, Match.user_two_id == User.id),
-                and_(Match.user_one_id == User.id, Match.user_two_id == viewer_id),
-            ),
-            Match.updated_at >= viewer_like.created_at,
-        ).correlate(viewer_like, User)
+        stale_unmatched_match = (
+            exists()
+            .where(
+                Match.status == MatchStatus.UNMATCHED.value,
+                or_(
+                    and_(Match.user_one_id == viewer_id, Match.user_two_id == User.id),
+                    and_(Match.user_one_id == User.id, Match.user_two_id == viewer_id),
+                ),
+                Match.updated_at >= viewer_like.created_at,
+            )
+            .correlate(viewer_like, User)
+        )
         liked = exists().where(
             viewer_like.sender_id == viewer_id,
             viewer_like.receiver_id == User.id,

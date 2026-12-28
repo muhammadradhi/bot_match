@@ -66,9 +66,7 @@ class AdminAuthService:
     @staticmethod
     def _lock_message(remaining: timedelta) -> str:
         minutes = max(1, int((remaining.total_seconds() + 59) // 60))
-        return (
-            f"Terlalu banyak percobaan login. Coba lagi dalam {minutes} menit."
-        )
+        return f"Terlalu banyak percobaan login. Coba lagi dalam {minutes} menit."
 
     def _lock_remaining_locked(self, telegram_id: int, now: datetime) -> timedelta:
         locked_until = self._locked_until.get(telegram_id)
@@ -87,9 +85,7 @@ class AdminAuthService:
             if remaining:
                 raise AdminAuthLocked(self._lock_message(remaining))
             if not self.configured:
-                raise AdminAuthNotConfigured(
-                    "Login admin belum dikonfigurasi. Hubungi operator."
-                )
+                raise AdminAuthNotConfigured("Login admin belum dikonfigurasi. Hubungi operator.")
             self._pending.add(telegram_id)
 
     async def cancel_login(self, telegram_id: int) -> None:

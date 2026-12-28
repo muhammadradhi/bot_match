@@ -37,15 +37,12 @@ class UserContextMiddleware(BaseMiddleware):
         if (
             isinstance(event, Message)
             and is_post_delete_later_text(event.text)
-            and await self._auth_service.get_user_by_telegram_id(telegram_user.id)
-            is None
+            and await self._auth_service.get_user_by_telegram_id(telegram_user.id) is None
         ):
             return await handler(event, data)
 
         user = await self._auth_service.get_or_create_user(telegram_user.id)
-        normalized_username = normalize_telegram_username(
-            getattr(telegram_user, "username", None)
-        )
+        normalized_username = normalize_telegram_username(getattr(telegram_user, "username", None))
         if user.telegram_username != normalized_username:
             updated = await self._auth_service.update_telegram_username(
                 telegram_user.id, telegram_user.username

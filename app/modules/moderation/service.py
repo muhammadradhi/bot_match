@@ -47,9 +47,7 @@ class ModerationService:
         self._session_factory = session_factory
         self._settings = settings
 
-    async def _require_actor(
-        self, session: AsyncSession, user_id: int
-    ) -> None:
+    async def _require_actor(self, session: AsyncSession, user_id: int) -> None:
         user = await AuthenticationRepository(session).get_user_by_id(user_id)
         if user is None:
             raise UserNotFound("Akun tidak ditemukan.")
@@ -89,9 +87,7 @@ class ModerationService:
         async with self._session_factory() as session:
             await self._require_actor(session, user_id)
             repo = ModerationRepository(session)
-            rows = await repo.list_blocks_for_blocker(
-                user_id, limit=limit, offset=offset
-            )
+            rows = await repo.list_blocks_for_blocker(user_id, limit=limit, offset=offset)
             total = await repo.count_blocks_for_blocker(user_id)
             views = [
                 BlockedUserView(
@@ -103,9 +99,7 @@ class ModerationService:
             ]
             return views, total
 
-    async def get_blocked_user(
-        self, user_id: int, blocked_user_id: int
-    ) -> BlockedUserView | None:
+    async def get_blocked_user(self, user_id: int, blocked_user_id: int) -> BlockedUserView | None:
         async with self._session_factory() as session:
             await self._require_actor(session, user_id)
             row = await ModerationRepository(session).get_block_for_blocker(
@@ -126,9 +120,7 @@ class ModerationService:
         async with self._session_factory() as session:
             async with session.begin():
                 await self._require_actor(session, blocker_id)
-                deleted = await ModerationRepository(session).delete_block(
-                    blocker_id, blocked_id
-                )
+                deleted = await ModerationRepository(session).delete_block(blocker_id, blocked_id)
                 logger.info(
                     "user_unblocked",
                     extra={
@@ -162,9 +154,7 @@ class ModerationService:
                 if reporter.account_status != AccountStatus.ACTIVE:
                     raise AccountInactive("Akun kamu sedang tidak aktif.")
                 if not await VerificationRepository(session).is_approved(reporter_id):
-                    raise VerificationRequired(
-                        "Akun kamu belum terverifikasi Campus Outfit."
-                    )
+                    raise VerificationRequired("Akun kamu belum terverifikasi Campus Outfit.")
                 reported = await users_repo.get_user_by_id(reported_user_id)
                 if reported is None:
                     raise UserNotFound("Akun yang dilaporkan tidak ditemukan.")
@@ -188,9 +178,7 @@ class ModerationService:
                 try:
                     await repo.add_report(report)
                 except IntegrityError as exc:
-                    raise AlreadyReported(
-                        "Laporan untuk akun ini masih dalam peninjauan."
-                    ) from exc
+                    raise AlreadyReported("Laporan untuk akun ini masih dalam peninjauan.") from exc
                 logger.info(
                     "user_reported",
                     extra={

@@ -29,6 +29,20 @@ class FakeVerificationService:
         return 0
 
 
+class FakeBroadcastService:
+    def __init__(self, events: list[str], *, fail: bool = False) -> None:
+        self.events = events
+        self.fail = fail
+        self.bots: list[object] = []
+
+    async def recover_pending_startups(self, bot) -> list[object]:
+        self.events.append("recover")
+        self.bots.append(bot)
+        if self.fail:
+            raise RuntimeError("recovery failed")
+        return []
+
+
 class FakeDatabase:
     async def dispose(self) -> None:
         return None
@@ -71,8 +85,10 @@ def _fake_settings() -> SimpleNamespace:
 async def test_startup_runs_expiry_and_cleanup_before_polling(monkeypatch) -> None:
     events: list[str] = []
     verification = FakeVerificationService(events)
+    broadcast = FakeBroadcastService(events)
     services = SimpleNamespace(
         verification_service=verification,
+        broadcast_service=broadcast,
         database=FakeDatabase(),
     )
     bot = FakeBot()
@@ -85,14 +101,17 @@ async def test_startup_runs_expiry_and_cleanup_before_polling(monkeypatch) -> No
     monkeypatch.setattr(main_module, "create_dispatcher", lambda app: dispatcher)
 
     await main_module.run()
-    assert events == ["expire", "cleanup", "polling"]
+    assert events == ["expire", "cleanup", "recover", "polling"]
+    assert broadcast.bots == [bot]
 
 
 async def test_startup_cleanup_runs_even_if_expiry_fails(monkeypatch) -> None:
     events: list[str] = []
     verification = FakeVerificationService(events, fail_expire=True)
+    broadcast = FakeBroadcastService(events)
     services = SimpleNamespace(
         verification_service=verification,
+        broadcast_service=broadcast,
         database=FakeDatabase(),
     )
     dispatcher = FakeDispatcher(events)
@@ -104,13 +123,16 @@ async def test_startup_cleanup_runs_even_if_expiry_fails(monkeypatch) -> None:
     monkeypatch.setattr(main_module, "create_dispatcher", lambda app: dispatcher)
 
     await main_module.run()
-    assert events == ["expire", "cleanup", "polling"]
+    assert events == ["expire", "cleanup", "recover", "polling"]
+    assert len(broadcast.bots) == 1
 
 
 async def test_startup_injects_and_closes_optional_admin_notifier(monkeypatch) -> None:
     events: list[str] = []
+    broadcast = FakeBroadcastService(events)
     services = SimpleNamespace(
         verification_service=FakeVerificationService(events),
+        broadcast_service=broadcast,
         database=FakeDatabase(),
     )
     bot = FakeBot()
@@ -140,14 +162,17 @@ async def test_startup_injects_and_closes_optional_admin_notifier(monkeypatch) -
     await main_module.run()
     assert tokens == ["123456:TEST-TOKEN", "999:ADMIN-TOKEN"]
     assert captured == {"app": services, "admin_notifier_bot": admin_bot}
+    assert broadcast.bots == [bot]
     assert bot.session.closed is True
     assert admin_bot.session.closed is True
 
 
 async def test_startup_skips_admin_notifier_without_token(monkeypatch) -> None:
     events: list[str] = []
+    broadcast = FakeBroadcastService(events)
     services = SimpleNamespace(
         verification_service=FakeVerificationService(events),
+        broadcast_service=broadcast,
         database=FakeDatabase(),
     )
     bot = FakeBot()
@@ -176,3 +201,24 @@ async def test_startup_skips_admin_notifier_without_token(monkeypatch) -> None:
     assert tokens == ["123456:TEST-TOKEN"]
     assert captured == {"admin_notifier_bot": None}
     assert bot.session.closed is True
+
+
+async def test_startup_recovery_failure_does_not_block_polling(monkeypatch) -> None:
+    events: list[str] = []
+    broadcast = FakeBroadcastService(events, fail=True)
+    services = SimpleNamespace(
+        verification_service=FakeVerificationService(events),
+        broadcast_service=broadcast,
+        database=FakeDatabase(),
+    )
+    bot = FakeBot()
+    dispatcher = FakeDispatcher(events)
+
+    monkeypatch.setattr(main_module, "get_settings", _fake_settings)
+    monkeypatch.setattr(main_module, "configure_logging", lambda level: None)
+    monkeypatch.setattr(main_module, "build_services", lambda settings: services)
+    monkeypatch.setattr(main_module, "create_bot", lambda token: bot)
+    monkeypatch.setattr(main_module, "create_dispatcher", lambda app: dispatcher)
+
+    await main_module.run()
+    assert events == ["expire", "cleanup", "recover", "polling"]

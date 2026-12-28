@@ -51,6 +51,10 @@ async def run() -> None:
             await services.verification_service.cleanup_evidence()
         except Exception:  # noqa: BLE001 - cleanup failure must not stop the bot
             logger.exception("campus_outfit_evidence_cleanup_failed")
+        try:
+            await services.broadcast_service.recover_pending_startups(bot)
+        except Exception:  # noqa: BLE001 - recovery failure must not stop the bot
+            logger.exception("startup_recovery_failed")
         await dispatcher.start_polling(
             bot,
             allowed_updates=dispatcher.resolve_used_update_types(),

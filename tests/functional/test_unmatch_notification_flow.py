@@ -10,12 +10,8 @@ from tests.conftest import (
 async def test_unmatch_rediscovery_like_notification_and_love_back(
     harness: BotHarness, make_user
 ) -> None:
-    alice = await make_user(
-        9651, name="Alice", photo_file_id="photo-alice", username="alice_flow"
-    )
-    bob = await make_user(
-        9652, name="Bob", photo_file_id="photo-bob", username="bob_flow"
-    )
+    alice = await make_user(9651, name="Alice", photo_file_id="photo-alice", username="alice_flow")
+    bob = await make_user(9652, name="Bob", photo_file_id="photo-bob", username="bob_flow")
     harness.usernames[alice.telegram_id] = "alice_flow"
     harness.usernames[bob.telegram_id] = "bob_flow"
     harness.clear()
@@ -54,10 +50,8 @@ async def test_unmatch_rediscovery_like_notification_and_love_back(
     assert "Alice" not in (bob_prompts[0].text or "")
     assert _reply_labels(bob_prompts[0]) == ["💗 Mau lihat", "🙈 Ngga dulu"]
 
-    incoming_views, incoming_total = (
-        await harness.services.likes_service.list_incoming_likes(
-            bob.id, limit=10, offset=0
-        )
+    incoming_views, incoming_total = await harness.services.likes_service.list_incoming_likes(
+        bob.id, limit=10, offset=0
     )
     assert incoming_total == 1
     assert [view.sender_user_id for view in incoming_views] == [alice.id]

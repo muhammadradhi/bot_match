@@ -42,6 +42,8 @@ from argon2 import PasswordHasher
 from sqlalchemy import text
 from sqlalchemy.pool import NullPool
 
+from app.admin_bot.dispatcher import create_admin_dispatcher
+from app.bot import create_bot
 from app.bot.container import build_services
 from app.bot.dispatcher import create_dispatcher
 from app.core.config import Settings
@@ -65,9 +67,9 @@ TEST_DATABASE_URL = os.getenv(
 )
 ADMIN_TELEGRAM_ID = 999999
 ADMIN_BOT_PASSWORD = "admin-test-password-123"
-ADMIN_BOT_PASSWORD_HASH = PasswordHasher(
-    time_cost=1, memory_cost=8, parallelism=1
-).hash(ADMIN_BOT_PASSWORD)
+ADMIN_BOT_PASSWORD_HASH = PasswordHasher(time_cost=1, memory_cost=8, parallelism=1).hash(
+    ADMIN_BOT_PASSWORD
+)
 VALID_PHOTO_BYTES = b"\xff\xd8\xff\xe0" + b"\x00" * 64
 
 
@@ -109,12 +111,24 @@ def settings() -> Settings:
     )
 
 
+@pytest.fixture(scope="session")
+def admin_dispatcher(migrated_database: None, settings: Settings, tmp_path_factory) -> Dispatcher:
+    db = Database(TEST_DATABASE_URL, poolclass=NullPool)
+    storage = PrivateFileStorage(tmp_path_factory.mktemp("admin_bot_bootstrap"))
+    services = build_services(settings, database=db, storage=storage)
+    notifier_bot = create_bot("123456:PUBLIC-TEST")
+    return create_admin_dispatcher(services, notifier_bot)
+
+
 @pytest_asyncio.fixture
 async def database(migrated_database: None) -> AsyncIterator[Database]:
     db = Database(TEST_DATABASE_URL)
     async with db.engine.begin() as conn:
         await conn.execute(
-            text("TRUNCATE users, admin_audit_logs RESTART IDENTITY CASCADE")
+            text(
+                "TRUNCATE users, admin_audit_logs, shutdown_announcements, "
+                "broadcast_delivery_status RESTART IDENTITY CASCADE"
+            )
         )
     yield db
     await db.dispose()
@@ -166,9 +180,7 @@ def moderation_service(database: Database, settings: Settings) -> ModerationServ
 def admin_service(
     database: Database, settings: Settings, verification_service: VerificationService
 ) -> AdministrationService:
-    return AdministrationService(
-        database.session_factory, settings, verification_service
-    )
+    return AdministrationService(database.session_factory, settings, verification_service)
 
 
 ProfileFactory = Callable[..., Awaitable[User]]
@@ -491,7 +503,10 @@ async def reset_functional_state(request: pytest.FixtureRequest) -> Any:
     db = Database(TEST_DATABASE_URL)
     async with db.engine.begin() as conn:
         await conn.execute(
-            text("TRUNCATE users, admin_audit_logs RESTART IDENTITY CASCADE")
+            text(
+                "TRUNCATE users, admin_audit_logs, shutdown_announcements, "
+                "broadcast_delivery_status RESTART IDENTITY CASCADE"
+            )
         )
     await db.dispose()
     harness = request.getfixturevalue("harness")
@@ -505,4 +520,3 @@ async def reset_functional_state(request: pytest.FixtureRequest) -> Any:
             if path.is_file():
                 path.unlink()
     yield
-

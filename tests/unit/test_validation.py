@@ -147,9 +147,11 @@ def test_discovery_filter_validation() -> None:
     ]
     assert validate_academic_years([2023, 2023, 2022], years) == [2023, 2022]
     assert validate_genders(["M", "Laki-laki", "f", "Perempuan", "F"]) == ["M", "F"]
-    assert validate_preferences(
-        ["dating", "dating", "just_friend", "study_buddy"]
-    ) == ["dating", "just_friend", "study_buddy"]
+    assert validate_preferences(["dating", "dating", "just_friend", "study_buddy"]) == [
+        "dating",
+        "just_friend",
+        "study_buddy",
+    ]
 
     with pytest.raises(ValidationError):
         validate_faculties(["Fakultas Z"], faculties)
