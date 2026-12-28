@@ -184,3 +184,97 @@ async def test_incoming_like_view_exposes_note(make_user, likes_service) -> None
     by_id = {view.like_id: view for view in views}
     assert by_id[created.like_id].note == "Halo dari note"
     assert by_id[created_plain.like_id].note is None
+
+
+async def test_love_back_requires_actual_incoming_like(
+    make_user, likes_service, matching_service, database
+) -> None:
+    from sqlalchemy import func, select
+
+    from app.core.exceptions import ValidationError
+    from app.database.models import Like, Match
+
+    sender = await make_user(7501, name="Sender", username="sender_u", preference="dating")
+    receiver = await make_user(
+        7502, name="Receiver", username="receiver_u", preference="just_friend"
+    )
+    with pytest.raises(ValidationError):
+        await likes_service.like_user(
+            receiver.id, sender.id, accept_incoming_like=True
+        )
+
+    async with database.session_factory() as session:
+        like_count = (await session.execute(select(func.count(Like.id)))).scalar_one()
+        match_count = (await session.execute(select(func.count(Match.id)))).scalar_one()
+    assert like_count == 0
+    assert match_count == 0
+    assert await matching_service.list_matches(receiver.id) == []
+
+
+async def test_love_back_keeps_self_block_and_pass_restrictions(
+    make_user, likes_service, moderation_service, matching_service, discovery_service
+) -> None:
+    from app.core.exceptions import SelfInteraction, UserBlocked, ValidationError
+
+    sender = await make_user(7511, name="Sender", username="sender_u", preference="dating")
+    receiver = await make_user(
+        7512, name="Receiver", username="receiver_u", preference="just_friend"
+    )
+    with pytest.raises(SelfInteraction):
+        await likes_service.like_user(
+            receiver.id, receiver.id, accept_incoming_like=True
+        )
+
+    await discovery_service.update_filters(sender.id, preferences=[])
+    assert (await likes_service.like_user(sender.id, receiver.id)).new_like is True
+
+    await moderation_service.block_user(receiver.id, sender.id)
+    with pytest.raises(UserBlocked):
+        await likes_service.like_user(
+            receiver.id, sender.id, accept_incoming_like=True
+        )
+    assert await matching_service.list_matches(receiver.id) == []
+
+    await moderation_service.unblock_user(receiver.id, sender.id)
+    assert await likes_service.pass_user(receiver.id, sender.id) is True
+    with pytest.raises(ValidationError):
+        await likes_service.like_user(
+            receiver.id, sender.id, accept_incoming_like=True
+        )
+    assert await matching_service.list_matches(receiver.id) == []
+
+
+async def test_concurrent_love_back_across_preferences_creates_one_match(
+    make_user, likes_service, matching_service, discovery_service, database
+) -> None:
+    import asyncio
+
+    from sqlalchemy import func, select
+
+    from app.database.models import Like, Match
+
+    sender = await make_user(7521, name="Sender", username="sender_u", preference="dating")
+    receiver = await make_user(
+        7522, name="Receiver", username="receiver_u", preference="study_buddy"
+    )
+    await discovery_service.update_filters(sender.id, preferences=[])
+    created = await likes_service.like_user(sender.id, receiver.id)
+    assert created.new_like is True
+
+    results = await asyncio.gather(
+        likes_service.like_user(receiver.id, sender.id, accept_incoming_like=True),
+        likes_service.like_user(receiver.id, sender.id, accept_incoming_like=True),
+    )
+    assert sum(1 for result in results if result.match_created) == 1
+    assert all(result.liked for result in results)
+
+    async with database.session_factory() as session:
+        like_count = (await session.execute(select(func.count(Like.id)))).scalar_one()
+        match_count = (await session.execute(select(func.count(Match.id)))).scalar_one()
+    assert like_count == 2
+    assert match_count == 1
+    matches = await matching_service.list_matches(receiver.id)
+    assert len(matches) == 1 and matches[0].status == "active"
+    assert matches[0].other_user_id == sender.id
+    assert matches[0].other_username == "sender_u"
+    assert matches[0].chat_url == "https://t.me/sender_u"

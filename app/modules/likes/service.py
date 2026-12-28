@@ -106,7 +106,12 @@ class LikesService:
         return cleaned
 
     async def like_user(
-        self, sender_id: int, receiver_id: int, *, note: str | None = None
+        self,
+        sender_id: int,
+        receiver_id: int,
+        *,
+        note: str | None = None,
+        accept_incoming_like: bool = False,
     ) -> LikeResult:
         if sender_id == receiver_id:
             raise SelfInteraction("Kamu tidak dapat menyukai profil sendiri.")
@@ -120,18 +125,22 @@ class LikesService:
                 receiver_user, receiver_profile = await self._validate_active_participant(
                     session, receiver_id, require_discoverable=True
                 )
-                filter_row = await DiscoveryRepository(session).get_filter(sender_id)
-                if filter_row is None:
-                    allowed_preferences = {sender_profile.preference}
-                else:
-                    allowed_preferences = set(filter_row.preferences or [])
-                if allowed_preferences and receiver_profile.preference not in allowed_preferences:
-                    raise ValidationError(
-                        "Preferensi profil tidak sesuai dengan filter pencarian kamu."
-                    )
-
                 likes_repo = LikesRepository(session)
                 matching_repo = MatchingRepository(session)
+
+                if not accept_incoming_like:
+                    filter_row = await DiscoveryRepository(session).get_filter(sender_id)
+                    if filter_row is None:
+                        allowed_preferences = {sender_profile.preference}
+                    else:
+                        allowed_preferences = set(filter_row.preferences or [])
+                    if (
+                        allowed_preferences
+                        and receiver_profile.preference not in allowed_preferences
+                    ):
+                        raise ValidationError(
+                            "Preferensi profil tidak sesuai dengan filter pencarian kamu."
+                        )
 
                 if await likes_repo.has_block_between(sender_id, receiver_id):
                     raise UserBlocked("Interaksi tidak dapat dilakukan.")
@@ -140,6 +149,12 @@ class LikesService:
 
                 if await likes_repo.get_pass(sender_id, receiver_id) is not None:
                     raise ValidationError("Kamu sudah melewati profil ini.")
+
+                if (
+                    accept_incoming_like
+                    and await likes_repo.get_like(receiver_id, sender_id) is None
+                ):
+                    raise ValidationError("Like masuk tidak ditemukan.")
 
                 existing_like = await likes_repo.get_like(sender_id, receiver_id)
                 match = await matching_repo.get_between(sender_id, receiver_id)

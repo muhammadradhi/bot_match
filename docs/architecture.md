@@ -110,7 +110,7 @@ Urutan langkah: foto (foto Telegram), gender (`M`/`F`), nama, angkatan, fakultas
 1. Setiap like baru (termasuk Love + Note) memicu notifikasi netral ke penerima berisi `💗 Mau lihat` dan `🙈 Ngga dulu`; identitas pengirim tidak dibocorkan di notifikasi. Notifikasi hanya dikirim saat like benar-benar baru sehingga like duplikat atau callback berulang tidak menghasilkan notifikasi ganda.
 2. `🙈 Ngga dulu` hanya menutup notifikasi. Tidak ada Pass, tidak ada Match, dan like tetap pending; penerima dapat membuka profil yang sama atau memilih `💗 Love` kapan saja kemudian.
 3. `Likes You` menampilkan antrean like masuk pending dengan urutan FIFO (`created_at`, lalu `id`), pagination, dan filter validitas: pengirim harus aktif, `APPROVED`, memiliki username, belum di-Pass penerima, belum saling like, belum match (termasuk match yang sudah `unmatched`), dan tidak ada blokir dua arah.
-4. Membuka like masuk menampilkan profil aman tanpa username pengirim. `💗 Love` memanggil alur like normal sehingga mutual match dibuat secara transaksional dan notifikasi match dikirim; `👎 Pass` membuat Pass dan menghapus like dari antrean. Callback divalidasi ulang agar like yang sudah tidak pending dijawab aman.
+4. Membuka like masuk menampilkan profil aman tanpa username pengirim. `💗 Love` memanggil alur like dengan konteks penerimaan like masuk eksplisit: hanya validasi kesesuaian preferensi relasi discovery yang dilewati, sedangkan self-like, blokir, kelayakan akun, dan penguncian transaksi tetap berlaku, sehingga mutual match dibuat dan notifikasi match dikirim meskipun preferensi berbeda; `👎 Pass` membuat Pass dan menghapus like dari antrean. Callback divalidasi ulang agar like yang sudah tidak pending dijawab aman.
 
 ### 6. Block, Report, dan Moderasi
 

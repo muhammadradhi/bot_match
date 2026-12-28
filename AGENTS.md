@@ -171,7 +171,7 @@ Filter rules:
 - A mutual like creates one unique match transactionally.
 - Prevent duplicate likes, duplicate matches, self-matching, and cross-block interactions.
 - Match canonical pair (`user_one_id < user_two_id`) with unique constraint.
-- Do not create matches across incompatible preferences unless explicitly approved.
+- Discovery preferences are search filters and continue to gate discovery recommendations and Discovery Love. They must not block explicit Love Back through Likes You: pressing Love on an incoming Like is explicit acceptance and creates a mutual Match even when relationship preferences differ, while self-like, block, account eligibility, duplicate-match, and transaction safeguards remain enforced.
 - Notify both users of a new match with revealed usernames/chat links where available and incoming note; notification failure must never roll back a committed match.
 - Users can view matches, open match details, see incoming notes, and unmatch with confirmation.
 - When a match is active, opposite Telegram username is revealed automatically and chat link built if username exists. Unmatch or Block hides username/chat link and notes.

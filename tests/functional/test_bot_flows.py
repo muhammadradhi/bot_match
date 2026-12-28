@@ -2018,3 +2018,108 @@ async def test_navigation_callbacks_do_not_delete_previous_messages(
     )
     assert any("Menu Utama" in m.text for m in harness.messages)
     assert harness.photos
+
+
+@pytest.mark.parametrize(
+    ("sender_preference", "receiver_preference"),
+    [
+        ("dating", "just_friend"),
+        ("just_friend", "dating"),
+        ("dating", "study_buddy"),
+        ("study_buddy", "dating"),
+        ("just_friend", "study_buddy"),
+        ("study_buddy", "just_friend"),
+        ("dating", "dating"),
+        ("just_friend", "just_friend"),
+        ("study_buddy", "study_buddy"),
+    ],
+)
+async def test_likes_you_love_back_matches_for_all_preference_pairs(
+    harness: BotHarness,
+    make_user,
+    sender_preference: str,
+    receiver_preference: str,
+) -> None:
+    from sqlalchemy import func, select
+
+    from app.database.models import Match
+
+    sender = await make_user(
+        8611,
+        name="Sender",
+        username="sender_u",
+        preference=sender_preference,
+    )
+    receiver = await make_user(
+        8612,
+        name="Receiver",
+        username="receiver_u",
+        preference=receiver_preference,
+    )
+    await harness.services.discovery_service.update_filters(sender.id, preferences=[])
+    sent = await harness.services.likes_service.like_user(sender.id, receiver.id)
+    assert sent.new_like is True and sent.like_id is not None
+    like_id = sent.like_id
+
+    harness.clear()
+    await harness.click(receiver.telegram_id, "menu:likes")
+    _assert_no_internal_error(harness)
+    assert _reply_labels(harness.messages[-1]) == ["1", "Cari Profil", "Menu Utama"]
+
+    harness.clear()
+    await harness.send_message(receiver.telegram_id, "1")
+    _assert_no_internal_error(harness)
+    assert len(harness.photos) == 1
+    assert "Profil Like Masuk" in (harness.photos[0].caption or "")
+
+    harness.clear()
+    await harness.send_message(receiver.telegram_id, "💗 Love")
+    _assert_no_internal_error(harness)
+    assert any("saling Love" in (m.text or "") for m in harness.messages)
+    assert not any(
+        "Preferensi profil tidak sesuai" in (m.text or "") for m in harness.messages
+    )
+
+    matches = await harness.services.matching_service.list_matches(receiver.id)
+    assert len(matches) == 1
+    assert matches[0].status == "active"
+    assert matches[0].other_user_id == sender.id
+    assert matches[0].other_username == "sender_u"
+    assert matches[0].chat_url == "https://t.me/sender_u"
+    async with harness.services.database.session_factory() as session:
+        match_count = (await session.execute(select(func.count(Match.id)))).scalar_one()
+    assert match_count == 1
+    assert (
+        await harness.services.likes_service.get_incoming_like(receiver.id, like_id)
+        is None
+    )
+
+
+async def test_likes_you_cross_preference_callback_love_is_idempotent(
+    harness: BotHarness, make_user
+) -> None:
+    sender = await make_user(
+        8621, name="Sender", username="sender_u", preference="dating"
+    )
+    receiver = await make_user(
+        8622, name="Receiver", username="receiver_u", preference="just_friend"
+    )
+    await harness.services.discovery_service.update_filters(sender.id, preferences=[])
+    sent = await harness.services.likes_service.like_user(sender.id, receiver.id)
+    assert sent.like_id is not None
+
+    harness.clear()
+    await harness.click(receiver.telegram_id, f"likes:love:{sent.like_id}")
+    _assert_no_internal_error(harness)
+    assert any("saling Love" in (answer.text or "") for answer in harness.callback_answers)
+    matches = await harness.services.matching_service.list_matches(receiver.id)
+    assert len(matches) == 1 and matches[0].status == "active"
+
+    harness.clear()
+    await harness.click(receiver.telegram_id, f"likes:love:{sent.like_id}")
+    _assert_no_internal_error(harness)
+    assert any(
+        "tidak berlaku" in (answer.text or "")
+        for answer in harness.callback_answers
+    )
+    assert await harness.services.matching_service.list_matches(receiver.id) == matches

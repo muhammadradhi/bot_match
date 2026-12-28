@@ -211,7 +211,11 @@ async def _like_incoming(
     incoming = await app.likes_service.get_incoming_like(user.id, like_id)
     if incoming is None:
         return "stale", "Like ini sudah tidak berlaku."
-    result = await app.likes_service.like_user(user.id, incoming.sender_user_id)
+    result = await app.likes_service.like_user(
+        user.id,
+        incoming.sender_user_id,
+        accept_incoming_like=True,
+    )
     if result.match_created and result.match_id is not None:
         await notify_match(bot, app.matching_service, result.match_id)
         return "match", "💗 Kamu saling Love!"

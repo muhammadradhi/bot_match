@@ -32,7 +32,7 @@
 - Pengguna dapat mengatur filter partner tersimpan per pengguna: Fakultas, Angkatan, Gender, dan Preferensi. Setiap kategori mendukung multi-select; pilihan kosong berarti semua.
 - Default tanpa baris filter: semua fakultas, semua angkatan, semua gender, dan preferensi sama dengan profil viewer.
 - Discovery menampilkan satu profil kandidat per tampilan dengan field profil yang relevan tanpa membocorkan email, Telegram ID, atau username.
-- Kandidat harus terverifikasi `APPROVED`, profil lengkap, akun aktif, discovery aktif, tidak diblokir/diblokir oleh viewer, belum di-like/di-pass oleh viewer (like historis dari match yang sudah di-Unmatch tidak menghalangi discovery kembali), dan cocok dengan filter efektif viewer.
+- Kandidat harus terverifikasi `APPROVED`, profil lengkap, akun aktif, discovery aktif, tidak diblokir/diblokir oleh viewer, belum di-like/di-pass oleh viewer (like historis dari match yang sudah di-Unmatch tidak menghalangi discovery kembali), dan cocok dengan filter efektif viewer. Filter preferensi tetap berlaku untuk rekomendasi discovery dan Love dari discovery, tetapi tidak menghalangi Love Back eksplisit melalui Likes You.
 - Pengguna memiliki tepat tiga aksi utama discovery: `💗 Love` (like), `👎 Pass`, dan `💌 Love + Note` (like dengan catatan pengantar singkat maksimal 200 karakter). Block dan Report tetap tersedia sebagai aksi keselamatan. Pass mencegah profil muncul kembali pada discovery normal. Callback berulang ditangani idempoten dan data callback tidak dipercaya sebagai sumber kebenaran.
 - Love + Note menampilkan pratinjau sebelum dikirim dan mendukung edit, konfirmasi, serta batal. Catatan tersimpan pada like dan ditampilkan kepada penerima sebagai catatan masuk saat match aktif.
 - Pengguna yang menonaktifkan discovery tidak muncul di discovery pengguna lain dan tidak menerima like baru, tetapi tetap dapat melihat kandidat dan mengirim like.
@@ -52,7 +52,7 @@
 - `🙈 Ngga dulu` tidak membuat Pass, tidak membuat Match, dan tidak menghapus like. Like tetap pending dan penerima dapat membuka profil serta memilih `💗 Love` kapan saja kemudian.
 - Menu Likes You menampilkan antrean like masuk yang masih pending dengan urutan FIFO (waktu like terlama lebih dulu), pagination, dan hanya like yang masih valid.
 - Like masuk disembunyikan bila pengirim tidak aktif/tidak approved/tanpa username, sudah di-Pass penerima, sudah saling like, sudah match (termasuk match yang kemudian di-Unmatch), atau ada blokir dua arah.
-- Membuka profil like masuk menampilkan profil aman tanpa username pengirim. `💗 Love` membuat like balik sehingga mutual match diproses seperti alur matching normal; `👎 Pass` membuat Pass dan menghapus like tersebut dari antrean.
+- Membuka profil like masuk menampilkan profil aman tanpa username pengirim. `💗 Love` adalah penerimaan eksplisit atas like masuk: like balik membuat mutual match meskipun preferensi relasi kedua pengguna berbeda, tanpa mengubah preferensi profil; self-like, blokir, kelayakan akun, dan pencegahan match ganda tetap berlaku. `👎 Pass` membuat Pass dan menghapus like tersebut dari antrean.
 - Callback like masuk divalidasi ulang terhadap kepemilikan dan status pending; callback basi dijawab aman tanpa aksi ganda.
 
 ### Keamanan dan Moderasi
