@@ -46,6 +46,7 @@ NAME_MIN_LENGTH = 2
 NAME_MAX_LENGTH = 50
 DESCRIPTION_MAX_LENGTH = 500
 REPORT_DESCRIPTION_MAX_LENGTH = 500
+FEEDBACK_MESSAGE_MAX_LENGTH = 2000
 LOVE_NOTE_MAX_LENGTH = 200
 BLOCK_LIST_PAGE_SIZE = 5
 INCOMING_LIKES_PAGE_SIZE = 5
@@ -89,6 +90,8 @@ NAV_MATCHES_LABEL = "Match Saya"
 NAV_LIKES_LABEL = "Likes You"
 NAV_BLOCKS_LABEL = "Daftar Blokir"
 NAV_SETTINGS_LABEL = "Pengaturan"
+NAV_FEEDBACK_LABEL = "Hubungi Admin"
+FEEDBACK_BACK_TO_MENU_LABEL = "5. Kembali ke Menu Utama"
 EDIT_PROFILE_LABEL = "Edit Profil"
 BACK_TO_LIST_LABEL = "Kembali ke Daftar"
 BACK_TO_PROFILE_LABEL = "Kembali ke Profil"
@@ -109,8 +112,11 @@ ADMIN_MENU_VERIFICATION_LABEL = "Verifikasi"
 ADMIN_MENU_REPORTS_LABEL = "Laporan"
 ADMIN_MENU_USERS_LABEL = "Cari User"
 ADMIN_MENU_DASHBOARD_LABEL = "Dashboard"
+ADMIN_MENU_FEEDBACK_LABEL = "User Feedback"
 ADMIN_MENU_ACTIVITY_LABEL = "Aktivitas"
 ADMIN_MENU_LOGOUT_LABEL = "Logout"
+ADMIN_FEEDBACK_MARK_REVIEWED_LABEL = "Tandai Reviewed"
+ADMIN_FEEDBACK_MARK_RESOLVED_LABEL = "Tandai Resolved"
 LIKE_PROFILE_LOVE_LABEL = "💗 Love"
 LIKE_PROFILE_PASS_LABEL = "👎 Pass"
 LIKE_PROFILE_BACK_LABEL = "↩️ Kembali ke Daftar"
@@ -246,6 +252,7 @@ GLOBAL_NAVIGATION_LABELS: frozenset[str] = frozenset(
         NAV_LIKES_LABEL,
         NAV_BLOCKS_LABEL,
         NAV_SETTINGS_LABEL,
+        NAV_FEEDBACK_LABEL,
     }
 )
 GLOBAL_ACTION_LABELS: frozenset[str] = frozenset(
@@ -324,3 +331,44 @@ class ReportStatus(StrEnum):
     OPEN = "open"
     DISMISSED = "dismissed"
     ACTIONED = "actioned"
+
+
+class FeedbackCategory(StrEnum):
+    BUG = "bug"
+    ISSUE = "issue"
+    SUGGESTION = "suggestion"
+    OTHER = "other"
+
+
+class FeedbackStatus(StrEnum):
+    PENDING = "pending"
+    REVIEWED = "reviewed"
+    RESOLVED = "resolved"
+
+
+FEEDBACK_CATEGORY_LABELS: dict[str, str] = {
+    "bug": "1. Laporkan Bug",
+    "issue": "2. Laporkan Kendala",
+    "suggestion": "3. Saran & Masukan",
+    "other": "4. Pertanyaan Lainnya",
+}
+
+FEEDBACK_CATEGORY_DISPLAY_LABELS: dict[str, str] = {
+    "bug": "Laporkan Bug",
+    "issue": "Laporkan Kendala",
+    "suggestion": "Saran & Masukan",
+    "other": "Pertanyaan Lainnya",
+}
+
+FEEDBACK_CATEGORY_NOTIFICATION_LABELS: dict[str, str] = {
+    "bug": "Bug Report",
+    "issue": "Usage Issue",
+    "suggestion": "Suggestion & Feedback",
+    "other": "Other Question",
+}
+
+FEEDBACK_STATUS_LABELS: dict[str, str] = {
+    "pending": "Pending",
+    "reviewed": "Reviewed",
+    "resolved": "Resolved",
+}

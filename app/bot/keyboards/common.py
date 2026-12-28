@@ -8,6 +8,8 @@ from aiogram.types import KeyboardButton, ReplyKeyboardMarkup
 
 from app.core.constants import (
     BACK_TO_LIST_LABEL,
+    FEEDBACK_BACK_TO_MENU_LABEL,
+    FEEDBACK_CATEGORY_LABELS,
     LIKE_PROFILE_BACK_LABEL,
     LIKE_PROFILE_HOME_LABEL,
     LIKE_PROFILE_LOVE_LABEL,
@@ -22,6 +24,7 @@ from app.core.constants import (
     NAV_SETTINGS_LABEL,
     START_LABEL,
     USERNAME_CHECK_LABEL,
+    WIZARD_CANCEL_LABEL,
 )
 
 
@@ -38,11 +41,40 @@ def main_menu_keyboard() -> ReplyKeyboardMarkup:
                 KeyboardButton(text="5"),
                 KeyboardButton(text="6"),
                 KeyboardButton(text="7"),
+                KeyboardButton(text="8"),
             ],
         ],
         resize_keyboard=True,
         one_time_keyboard=False,
-        input_field_placeholder="Pilih menu 1-7",
+        input_field_placeholder="Pilih menu 1-8",
+    )
+
+
+def feedback_category_keyboard() -> ReplyKeyboardMarkup:
+    return ReplyKeyboardMarkup(
+        keyboard=[
+            [
+                KeyboardButton(text=FEEDBACK_CATEGORY_LABELS["bug"]),
+                KeyboardButton(text=FEEDBACK_CATEGORY_LABELS["issue"]),
+            ],
+            [
+                KeyboardButton(text=FEEDBACK_CATEGORY_LABELS["suggestion"]),
+                KeyboardButton(text=FEEDBACK_CATEGORY_LABELS["other"]),
+            ],
+            [KeyboardButton(text=FEEDBACK_BACK_TO_MENU_LABEL)],
+        ],
+        resize_keyboard=True,
+        one_time_keyboard=False,
+        input_field_placeholder="Pilih kategori laporan",
+    )
+
+
+def feedback_message_keyboard() -> ReplyKeyboardMarkup:
+    return ReplyKeyboardMarkup(
+        keyboard=[[KeyboardButton(text=WIZARD_CANCEL_LABEL)]],
+        resize_keyboard=True,
+        one_time_keyboard=False,
+        input_field_placeholder="Tulis laporan atau masukan kamu",
     )
 
 

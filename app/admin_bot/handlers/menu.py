@@ -8,7 +8,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
 from app.admin_bot.auth import AdminAuthService
-from app.admin_bot.handlers import activity, reports, users, verification
+from app.admin_bot.handlers import activity, feedback, reports, users, verification
 from app.admin_bot.keyboards import admin_reply_keyboard
 from app.admin_bot.navigation import (
     perform_admin_logout,
@@ -17,6 +17,7 @@ from app.admin_bot.navigation import (
 )
 from app.admin_bot.states import (
     AdminActivityStates,
+    AdminFeedbackStates,
     AdminMenuStates,
     AdminReportStates,
     AdminUserStates,
@@ -28,6 +29,7 @@ from app.core.constants import (
     ADMIN_LOGOUT_LABEL,
     ADMIN_MENU_ACTIVITY_LABEL,
     ADMIN_MENU_DASHBOARD_LABEL,
+    ADMIN_MENU_FEEDBACK_LABEL,
     ADMIN_MENU_LOGOUT_LABEL,
     ADMIN_MENU_REPORTS_LABEL,
     ADMIN_MENU_SHUTDOWN_LABEL,
@@ -47,6 +49,7 @@ _MENU_TEXT = (
     f"• <b>{ADMIN_MENU_USERS_LABEL}</b> — cari dan kelola pengguna\n"
     f"• <b>{ADMIN_MENU_DASHBOARD_LABEL}</b> — lihat statistik pengguna\n"
     f"• <b>{ADMIN_MENU_SHUTDOWN_LABEL}</b> — kirim pengumuman shutdown\n"
+    f"• <b>{ADMIN_MENU_FEEDBACK_LABEL}</b> — tinjau laporan bug, kendala, dan saran\n"
     f"• <b>{ADMIN_MENU_ACTIVITY_LABEL}</b> — lihat riwayat tindakan admin\n"
     f"• <b>{ADMIN_MENU_LOGOUT_LABEL}</b> — akhiri sesi admin"
 )
@@ -81,6 +84,8 @@ _NON_INPUT_STATES = (
     AdminUserStates.results,
     AdminUserStates.detail,
     AdminUserStates.confirm,
+    AdminFeedbackStates.list,
+    AdminFeedbackStates.detail,
     AdminActivityStates.list,
 )
 
@@ -198,6 +203,29 @@ async def handle_admin_usr_text(
 ) -> None:
     await _set_main(state)
     await users.send_users_menu_screen(message.bot, message.chat.id, state)
+
+
+@router.message(
+    StateFilter(*_NON_INPUT_STATES),
+    F.text.in_({ADMIN_MENU_FEEDBACK_LABEL}),
+)
+async def handle_admin_feedback_text(
+    message: Message,
+    state: FSMContext,
+    app: AppServices,
+    admin_telegram_id: int,
+) -> None:
+    await _set_main(state)
+    try:
+        await feedback.send_feedback_screen(
+            message.bot,
+            message.chat.id,
+            app,
+            admin_telegram_id,
+            state=state,
+        )
+    except TelMatchError as exc:
+        await message.answer(str(exc), reply_markup=admin_reply_keyboard())
 
 
 @router.message(

@@ -47,6 +47,11 @@ class ReportStates(StatesGroup):
     waiting_description = State()
 
 
+class FeedbackStates(StatesGroup):
+    waiting_category = State()
+    waiting_message = State()
+
+
 class LoveNoteStates(StatesGroup):
     waiting_note = State()
     confirm = State()

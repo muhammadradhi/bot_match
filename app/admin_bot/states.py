@@ -33,6 +33,11 @@ class AdminActivityStates(StatesGroup):
     list = State()
 
 
+class AdminFeedbackStates(StatesGroup):
+    list = State()
+    detail = State()
+
+
 class AdminShutdownStates(StatesGroup):
     menu = State()
     confirm = State()

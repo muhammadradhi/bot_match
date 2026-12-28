@@ -225,6 +225,7 @@ async def test_wizard_preview_uses_single_reply_keyboard(harness: BotHarness, ma
         "5",
         "6",
         "7",
+        "8",
     ]
 
 
@@ -876,6 +877,7 @@ async def test_numeric_menus_only_route_in_their_active_state(
         "5",
         "6",
         "7",
+        "8",
     ]
 
     wizard = await make_user(
@@ -1265,7 +1267,7 @@ async def test_block_list_pagination_detail_unblock_and_refresh(
     await harness.click(alice.telegram_id, "menu:home")
     menu = harness.messages[-1]
     assert "Daftar Blokir" in menu.text
-    assert _reply_labels(menu) == ["1", "2", "3", "4", "5", "6", "7"]
+    assert _reply_labels(menu) == ["1", "2", "3", "4", "5", "6", "7", "8"]
 
     harness.clear()
     await harness.send_message(alice.telegram_id, "6")
@@ -1695,6 +1697,7 @@ async def test_incoming_like_profile_contextual_keyboard_lifecycle(
         "5",
         "6",
         "7",
+        "8",
     ]
 
 

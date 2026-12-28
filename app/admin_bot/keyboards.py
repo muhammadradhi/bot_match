@@ -6,8 +6,11 @@ from aiogram.types import KeyboardButton, ReplyKeyboardMarkup
 
 from app.core.constants import (
     ADMIN_BACK_TO_MENU_LABEL,
+    ADMIN_FEEDBACK_MARK_RESOLVED_LABEL,
+    ADMIN_FEEDBACK_MARK_REVIEWED_LABEL,
     ADMIN_MENU_ACTIVITY_LABEL,
     ADMIN_MENU_DASHBOARD_LABEL,
+    ADMIN_MENU_FEEDBACK_LABEL,
     ADMIN_MENU_LOGOUT_LABEL,
     ADMIN_MENU_REPORTS_LABEL,
     ADMIN_MENU_SHUTDOWN_LABEL,
@@ -25,6 +28,7 @@ from app.core.constants import (
     ADMIN_VERIFICATION_APPROVE_LABEL,
     ADMIN_VERIFICATION_BACK_LABEL,
     ADMIN_VERIFICATION_REJECT_LABEL,
+    FEEDBACK_STATUS_LABELS,
     LOGIN_ADMIN_LABEL,
     LOGIN_CANCEL_LABEL,
     REPORT_STATUS_LABELS,
@@ -33,6 +37,7 @@ from app.core.constants import (
     WIZARD_CANCEL_LABEL,
 )
 from app.modules.administration.schemas import AdminUserSummary
+from app.modules.feedback.schemas import FeedbackView
 from app.modules.moderation.schemas import ReportView
 from app.modules.verification.schemas import PendingCampusOutfitReview
 
@@ -48,7 +53,10 @@ def admin_reply_keyboard() -> ReplyKeyboardMarkup:
                 KeyboardButton(text=ADMIN_MENU_USERS_LABEL),
                 KeyboardButton(text=ADMIN_MENU_DASHBOARD_LABEL),
             ],
-            [KeyboardButton(text=ADMIN_MENU_SHUTDOWN_LABEL)],
+            [
+                KeyboardButton(text=ADMIN_MENU_SHUTDOWN_LABEL),
+                KeyboardButton(text=ADMIN_MENU_FEEDBACK_LABEL),
+            ],
             [
                 KeyboardButton(text=ADMIN_MENU_ACTIVITY_LABEL),
                 KeyboardButton(text=ADMIN_MENU_LOGOUT_LABEL),
@@ -308,4 +316,49 @@ def shutdown_confirm_keyboard() -> ReplyKeyboardMarkup:
         resize_keyboard=True,
         one_time_keyboard=False,
         input_field_placeholder="Konfirmasi kirim pengumuman",
+    )
+
+
+def feedback_list_keyboard(
+    items: list[FeedbackView],
+    *,
+    has_prev: bool,
+    has_next: bool,
+) -> ReplyKeyboardMarkup:
+    rows = _numbered_rows(len(items))
+    _with_paging(rows, has_prev=has_prev, has_next=has_next)
+    rows.append(
+        [
+            KeyboardButton(text=FEEDBACK_STATUS_LABELS["pending"]),
+            KeyboardButton(text=FEEDBACK_STATUS_LABELS["reviewed"]),
+            KeyboardButton(text=FEEDBACK_STATUS_LABELS["resolved"]),
+        ]
+    )
+    rows.append([KeyboardButton(text=ADMIN_REFRESH_LABEL)])
+    rows.append([KeyboardButton(text=ADMIN_BACK_TO_MENU_LABEL)])
+    return ReplyKeyboardMarkup(
+        keyboard=rows,
+        resize_keyboard=True,
+        one_time_keyboard=False,
+        input_field_placeholder="Pilih nomor feedback",
+    )
+
+
+def feedback_detail_keyboard(*, status: str) -> ReplyKeyboardMarkup:
+    rows: list[list[KeyboardButton]] = []
+    if status == "pending":
+        rows.append(
+            [
+                KeyboardButton(text=ADMIN_FEEDBACK_MARK_REVIEWED_LABEL),
+                KeyboardButton(text=ADMIN_FEEDBACK_MARK_RESOLVED_LABEL),
+            ]
+        )
+    elif status == "reviewed":
+        rows.append([KeyboardButton(text=ADMIN_FEEDBACK_MARK_RESOLVED_LABEL)])
+    rows.append([KeyboardButton(text="Kembali ke Daftar")])
+    return ReplyKeyboardMarkup(
+        keyboard=rows,
+        resize_keyboard=True,
+        one_time_keyboard=False,
+        input_field_placeholder="Pilih tindakan feedback",
     )

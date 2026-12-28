@@ -37,6 +37,7 @@ class Settings(BaseSettings):
     discovery_page_size: int = 1
     like_max_per_minute: int = 30
     report_max_per_hour: int = 10
+    feedback_max_per_hour: int = 10
 
     academic_years: Annotated[list[int], NoDecode] = []
     academic_year_min: int = 2018

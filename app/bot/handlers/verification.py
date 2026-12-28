@@ -48,16 +48,21 @@ router = Router(name="verification")
 
 CONSENT_TEXT = (
     "<b>Verifikasi Campus Outfit TelMatch</b>\n\n"
-    "TelMatch memverifikasi mahasiswa melalui foto Campus Outfit yang diperiksa "
-    "secara manual oleh admin.\n\n"
+    "TelMatch memverifikasi mahasiswa melalui foto Campus Outfit atau foto "
+    "di lingkungan Telkom University yang diperiksa secara manual oleh admin.\n\n"
     "<b>Syarat foto:</b>\n"
-    "1. Menggunakan seragam Telkom University berwarna merah atau putih.\n"
+    "1. Menggunakan seragam Telkom University berwarna merah atau putih, "
+    "atau berfoto di lingkungan sekitar Telkom University.\n"
     "2. Melakukan pose peace \u270c\ufe0f.\n"
-    "3. Tulisan \u201cTelkom University\u201d pada seragam terlihat.\n"
-    "4. Wajah boleh terlihat atau ditutup.\n\n"
+    "3. Jika menggunakan seragam, tulisan \u201cTelkom University\u201d pada "
+    "seragam harus terlihat.\n"
+    "4. Jika menggunakan foto lingkungan kampus, lokasi harus berada di "
+    "sekitar area Telkom University.\n"
+    "5. Wajah boleh terlihat atau ditutup.\n\n"
     "<b>Tujuan pengumpulan:</b> membantu admin memeriksa bahwa pengajuan berasal "
     "dari mahasiswa Telkom University. Pemeriksaan dilakukan manual; sistem tidak "
-    "melakukan deteksi wajah, biometrik, atau validasi otomatis pose/seragam.\n\n"
+    "melakukan deteksi wajah, biometrik, atau validasi otomatis pose, seragam, "
+    "maupun lokasi.\n\n"
     "<b>Yang dapat mengakses foto:</b> hanya admin moderasi yang berwenang melalui "
     "sistem pemeriksaan internal. Foto tidak pernah ditampilkan ke pengguna lain dan "
     "tidak disimpan di direktori publik.\n\n"
@@ -72,9 +77,12 @@ CONSENT_TEXT = (
 
 PHOTO_INSTRUCTIONS = (
     "Kirim <b>foto Campus Outfit</b> kamu sebagai foto biasa (bukan dokumen).\n\n"
-    "Pastikan seragam merah atau putih Telkom University, pose peace \u270c\ufe0f, "
-    "dan tulisan \u201cTelkom University\u201d terlihat. Wajah boleh terlihat atau "
-    "ditutup.\n\n"
+    "Kamu boleh menggunakan seragam Telkom University berwarna merah atau putih, "
+    "atau berfoto di lingkungan sekitar Telkom University.\n\n"
+    "Pastikan kamu melakukan pose peace \u270c\ufe0f. Jika menggunakan seragam, "
+    "pastikan tulisan \u201cTelkom University\u201d terlihat. Jika menggunakan foto "
+    "lingkungan kampus, pastikan lokasi di sekitar area Telkom University terlihat "
+    "dengan jelas. Wajah boleh terlihat atau ditutup.\n\n"
     "Tekan Batal jika tidak ingin melanjutkan."
 )
 

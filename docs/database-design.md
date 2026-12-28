@@ -194,6 +194,25 @@ Status pengiriman per penerima per jenis pengiriman (`initial` atau `recovery`).
 
 Constraint: check `delivery_type` dan `status`; unique `(announcement_id, telegram_id, delivery_type)`; index `(announcement_id, delivery_type, status)` dan `telegram_id`. Penerima yang sudah `sent` untuk tipe yang sama dilewati saat resume; status `failed` tidak dianggap terkirim.
 
+### 13. `user_feedbacks`
+
+Laporan bug, kendala penggunaan, saran, dan pertanyaan pengguna dari menu Public Bot **8. Hubungi Admin**. Terpisah sepenuhnya dari tabel `reports` (fitur Report User / moderasi).
+
+| Kolom | Tipe | Keterangan |
+|---|---|---|
+| `id` | INTEGER PK | Primary key internal. |
+| `user_id` | INTEGER NOT NULL FK -> `users.id` ON DELETE CASCADE | Pengirim laporan. |
+| `category` | VARCHAR(32) NOT NULL | `bug`, `issue`, `suggestion`, atau `other`. |
+| `message` | TEXT NOT NULL | Isi laporan (1–2000 karakter). |
+| `status` | VARCHAR(16) NOT NULL DEFAULT `pending` | `pending`, `reviewed`, atau `resolved`. |
+| `notification_delivered` | BOOLEAN NOT NULL DEFAULT false | Menandai apakah notifikasi Admin Bot berhasil terkirim. |
+| `notification_error` | VARCHAR(128) NULL | Jenis error aman saat notifikasi gagal (tanpa kredensial/isi pesan). |
+| `reviewed_by_admin_telegram_id` | BIGINT NULL | Telegram ID admin terakhir yang meninjau. |
+| `reviewed_at`, `resolved_at` | TIMESTAMPTZ NULL | Waktu perubahan status. |
+| `created_at`, `updated_at` | TIMESTAMPTZ NOT NULL | Metadata teknis. |
+
+Constraint: check `category`, `status`, dan `char_length(message) BETWEEN 1 AND 2000`. Index `(user_id, created_at)`, `(status, created_at)`, dan `notification_delivered`. Perubahan status oleh admin dicatat ke `admin_audit_logs` dengan aksi `feedback.reviewed` / `feedback.resolved`.
+
 ## Relasi
 
 ```text
@@ -229,6 +248,7 @@ Semua foreign key memakai `ON DELETE CASCADE` sesuai kebijakan penghapusan akun 
 - Migrasi Phase 2 `e5f6a7b8c9d0_admin_audit_logs.py` (revises `d4e5f6a7b8c9`) membuat tabel `admin_audit_logs` beserta index `created_at` dan `admin_telegram_id`; downgrade menghapus index dan tabel tersebut tanpa mengubah data inti.
 - Downgrade migrasi Campus Outfit membuat ulang tabel `ktm_verifications` kosong dan menghapus `campus_outfit_verifications`. Keputusan Campus Outfit yang sudah tercatat tidak dapat dikembalikan dan tidak di-backfill ke KTM.
 - Migrasi `a1b2c3d4e5f6_shutdown_announcement_broadcast.py` (revises `f6a7b8c9d0e1`) membuat tabel `shutdown_announcements` dan `broadcast_delivery_status`; tidak ada backfill data pengguna.
+- Migrasi `b2c3d4e5f6a7_user_feedbacks.py` (revises `a1b2c3d4e5f6`) membuat tabel `user_feedbacks` beserta check constraint, foreign key cascade ke `users.id`, dan index; downgrade menghapus index dan tabel tersebut tanpa menyentuh `reports`.
 - `alembic/env.py` memakai `DATABASE_URL` dari environment/`.env` melalui `load_database_url()`.
 - Menjalankan migrasi: `alembic upgrade head` (lokal) atau melalui service bot Docker Compose.
 - Jangan mengubah schema production secara manual. Fixture tes mereset schema database tes lalu menjalankan `alembic upgrade head`, sehingga migrasi ikut teruji.

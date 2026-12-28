@@ -10,6 +10,7 @@ from aiogram.types import Message
 from app.bot.container import AppServices
 from app.bot.handlers.blocks import send_block_list
 from app.bot.handlers.discovery import send_next_candidate
+from app.bot.handlers.feedback import start_feedback_flow
 from app.bot.handlers.filters import send_filters_summary
 from app.bot.handlers.likes import send_incoming_likes_list
 from app.bot.handlers.matches import send_matches_list
@@ -23,6 +24,7 @@ from app.core.constants import (
     MAIN_MENU_LABEL,
     NAV_BLOCKS_LABEL,
     NAV_DISCOVER_LABEL,
+    NAV_FEEDBACK_LABEL,
     NAV_FILTERS_LABEL,
     NAV_LIKES_LABEL,
     NAV_MATCHES_LABEL,
@@ -78,6 +80,8 @@ async def dispatch_navigation_label(
         await send_block_list(message.bot, message.chat.id, user, app, state=state)
     elif label == NAV_SETTINGS_LABEL:
         await show_settings(message.bot, message.chat.id, user, app, state=state)
+    elif label == NAV_FEEDBACK_LABEL:
+        await start_feedback_flow(message.bot, message.chat.id, state)
 
 
 @router.message(

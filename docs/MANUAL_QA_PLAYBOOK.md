@@ -10,7 +10,7 @@ Isi kolom **Actual Result** dan **Status** secara manual (`PASS` / `FAIL` / `BLO
 - Entry point Public Bot: `.venv/bin/python -m app.main`
 - Entry point Admin Bot: `.venv/bin/python -m app.admin_bot.main`
 - Virtualenv: `/home/alek/BOT/.venv` (Python 3.14.10, aiogram 3.34.0, SQLAlchemy 2.1.10, Alembic 1.20.1)
-- Database aplikasi: PostgreSQL lokal aktif di `127.0.0.1:5432`, koneksi berhasil, revision Alembic `f6a7b8c9d0e1` (head), 11 tabel termasuk `admin_audit_logs`.
+- Database aplikasi: PostgreSQL lokal aktif di `127.0.0.1:5432`, koneksi berhasil, revision Alembic `b2c3d4e5f6a7` (head), tabel `user_feedbacks` tersedia untuk fitur Hubungi Admin.
 - Docker tidak tersedia di mesin ini; gunakan PostgreSQL lokal (bukan Docker Compose).
 - Private storage: `var/private/campus_outfit` ada, permission `0700`, kosong.
 - Konfigurasi wajib terdeteksi: `BOT_TOKEN`, `ADMIN_BOT_TOKEN`, `ADMIN_BOT_PASSWORD_HASH`, `ADMIN_TELEGRAM_IDS` (1 admin), `DATABASE_URL`, `FACULTIES` (7), `ACADEMIC_YEARS` (9 tahun).
@@ -30,7 +30,7 @@ Jalankan dari dua terminal berbeda. Jangan jalankan instance kedua untuk bot yan
 | S-06 | Hentikan masing-masing bot dengan `Ctrl+C` di terminalnya | Muncul log `bot_stopped` / `admin_bot_stopped`; proses berhenti bersih. | | |
 | S-07 | Cek tidak ada instance ganda: `pgrep -af "python -m app"` sebelum start ulang | Tidak ada proses lama yang masih berjalan sebelum start baru. | | |
 
-Catatan: jika PostgreSQL lokal belum aktif, cek dengan `pg_isready -h 127.0.0.1 -p 5432` lalu nyalakan service PostgreSQL. Jangan menjalankan migration tanpa backup dan persetujuan; schema saat ini sudah di head.
+Catatan: jika PostgreSQL lokal belum aktif, cek dengan `pg_isready -h 127.0.0.1 -p 5432` lalu nyalakan service PostgreSQL. Sebelum QA manual, pastikan schema sudah di head dengan `.venv/bin/alembic upgrade head` dan cek `.venv/bin/alembic current`; bot lokal tidak menjalankan migrasi otomatis. Jangan menjalankan migration pada production tanpa backup dan persetujuan.
 
 ## B. Fresh Account (Akun A)
 
@@ -87,9 +87,9 @@ Gunakan akun yang sudah approved dan berprofil.
 
 | ID | Langkah di Telegram | Expected Result | Actual Result | Status |
 |---|---|---|---|---|
-| N-01 | Tekan tombol `1`–`7` di Menu Utama | Bubble text terkirim; halaman sesuai: 1 Cari Profil, 2 Filter, 3 Profil Saya, 4 Match Saya, 5 Likes You, 6 Daftar Blokir, 7 Pengaturan. | | |
+| N-01 | Tekan tombol `1`–`8` di Menu Utama | Bubble text terkirim; halaman sesuai: 1 Cari Profil, 2 Filter, 3 Profil Saya, 4 Match Saya, 5 Likes You, 6 Daftar Blokir, 7 Pengaturan, 8 Hubungi Admin. | | |
 | N-02 | Kirim angka `9` di Menu Utama | Pesan pilihan tidak dikenal; menu utama tetap tersedia. | | |
-| N-03 | Dari halaman mana pun, tekan tombol ReplyKeyboard `Menu Utama` | Kembali ke Menu Utama dan tombol angka 1–7 muncul. | | |
+| N-03 | Dari halaman mana pun, tekan tombol ReplyKeyboard `Menu Utama` | Kembali ke Menu Utama dan tombol angka 1–8 muncul. | | |
 | N-04 | Tekan `Cari Profil` | Halaman discovery terbuka (profil kandidat atau pesan belum ada kandidat). | | |
 | N-05 | Tekan `Filter Pencarian` | Ringkasan filter dan tombol kategori 1–4, `Reset Filter`, `Mulai Cari`, `Menu Utama` tampil. | | |
 | N-06 | Tekan `3. Profil Saya` (atau tombol `Profil Saya` jika memakai label lama) | Profil sendiri tampil dengan keterangan `1. Edit Profil`, `2. Cari Profil`, `3. Menu Utama` dan ReplyKeyboard ringkas `1 2 3`. | | |
@@ -205,6 +205,20 @@ Prasyarat: akun admin ada di `ADMIN_TELEGRAM_IDS`; password admin diketahui owne
 | A-24 | Hentikan lalu nyalakan kembali Public Bot (atau Admin Bot) setelah A-23 | Sebelum polling, pengumuman pemulihan dikirim otomatis ke pengguna terdaftar; `recovery_status` menjadi `completed`; laporan recovery kumulatif; tidak ada konfigurasi tambahan yang diminta. | | |
 | A-25 | Restart lagi setelah A-24 selesai | Tidak ada pengiriman pemulihan kedua untuk pengumuman yang sama. | | |
 | A-26 | Jalankan Public Bot dan Admin Bot bersamaan saat ada pengumuman menunggu recovery | Hanya satu proses yang menjalankan recovery untuk pengumuman tersebut; tidak ada pengiriman ganda akibat dua proses startup. | | |
+| A-27 | Tekan `User Feedback` di menu Admin Bot | Daftar feedback berstatus `Pending` tampil dengan tombol filter `Pending`/`Reviewed`/`Resolved`, `Segarkan`, `Kembali ke Menu`, serta peringatan jumlah notifikasi gagal jika ada. | | |
+| A-28 | Pilih nomor feedback lalu tekan `Tandai Reviewed`, lalu `Tandai Resolved` | Detail menampilkan kategori, pelapor, Telegram ID, waktu, status notifikasi, dan pesan lengkap. Perubahan status tersimpan di database dan tercatat di `Aktivitas`. | | |
+
+## H2. Hubungi Admin (Menu 8 — User Feedback)
+
+| ID | Langkah di Telegram | Expected Result | Actual Result | Status |
+|---|---|---|---|---|
+| FB-01 | Dari Menu Utama, tekan tombol `8` | Pesan pembuka **Hubungi Admin TelMatch** tampil dengan ReplyKeyboard kategori: `1. Laporkan Bug`, `2. Laporkan Kendala`, `3. Saran & Masukan`, `4. Pertanyaan Lainnya`, `5. Kembali ke Menu Utama`. | | |
+| FB-02 | Tekan `5. Kembali ke Menu Utama` | Kembali ke Menu Utama tanpa membuat laporan. | | |
+| FB-03 | Buka menu `8`, ketik teks bebas (bukan tombol kategori) | Ditolak dengan pesan meminta memilih tombol kategori. | | |
+| FB-04 | Pilih `1. Laporkan Bug`, lalu tekan `Batal` | Batal memulihkan Menu Utama tanpa membuat laporan. | | |
+| FB-05 | Pilih kategori, kirim pesan kosong/spasi atau >2000 karakter | Ditolak dengan pesan validasi yang jelas; keyboard `Batal` tetap aktif. | | |
+| FB-06 | Uji kirim laporan pada masing-masing kategori (`1`–`4`) dengan deskripsi valid ≤2000 karakter | Laporan tersimpan di `user_feedbacks`, pesan konfirmasi tampil, kembali ke Menu Utama, dan admin allowlist menerima notifikasi melalui Admin Bot. | | |
+| FB-07 | Pastikan fitur **Report User** (dari discovery) tetap berjalan terpisah | Laporan pengguna masuk ke tabel `reports` (menu `Laporan` Admin Bot), bukan `User Feedback`. | | |
 
 ## I. Regression dan UX Checklist
 
@@ -241,6 +255,6 @@ Setelah menerima bug report, OpenCode akan mengisi Root cause, Files affected, F
 ## K. Automated Verification (saat ini)
 
 - `ruff check app scripts tests` dan `ruff format --check app scripts tests`: PASS.
-- `pytest -q`: **287 passed** menggunakan PostgreSQL sementara terisolasi di `127.0.0.1:55432/telmatch_test`.
+- `pytest -q`: **298 passed** menggunakan PostgreSQL sementara terisolasi di `127.0.0.1:55432/telmatch_test`.
 - Mencakup unit keyboard policy, functional Public Bot, functional Admin Bot (termasuk pengumuman shutdown dan pemulihan otomatis), integration, schema broadcast, dan lifecycle backend.
 - Jangan arahkan test ke database aplikasi (`telmatch`) karena fixture mereset schema `public`. Siapkan database PostgreSQL test terpisah terlebih dahulu, lalu jalankan dengan `TEST_DATABASE_URL` yang menunjuk database test tersebut.

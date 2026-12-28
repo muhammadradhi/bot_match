@@ -66,7 +66,7 @@ class TestPhase1UX:
         keyboard = main_menu_keyboard()
         assert isinstance(keyboard, ReplyKeyboardMarkup)
         labels = [button.text for row in keyboard.keyboard for button in row]
-        assert labels == ["1", "2", "3", "4", "5", "6", "7"]
+        assert labels == ["1", "2", "3", "4", "5", "6", "7", "8"]
 
 
 @pytest.mark.unit
@@ -130,7 +130,7 @@ class TestPhase2Navigation:
         assert [[button.text for button in row] for row in keyboard.keyboard] == [
             ["Verifikasi", "Laporan"],
             ["Cari User", "Dashboard"],
-            ["Pengumuman Shutdown"],
+            ["Pengumuman Shutdown", "User Feedback"],
             ["Aktivitas", "Logout"],
         ]
 

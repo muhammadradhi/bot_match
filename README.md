@@ -18,7 +18,8 @@ TelMatch adalah bot Telegram untuk student dating dan social discovery khusus ma
 - Username Telegram pengguna disinkronkan dari profil Telegram dan otomatis ditampilkan kepada kedua pihak saat match aktif. Detail match selalu memakai username terbaru saat dibuka, termasuk tautan `https://t.me/<username>` bila tersedia, tanpa alur consent terpisah.
 - Daftar match, detail match dengan catatan masuk, konfirmasi Unmatch, serta Block dengan konfirmasi terpisah; Unmatch mengakhiri match, sedangkan Block mengakhiri match dan mencegah interaksi baru.
 - Daftar Blokir berhalaman dengan detail profil aman dan konfirmasi Unblock; Unblock hanya dapat dilakukan oleh pihak yang memblokir dan tidak mengembalikan match, kontak, atau catatan lama.
-- Semua aksi interaktif Public Bot dan Admin Bot memakai ReplyKeyboard kontekstual, termasuk menu utama 1-7 (1 Cari Profil, 2 Filter Pencarian, 3 Profil Saya, 4 Match Saya, 5 Likes You, 6 Daftar Blokir, 7 Pengaturan), discovery, Love + Note, Likes You, profil liker, match/chat, blokir, pengaturan, verifikasi, serta seluruh alur Admin Bot. Hanya ada dua InlineKeyboard yang diizinkan: tombol URL chat pada notifikasi Match berhasil, dan prompt chat di detail Match (tombol URL chat + `Bukan chat dengan @username`). Callback inline lama tetap didukung sebagai kompatibilitas aman untuk pesan lama.
+- Semua aksi interaktif Public Bot dan Admin Bot memakai ReplyKeyboard kontekstual, termasuk menu utama 1-8 (1 Cari Profil, 2 Filter Pencarian, 3 Profil Saya, 4 Match Saya, 5 Likes You, 6 Daftar Blokir, 7 Pengaturan, 8 Hubungi Admin), discovery, Love + Note, Likes You, profil liker, match/chat, blokir, pengaturan, verifikasi, Hubungi Admin, serta seluruh alur Admin Bot. Hanya ada dua InlineKeyboard yang diizinkan: tombol URL chat pada notifikasi Match berhasil, dan prompt chat di detail Match (tombol URL chat + `Bukan chat dengan @username`). Callback inline lama tetap didukung sebagai kompatibilitas aman untuk pesan lama.
+- Menu **8. Hubungi Admin** memungkinkan pengguna mengirim laporan bug, kendala penggunaan, saran & masukan, atau pertanyaan lainnya (maksimal 2000 karakter) menggunakan ReplyKeyboard. Laporan disimpan terpisah dari fitur **Report User** di tabel `user_feedbacks` dan diteruskan ke admin allowlist melalui token Admin Bot (`ADMIN_BOT_TOKEN`). Admin meninjau dan mengubah status (`pending`, `reviewed`, `resolved`) lewat menu **User Feedback** di Admin Bot. Kegagalan notifikasi tidak menghapus laporan yang sudah tersimpan.
 - Pengaturan visibilitas discovery dan penghapusan akun permanen beserta evidence Campus Outfit terkait. Setelah penghapusan berhasil, bot menawarkan pilihan `Buat Akun Baru` dan `Nanti Saja`; `Nanti Saja` tidak membuat akun baru, sedangkan `Buat Akun Baru` atau `/start` kapan saja memulai onboarding sebagai akun baru tanpa mewarisi data akun yang dihapus.
 - Block dan report tersedia bagi pengguna melalui Public Bot; fitur admin tidak tersedia di Public Bot.
 - Admin Bot terpisah `@TMADMN_bot` (`python -m app.admin_bot.main`): hanya chat pribadi `ADMIN_TELEGRAM_IDS`, login password Argon2id (`ADMIN_BOT_PASSWORD_HASH`) dengan sesi dan lockout, dashboard statistik, antrean review Campus Outfit dengan foto evidence, approve/reject beralasan, notifikasi pengguna lewat Public Bot, tombol `Logout` (alias lama `Logout Admin` tetap dikenali) untuk mengakhiri sesi admin saat ini, manajemen laporan, pencarian/detail pengguna, suspend/ban/restore, serta riwayat audit admin. Proses Public Bot juga mengirim notifikasi pengajuan Campus Outfit baru ke tiap admin melalui token Admin Bot bila `ADMIN_BOT_TOKEN` tersedia; notifikasi memuat ID pengajuan, Telegram ID, dan waktu pengajuan tanpa foto atau `file_id`, dengan tombol ReplyKeyboard `Tinjau Pengajuan #{id}` / `Verifikasi`, dan kegagalannya tidak memengaruhi pengajuan.
@@ -46,10 +47,10 @@ TelMatch adalah bot Telegram untuk student dating dan social discovery khusus ma
 ```text
 app/
   core/                 konfigurasi, database, logging, constants, exceptions
-  database/models/      model SQLAlchemy (users, profiles, campus_outfit_verifications, discovery_filters, likes, passes, matches, blocks, reports, admin_audit_logs, shutdown_announcements, broadcast_delivery_status)
+  database/models/      model SQLAlchemy (users, profiles, campus_outfit_verifications, discovery_filters, likes, passes, matches, blocks, reports, user_feedbacks, admin_audit_logs, shutdown_announcements, broadcast_delivery_status)
   integrations/storage/ private file storage untuk evidence Campus Outfit
   modules/              authentication, verification, profiles, discovery, likes,
-                        matching, moderation, administration, broadcast
+                        matching, moderation, administration, broadcast, feedback
   bot/                  presentation layer Public Bot: dispatcher, middlewares, states, keyboards, utils, handlers
   admin_bot/            presentation layer Admin Bot @TMADMN_bot: auth, middleware admin, keyboards, FSM, handlers (termasuk shutdown)
   main.py               entry point Public Bot
@@ -114,7 +115,7 @@ Salin `.env.example` menjadi `.env`, lalu isi variabel berikut:
 | `ACADEMIC_YEARS`, `ACADEMIC_YEAR_MIN`, `ACADEMIC_YEAR_MAX` | Tidak | Metadata angkatan; daftar eksplisit atau rentang tahun. |
 | `FACULTIES` | Tidak | Daftar fakultas dipisahkan koma. Tidak boleh kosong. |
 | `DISCOVERY_PAGE_SIZE` | Tidak | Jumlah kandidat per tampilan (MVP default 1). |
-| `LIKE_MAX_PER_MINUTE`, `REPORT_MAX_PER_HOUR` | Tidak | Rate limit like per menit (default 30) dan report per jam (default 10). |
+| `LIKE_MAX_PER_MINUTE`, `REPORT_MAX_PER_HOUR`, `FEEDBACK_MAX_PER_HOUR` | Tidak | Rate limit like per menit (default 30), report per jam (default 10), dan feedback Hubungi Admin per jam (default 10). |
 | `POSTGRES_PASSWORD` | Ya (Compose) | Password database untuk Docker Compose; tidak boleh memakai default. |
 
 Aplikasi memvalidasi konfigurasi saat startup dan gagal dengan jelas jika nilai wajib kosong. Jangan pernah meng-commit file `.env` atau kredensial asli.
@@ -193,6 +194,8 @@ Gunakan `down` tanpa `-v` agar volume PostgreSQL dan evidence tidak terhapus. De
    alembic upgrade head
    ```
 
+   Bot lokal menjalankan `python -m app.main` tanpa migrasi otomatis, jadi ulangi langkah ini setiap kali ada file migrasi baru (termasuk migrasi `user_feedbacks` untuk menu 8 Hubungi Admin). Error generik "Terjadi kesalahan" pada fitur baru bisa berasal dari schema yang belum di-upgrade.
+
 6. Jalankan Public Bot:
 
    ```bash
@@ -221,7 +224,7 @@ Fixture tes mereset schema lalu menjalankan `alembic upgrade head` secara otomat
 
 - Unit: konfigurasi, password hash Admin Bot, sesi/login/lockout admin, validasi profil, filter discovery, normalisasi username.
 - Integration: pengajuan dan keputusan Campus Outfit, expiry/cleanup evidence, profil, filter discovery, like/pass, catatan Love + Note, Likes You (FIFO, pagination, filter validitas, Pass/Block/Match/Unmatch), matching mutual dan duplikat, notifikasi like tanpa identitas, reveal username terbaru setelah match aktif, unmatch/block, report, moderasi, administrasi, audit log, pencarian/detail pengguna, notifikasi admin untuk pengajuan baru, dan penghapusan akun.
-- Functional: alur Public Bot dari `/start` hingga Love + Note/match/unmatch/block/moderation, seluruh ReplyKeyboard kontekstual, pilihan `Buat Akun Baru`/`Nanti Saja` setelah penghapusan, serta alur Admin Bot `@TMADMN_bot`: otorisasi admin/chat pribadi, login/logout/password deletion/lockout, dashboard, antrean review Campus Outfit dengan foto, approve/reject beralasan, notifikasi pengguna, tombol `Logout`, laporan, pencarian/moderasi pengguna, aktivitas audit, pengumuman shutdown beserta laporan dan pemulihan otomatis, dan keyboard kontekstual. Unit `test_keyboard_policy.py` memastikan hanya dua InlineKeyboard yang diizinkan.
+- Functional: alur Public Bot dari `/start` hingga Love + Note/match/unmatch/block/moderation, menu 8 Hubungi Admin (validasi, penyimpanan `user_feedbacks`, notifikasi Admin Bot, kegagalan notifikasi tidak menghapus laporan, dan schema hasil migrasi), seluruh ReplyKeyboard kontekstual, pilihan `Buat Akun Baru`/`Nanti Saja` setelah penghapusan, serta alur Admin Bot `@TMADMN_bot`: otorisasi admin/chat pribadi, login/logout/password deletion/lockout, dashboard, antrean review Campus Outfit dengan foto, approve/reject beralasan, notifikasi pengguna, tombol `Logout`, laporan, feedback, pencarian/moderasi pengguna, aktivitas audit, pengumuman shutdown beserta laporan dan pemulihan otomatis, dan keyboard kontekstual. Unit `test_keyboard_policy.py` memastikan hanya dua InlineKeyboard yang diizinkan.
 
 Lint:
 

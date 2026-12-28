@@ -15,6 +15,8 @@ _ACTION_LABELS = {
     "user.suspend": "Suspend Pengguna",
     "user.ban": "Ban Pengguna",
     "user.restore": "Pulihkan Pengguna",
+    "feedback.reviewed": "Tandai Feedback Reviewed",
+    "feedback.resolved": "Tandai Feedback Resolved",
 }
 
 

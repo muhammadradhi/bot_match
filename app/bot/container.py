@@ -12,6 +12,7 @@ from app.modules.administration.service import AdministrationService
 from app.modules.authentication.service import AuthenticationService
 from app.modules.broadcast.service import BroadcastService
 from app.modules.discovery.service import DiscoveryService
+from app.modules.feedback.service import FeedbackService
 from app.modules.likes.service import LikesService
 from app.modules.matching.service import MatchingService
 from app.modules.moderation.service import ModerationService
@@ -33,6 +34,7 @@ class AppServices:
     moderation_service: ModerationService
     admin_service: AdministrationService
     broadcast_service: BroadcastService
+    feedback_service: FeedbackService
 
 
 def build_services(
@@ -57,4 +59,5 @@ def build_services(
         moderation_service=ModerationService(session_factory, settings),
         admin_service=AdministrationService(session_factory, settings, verification_service),
         broadcast_service=BroadcastService(session_factory),
+        feedback_service=FeedbackService(session_factory, settings),
     )

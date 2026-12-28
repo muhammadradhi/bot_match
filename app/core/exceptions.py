@@ -91,6 +91,10 @@ class AlreadyReported(TelMatchError):
     """User already has an open report for this account."""
 
 
+class FeedbackNotFound(TelMatchError):
+    """User feedback record does not exist."""
+
+
 class AdminRequired(TelMatchError):
     """Administrative authorization is required."""
 

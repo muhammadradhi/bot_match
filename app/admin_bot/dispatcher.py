@@ -10,6 +10,7 @@ from app.admin_bot.handlers import (
     activity,
     auth,
     fallback,
+    feedback,
     menu,
     reports,
     shutdown,
@@ -39,6 +40,7 @@ def create_admin_dispatcher(app: AppServices, notifier_bot: Bot) -> Dispatcher:
         verification.router,
         reports.router,
         users.router,
+        feedback.router,
         activity.router,
         fallback.router,
     )

@@ -10,6 +10,7 @@ from aiogram.types import CallbackQuery, Message
 from app.bot.container import AppServices
 from app.bot.handlers.blocks import send_block_list
 from app.bot.handlers.discovery import send_next_candidate
+from app.bot.handlers.feedback import start_feedback_flow
 from app.bot.handlers.filters import send_filters_summary
 from app.bot.handlers.matches import send_matches_list
 from app.bot.handlers.settings import show_settings
@@ -27,6 +28,7 @@ from app.core.constants import (
     MAIN_MENU_LABEL,
     NAV_BLOCKS_LABEL,
     NAV_DISCOVER_LABEL,
+    NAV_FEEDBACK_LABEL,
     NAV_FILTERS_LABEL,
     NAV_LIKES_LABEL,
     NAV_MATCHES_LABEL,
@@ -55,6 +57,7 @@ _MAIN_MENU_ACTIONS: dict[int, str] = {
     5: "likes",
     6: "blocks",
     7: "settings",
+    8: "feedback",
 }
 
 
@@ -154,7 +157,7 @@ async def handle_main_menu_number(
         return
     action = _MAIN_MENU_ACTIONS.get(number)
     if action is None:
-        await message.answer("Pilihan tidak dikenal. Ketik angka 1-7 atau tekan tombol menu.")
+        await message.answer("Pilihan tidak dikenal. Ketik angka 1-8 atau tekan tombol menu.")
         await send_main_menu(message.bot, message.chat.id, app, user, state=state)
         return
     if action == "discover":
@@ -173,6 +176,8 @@ async def handle_main_menu_number(
         await send_incoming_likes_list(message.bot, message.chat.id, user, app, state=state)
     elif action == "blocks":
         await send_block_list(message.bot, message.chat.id, user, app, state=state)
+    elif action == "feedback":
+        await start_feedback_flow(message.bot, message.chat.id, state)
     else:
         await show_settings(message.bot, message.chat.id, user, app, state=state)
 
@@ -290,6 +295,20 @@ async def handle_settings_label(
     await show_settings(message.bot, message.chat.id, user, app, state=state)
 
 
+@router.message(MenuStates.main, F.text == NAV_FEEDBACK_LABEL)
+async def handle_feedback_label(
+    message: Message,
+    state: FSMContext,
+    user: User,
+    app: AppServices,
+) -> None:
+    if not has_valid_username(user.telegram_username):
+        await state.clear()
+        await send_username_required(message.bot, message.chat.id)
+        return
+    await start_feedback_flow(message.bot, message.chat.id, state)
+
+
 @router.message(MenuStates.main, F.text == WIZARD_BACK_LABEL)
 async def handle_wizard_back_label(
     message: Message,
@@ -328,7 +347,7 @@ async def handle_main_menu_invalid(
     user: User,
     app: AppServices,
 ) -> None:
-    await message.answer("Pilihan tidak dikenal. Ketik angka 1-7 atau tekan tombol menu.")
+    await message.answer("Pilihan tidak dikenal. Ketik angka 1-8 atau tekan tombol menu.")
     await send_main_menu(message.bot, message.chat.id, app, user, state=state)
 
 

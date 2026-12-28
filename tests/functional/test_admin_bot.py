@@ -469,7 +469,7 @@ async def test_admin_login_shows_descriptive_main_menu_and_feature_buttons(
     assert [[button.text for button in row] for row in markup.keyboard] == [
         ["Verifikasi", "Laporan"],
         ["Cari User", "Dashboard"],
-        ["Pengumuman Shutdown"],
+        ["Pengumuman Shutdown", "User Feedback"],
         ["Aktivitas", "Logout"],
     ]
 
@@ -635,6 +635,7 @@ async def test_admin_login_admin_replykeyboard_starts_login(admin_harness: Admin
         "Cari User",
         "Dashboard",
         "Pengumuman Shutdown",
+        "User Feedback",
         "Aktivitas",
         "Logout",
     ]
@@ -677,6 +678,7 @@ async def test_admin_input_prompts_hide_keyboard_and_keep_state_scoped(
             "Cari User",
             "Dashboard",
             "Pengumuman Shutdown",
+            "User Feedback",
             "Aktivitas",
             "Logout",
         ]
@@ -747,6 +749,7 @@ async def test_admin_input_prompts_hide_keyboard_and_keep_state_scoped(
             "Cari User",
             "Dashboard",
             "Pengumuman Shutdown",
+            "User Feedback",
             "Aktivitas",
             "Logout",
         ]
@@ -951,6 +954,7 @@ async def test_admin_text_navigation_verification_reports_users_activity(
         "Cari User",
         "Dashboard",
         "Pengumuman Shutdown",
+        "User Feedback",
         "Aktivitas",
         "Logout",
     ]
