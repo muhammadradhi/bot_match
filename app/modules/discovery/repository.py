@@ -5,6 +5,7 @@ from __future__ import annotations
 from sqlalchemy import and_, delete, exists, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.core.constants import AccountStatus, MatchStatus, VerificationStatus
 from app.database.models import (
@@ -80,17 +81,18 @@ class DiscoveryRepository:
         genders: tuple[str, ...] = (),
         preferences: tuple[str, ...] = (),
     ) -> tuple[Profile, int] | None:
+        viewer_like = aliased(Like, name="viewer_like")
         stale_unmatched_match = exists().where(
             Match.status == MatchStatus.UNMATCHED.value,
             or_(
                 and_(Match.user_one_id == viewer_id, Match.user_two_id == User.id),
                 and_(Match.user_one_id == User.id, Match.user_two_id == viewer_id),
             ),
-            Match.updated_at >= Like.created_at,
-        )
+            Match.updated_at >= viewer_like.created_at,
+        ).correlate(viewer_like, User)
         liked = exists().where(
-            Like.sender_id == viewer_id,
-            Like.receiver_id == User.id,
+            viewer_like.sender_id == viewer_id,
+            viewer_like.receiver_id == User.id,
             ~stale_unmatched_match,
         )
         passed = exists().where(Pass.sender_id == viewer_id, Pass.receiver_id == User.id)

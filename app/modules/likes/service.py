@@ -218,7 +218,7 @@ class LikesService:
                             match_status=match.status,
                             like_id=existing_like.id,
                             receiver_telegram_id=receiver_user.telegram_id,
-                            new_like=False,
+                            new_like=True,
                         )
                     logger.info(
                         "like_reliked",
@@ -232,7 +232,7 @@ class LikesService:
                         match_status=match.status,
                         like_id=existing_like.id,
                         receiver_telegram_id=receiver_user.telegram_id,
-                        new_like=False,
+                        new_like=True,
                     )
 
                 since = datetime.now(UTC) - timedelta(minutes=1)
@@ -291,7 +291,7 @@ class LikesService:
                         match_status=match.status,
                         like_id=inserted_like_id,
                         receiver_telegram_id=receiver_user.telegram_id,
-                        new_like=False,
+                        new_like=True,
                     )
 
                 match, created = await matching_repo.create_if_absent(sender_id, receiver_id)

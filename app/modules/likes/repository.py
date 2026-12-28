@@ -9,7 +9,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from app.core.constants import AccountStatus, VerificationStatus
+from app.core.constants import AccountStatus, MatchStatus, VerificationStatus
 from app.database.models import (
     Block,
     CampusOutfitVerification,
@@ -24,9 +24,28 @@ from app.database.models import (
 def _incoming_like_query(receiver_id: int):
     incoming = aliased(Like, name="incoming_like")
     sender = aliased(User, name="incoming_sender")
+
+    def pair_match() -> object:
+        return or_(
+            and_(Match.user_one_id == receiver_id, Match.user_two_id == incoming.sender_id),
+            and_(Match.user_one_id == incoming.sender_id, Match.user_two_id == receiver_id),
+        )
+
+    incoming_stale = exists().where(
+        Match.status == MatchStatus.UNMATCHED.value,
+        pair_match(),
+        Match.updated_at >= incoming.created_at,
+    )
+    reciprocal_like = aliased(Like, name="reciprocal_like")
+    reciprocal_stale = exists().where(
+        Match.status == MatchStatus.UNMATCHED.value,
+        pair_match(),
+        Match.updated_at >= reciprocal_like.created_at,
+    ).correlate(incoming, reciprocal_like)
     reciprocal = exists().where(
-        Like.sender_id == receiver_id,
-        Like.receiver_id == incoming.sender_id,
+        reciprocal_like.sender_id == receiver_id,
+        reciprocal_like.receiver_id == incoming.sender_id,
+        ~reciprocal_stale,
     )
     passed = exists().where(
         Pass.sender_id == receiver_id,
@@ -40,11 +59,9 @@ def _incoming_like_query(receiver_id: int):
         Block.blocker_id == incoming.sender_id,
         Block.blocked_id == receiver_id,
     )
-    matched = exists().where(
-        or_(
-            and_(Match.user_one_id == receiver_id, Match.user_two_id == incoming.sender_id),
-            and_(Match.user_one_id == incoming.sender_id, Match.user_two_id == receiver_id),
-        )
+    matched_active = exists().where(
+        Match.status == MatchStatus.ACTIVE.value,
+        pair_match(),
     )
     sender_approved = exists().where(
         CampusOutfitVerification.user_id == incoming.sender_id,
@@ -55,11 +72,12 @@ def _incoming_like_query(receiver_id: int):
         incoming.sender_id != receiver_id,
         sender.account_status == AccountStatus.ACTIVE.value,
         sender.telegram_username.is_not(None),
+        ~incoming_stale,
         ~reciprocal,
         ~passed,
         ~blocked_by_receiver,
         ~blocked_receiver,
-        ~matched,
+        ~matched_active,
         sender_approved,
     ]
     base = (
